@@ -5,16 +5,34 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, getJson, patchJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import {
-  isGroceryListResponse, isGroceryListsResponse, type GroceryItem,
-  type GroceryList, type GroceryListSummary,
+  isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse, type GroceryItem,
+  type GroceryList, type GroceryListSummary, type GroceryPreviewLine, type GroceryRecipe,
+  type GroceryRecommendation,
 } from "@/grocery/list";
+import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, shiftCalendarDate } from "@/meal-planner/plan";
+import { isPantryResponse, type PantryItem } from "@/pantry/item";
+import { filterRecipes, isRecipeList, type RecipeSummary } from "@/recipes/recipe";
 
 const listPath = (id: string): `/${string}` => `/api/grocery-lists/${encodeURIComponent(id)}`;
+const previewPath = (id: string): `/${string}` => `/api/grocery-lists/${encodeURIComponent(id)}/preview`;
 const shownQuantity = (item: GroceryItem) => item.quantityOverride ?? item.baseQuantity;
 const shownUnit = (item: GroceryItem) => item.unitOverride ?? item.baseUnit;
 const newManualLineKey = () => `custom:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+const selectedPantryIds = (list: GroceryList) => [...new Set(list.items.flatMap((item) => item.pantryItemId ? [item.pantryItemId] : []))];
+const isMonday = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getUTCDay() === 1;
+};
 
-export default function GroceryListScreen({ session }: { session: Session }) {
+type SourceChange = {
+  recipes: GroceryRecipe[];
+  selectedPantryItemIds: string[];
+  importedWeeklyPlanId: string | null;
+  label: string;
+};
+
+export default function GroceryListScreen({ session, initialWeekStart }: { session: Session; initialWeekStart?: string }) {
   const { clearSession } = useAuth();
   const [lists, setLists] = useState<GroceryListSummary[]>([]);
   const [list, setList] = useState<GroceryList | null>(null);
@@ -33,6 +51,20 @@ export default function GroceryListScreen({ session }: { session: Session }) {
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [editUnit, setEditUnit] = useState("");
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
+  const [pantryItems, setPantryItems] = useState<PantryItem[]>([]);
+  const [sourcesLoading, setSourcesLoading] = useState(true);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [sourceAttempt, setSourceAttempt] = useState(0);
+  const [recipeQuery, setRecipeQuery] = useState("");
+  const [pantryQuery, setPantryQuery] = useState("");
+  const [weekStart, setWeekStart] = useState(initialWeekStart && isMonday(initialWeekStart) ? initialWeekStart : currentWeekStart);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [previewLines, setPreviewLines] = useState<GroceryPreviewLine[]>([]);
+  const [recommendations, setRecommendations] = useState<GroceryRecommendation[]>([]);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [pendingSources, setPendingSources] = useState<SourceChange | null>(null);
+  const previewRequest = useRef(0);
 
   function clearItemDrafts() {
     setEditingKey(null);
@@ -44,13 +76,61 @@ export default function GroceryListScreen({ session }: { session: Session }) {
     setNewItemUnit("");
   }
 
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getJson("/api/recipes", isRecipeList, session.token),
+      getJson("/api/pantry-items", isPantryResponse, session.token),
+    ]).then(
+      ([recipeResult, pantryResult]) => {
+        if (!active) return;
+        setRecipes(recipeResult.recipes);
+        setPantryItems(pantryResult.items);
+        setSourcesError(null);
+        setSourcesLoading(false);
+      },
+      (caught: unknown) => {
+        if (!active) return;
+        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+        setSourcesError(caught instanceof Error ? caught.message : "Unable to load recipes and pantry items.");
+        setSourcesLoading(false);
+      },
+    );
+    return () => { active = false; };
+  }, [clearSession, session.token, sourceAttempt]);
+
+  function refreshSources() {
+    if (busyRef.current) return;
+    setSourcesLoading(true);
+    setSourceAttempt((current) => current + 1);
+  }
+
+  async function refreshPreview(current: GroceryList) {
+    const request = ++previewRequest.current;
+    try {
+      const result = await postJson(previewPath(current.id), {
+        recipes: current.recipes,
+        selectedPantryItemIds: selectedPantryIds(current),
+        importedWeeklyPlanId: current.importedWeeklyPlanId,
+      }, isGroceryPreviewResponse, session.token);
+      if (request !== previewRequest.current) return;
+      setPreviewLines(result.lines);
+      setRecommendations(result.recommendations);
+      setPreviewError(null);
+    } catch (caught) {
+      if (request !== previewRequest.current) return;
+      if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+      setPreviewError(caught instanceof Error ? caught.message : "Unable to load calculated suggestions.");
+    }
+  }
+
   function confirmDiscard(action: () => void) {
     const hasDraft = Boolean(
       newItemName.trim() || newItemQuantity.trim() || newItemUnit.trim() || editingKey ||
-      (list && renameName.trim() !== list.name)
+      (list && renameName.trim() !== list.name) || pendingSources
     );
     if (!hasDraft) { action(); return; }
-    Alert.alert("Discard entered changes?", "Opening, creating, or reloading a list clears the item and name fields you have entered.", [
+    Alert.alert("Discard entered changes?", "Opening or creating a list discards pending source changes and entered item or name fields. Reloading clears the entered fields.", [
       { text: "Keep editing", style: "cancel" },
       { text: "Discard", style: "destructive", onPress: action },
     ]);
@@ -99,15 +179,21 @@ export default function GroceryListScreen({ session }: { session: Session }) {
 
   async function openList(id: string) {
     if (busyRef.current || loadingLists || loadingDetail) return;
+    previewRequest.current += 1;
     setLoadingDetail(true);
     setList(null);
     setConflict(false);
+    setPendingSources(null);
+    setPreviewLines([]);
+    setRecommendations([]);
+    setPreviewError(null);
     clearItemDrafts();
     setError(null);
     try {
       const result = await getJson(listPath(id), isGroceryListResponse, session.token);
       setList(result.list);
       setRenameName(result.list.name);
+      void refreshPreview(result.list);
     } catch (caught) {
       handleError(caught, "Unable to load this list.");
     } finally { setLoadingDetail(false); }
@@ -123,6 +209,7 @@ export default function GroceryListScreen({ session }: { session: Session }) {
       setConflict(false);
       clearItemDrafts();
       setError(null);
+      void refreshPreview(result.list);
     } catch (caught) {
       handleError(caught, "Unable to reload this list.");
     } finally { setLoadingDetail(false); }
@@ -139,8 +226,10 @@ export default function GroceryListScreen({ session }: { session: Session }) {
       setList(created.list);
       setRenameName(created.list.name);
       setConflict(false);
+      setPendingSources(null);
       clearItemDrafts();
       setLists((current) => [{ id: created.list.id, name: created.list.name, updatedAt: created.list.updatedAt, itemCount: 0 }, ...current]);
+      void refreshPreview(created.list);
     } catch (caught) { handleError(caught, "Unable to create this list."); }
     finally { busyRef.current = false; setBusy(false); }
   }
@@ -175,8 +264,126 @@ export default function GroceryListScreen({ session }: { session: Session }) {
       setLists((previous) => previous.map((item) => item.id === result.list.id
         ? { ...item, itemCount: result.list.items.length, updatedAt: result.list.updatedAt } : item));
       onSaved?.();
+      void refreshPreview(result.list);
     } catch (caught) { handleError(caught, "Unable to save this list."); }
     finally { busyRef.current = false; setBusy(false); }
+  }
+
+  async function applySources(change: SourceChange) {
+    if (!list || busyRef.current || conflict) return;
+    if (change.recipes.length > 200) { setError("A grocery list can include at most 200 recipe selections."); return; }
+    const current = list;
+    setPendingSources(change);
+    busyRef.current = true; setBusy(true); setError(null);
+    try {
+      const preview = await postJson(previewPath(current.id), {
+        recipes: change.recipes,
+        selectedPantryItemIds: change.selectedPantryItemIds,
+        importedWeeklyPlanId: change.importedWeeklyPlanId,
+      }, isGroceryPreviewResponse, session.token);
+      if (preview.snapshot.items.length > 1000) {
+        setError("This selection would create more than 1,000 grocery items."); return;
+      }
+      const result = await putJson(listPath(current.id), {
+        ...preview.snapshot, expectedRevision: current.revision,
+      }, isGroceryListResponse, session.token);
+      setList(result.list);
+      setLists((previous) => previous.map((item) => item.id === result.list.id
+        ? { ...item, itemCount: result.list.items.length, updatedAt: result.list.updatedAt } : item));
+      previewRequest.current += 1;
+      setPreviewLines(preview.lines);
+      setRecommendations(preview.recommendations);
+      setPreviewError(null);
+      setPendingSources(null);
+      setConflict(false);
+      setError(null);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 400) {
+        setError("A selected recipe, pantry item, or meal plan is unavailable. Refresh recipes and pantry items, then try again.");
+      } else {
+        handleError(caught, `Unable to ${change.label}.`);
+      }
+    } finally { busyRef.current = false; setBusy(false); }
+  }
+
+  async function importWeek() {
+    if (!list || busyRef.current || planLoading || !isMonday(weekStart)) return;
+    const current = list;
+    setPlanLoading(true); setError(null);
+    try {
+      const { plan } = await getJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token);
+      if (!plan) { setError("No meal plan exists for this week."); return; }
+      if (plan.meals.length === 0) { setError("This week's meal plan has no recipes yet."); return; }
+      const change: SourceChange = {
+        recipes: [
+          ...current.recipes.filter((recipe) => recipe.source === "MANUAL"),
+          ...plan.meals.map((meal) => ({ recipeId: meal.recipeId, source: "WEEKLY_PLAN" as const })),
+        ],
+        selectedPantryItemIds: selectedPantryIds(current),
+        importedWeeklyPlanId: plan.id,
+        label: "import this meal plan",
+      };
+      const apply = () => { void applySources(change); };
+      if (current.importedWeeklyPlanId) {
+        Alert.alert("Replace imported week?", "This replaces the planned recipes in this grocery list. Recipes you added separately and manual items will stay.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Replace", onPress: apply },
+        ]);
+      } else {
+        apply();
+      }
+    } catch (caught) { handleError(caught, "Unable to load this meal plan."); }
+    finally { setPlanLoading(false); }
+  }
+
+  function removeImportedWeek() {
+    if (!list || busyRef.current || !list.importedWeeklyPlanId) return;
+    const current = list;
+    Alert.alert("Remove imported plan?", "The planned recipes will leave this grocery list. Manual recipes and items will stay.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => { void applySources({
+        recipes: current.recipes.filter((recipe) => recipe.source === "MANUAL"),
+        selectedPantryItemIds: selectedPantryIds(current), importedWeeklyPlanId: null,
+        label: "remove the imported plan",
+      }); } },
+    ]);
+  }
+
+  function addRecipe(recipeId: string) {
+    if (!list || busyRef.current || list.recipes.some((recipe) => recipe.recipeId === recipeId && recipe.source === "MANUAL")) return;
+    void applySources({
+      recipes: [...list.recipes, { recipeId, source: "MANUAL" }],
+      selectedPantryItemIds: selectedPantryIds(list), importedWeeklyPlanId: list.importedWeeklyPlanId,
+      label: "add this recipe",
+    });
+  }
+
+  function removeRecipe(recipeId: string) {
+    if (!list || busyRef.current) return;
+    void applySources({
+      recipes: list.recipes.filter((recipe) => !(recipe.recipeId === recipeId && recipe.source === "MANUAL")),
+      selectedPantryItemIds: selectedPantryIds(list), importedWeeklyPlanId: list.importedWeeklyPlanId,
+      label: "remove this recipe",
+    });
+  }
+
+  function togglePantryItem(id: string) {
+    if (!list || busyRef.current) return;
+    const selected = new Set(selectedPantryIds(list));
+    if (selected.has(id)) selected.delete(id); else selected.add(id);
+    void applySources({
+      recipes: list.recipes, selectedPantryItemIds: [...selected],
+      importedWeeklyPlanId: list.importedWeeklyPlanId, label: "update pantry sources",
+    });
+  }
+
+  function retryPendingSources() {
+    if (!pendingSources || conflict || busyRef.current) return;
+    const change = pendingSources;
+    Alert.alert("Apply pending selection?", "This will apply the recipe and pantry selections you chose to the latest list. Review any newer changes before continuing.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Apply", onPress: () => { void applySources(change); } },
+    ]);
   }
 
   function addItem() {
@@ -227,6 +434,14 @@ export default function GroceryListScreen({ session }: { session: Session }) {
   }
 
   const activeItems = list?.items.filter((item) => !item.dismissed) ?? [];
+  const selectedPantry = list ? new Set(selectedPantryIds(list)) : new Set<string>();
+  const manualRecipes = list?.recipes.filter((recipe) => recipe.source === "MANUAL") ?? [];
+  const plannedRecipeCount = list?.recipes.filter((recipe) => recipe.source === "WEEKLY_PLAN").length ?? 0;
+  const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  const visibleRecipes = filterRecipes(recipes, recipeQuery).filter((recipe) =>
+    !manualRecipes.some((selected) => selected.recipeId === recipe.id)).slice(0, 20);
+  const visiblePantryItems = pantryItems.filter((item) => item.name.toLowerCase().includes(pantryQuery.trim().toLowerCase())).slice(0, 20);
+  const previewById = new Map(previewLines.map((line) => [line.id, line]));
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -257,6 +472,14 @@ export default function GroceryListScreen({ session }: { session: Session }) {
         {conflict && list ? <Pressable accessibilityRole="button" disabled={loadingDetail} onPress={() => confirmDiscard(() => { void reloadList(); })} style={styles.secondary}>
           <Text style={styles.secondaryText}>Reload and discard draft</Text>
         </Pressable> : null}
+        {pendingSources && list ? <View style={styles.form}>
+          <Text style={styles.label}>Pending source change</Text>
+          <Text style={styles.muted}>Your choice to {pendingSources.label} has not been saved. {conflict ? "Reload the list before trying it again." : "You can retry it or discard it."}</Text>
+          {!conflict ? <Pressable accessibilityRole="button" disabled={busy} onPress={retryPendingSources} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Apply pending choice</Text>
+          </Pressable> : null}
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setPendingSources(null)}><Text style={styles.removeText}>Discard pending choice</Text></Pressable>
+        </View> : null}
         {list ? <View style={styles.detail}>
           <Text style={styles.heading}>{list.name}</Text>
           <Pressable accessibilityRole="button" disabled={busy || loadingDetail} onPress={() => confirmDiscard(() => { void reloadList(); })} style={styles.secondary}>
@@ -271,6 +494,72 @@ export default function GroceryListScreen({ session }: { session: Session }) {
               <Text style={styles.actionText}>Rename</Text>
             </Pressable>
           </View>
+          <Text style={styles.heading}>Build your list</Text>
+          {sourcesLoading ? <ActivityIndicator accessibilityLabel="Loading recipe and pantry choices" color="#35644f" /> : null}
+          {sourcesError ? <Text accessibilityRole="alert" style={styles.error}>{sourcesError}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={busy || sourcesLoading} onPress={refreshSources} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Refresh recipes and pantry</Text>
+          </Pressable>
+          <Text style={styles.label}>Import a meal plan</Text>
+          <View style={styles.row}>
+            <Pressable accessibilityRole="button" disabled={busy || planLoading} onPress={() => setWeekStart((current) => shiftCalendarDate(current, -7))} style={styles.secondary}>
+              <Text style={styles.secondaryText}>← Week</Text>
+            </Pressable>
+            <Text style={styles.muted}>{formatDayLabel(weekStart, 0)}</Text>
+            <Pressable accessibilityRole="button" disabled={busy || planLoading} onPress={() => setWeekStart((current) => shiftCalendarDate(current, 7))} style={styles.secondary}>
+              <Text style={styles.secondaryText}>Week →</Text>
+            </Pressable>
+          </View>
+          <Pressable accessibilityRole="button" disabled={busy || conflict || planLoading || sourcesLoading} onPress={() => void importWeek()} style={styles.action}>
+            <Text style={styles.actionText}>{planLoading ? "Loading plan…" : "Import selected week"}</Text>
+          </Pressable>
+          {list.importedWeeklyPlanId ? <View style={styles.row}>
+            <Text style={styles.muted}>{plannedRecipeCount} planned recipe {plannedRecipeCount === 1 ? "selection" : "selections"} in this list</Text>
+            <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={removeImportedWeek}><Text style={styles.removeText}>Remove plan</Text></Pressable>
+          </View> : null}
+          <Text style={styles.label}>Recipes added separately</Text>
+          {manualRecipes.length === 0 ? <Text style={styles.muted}>No recipes added separately.</Text> : null}
+          {manualRecipes.map((recipe) => <View key={recipe.recipeId} style={styles.itemRow}>
+            <Text style={[styles.itemName, styles.flex]}>{recipesById.get(recipe.recipeId)?.name ?? "Recipe unavailable"}</Text>
+            <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={() => removeRecipe(recipe.recipeId)}><Text style={styles.removeText}>Remove</Text></Pressable>
+          </View>)}
+          <TextInput accessibilityLabel="Search recipes to add" editable={!busy && !sourcesLoading} onChangeText={setRecipeQuery}
+            placeholder="Search recipes to add" style={styles.input} value={recipeQuery} />
+          {!sourcesLoading && !sourcesError && visibleRecipes.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
+          {!sourcesLoading && !sourcesError ? visibleRecipes.map((recipe) => <View key={recipe.id} style={styles.itemRow}>
+            <Text style={[styles.itemName, styles.flex]}>{recipe.name}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Add ${recipe.name} to grocery list`} disabled={busy || conflict || list.recipes.length >= 200}
+              onPress={() => addRecipe(recipe.id)}><Text style={styles.secondaryText}>Add</Text></Pressable>
+          </View>) : null}
+          <Text style={styles.label}>Pantry items to include</Text>
+          <Text style={styles.muted}>Selected pantry stock is considered when calculating what to buy.</Text>
+          <TextInput accessibilityLabel="Search pantry items to include" editable={!busy && !sourcesLoading} onChangeText={setPantryQuery}
+            placeholder="Search pantry items" style={styles.input} value={pantryQuery} />
+          {!sourcesLoading && !sourcesError && visiblePantryItems.length === 0 ? <Text style={styles.muted}>No pantry items match.</Text> : null}
+          {!sourcesLoading && !sourcesError ? visiblePantryItems.map((item) => <View key={item.id} style={styles.itemRow}>
+            <Text style={[styles.itemName, styles.flex]}>{item.name}</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: selectedPantry.has(item.id) }}
+              accessibilityLabel={`${selectedPantry.has(item.id) ? "Remove" : "Include"} ${item.name} ${selectedPantry.has(item.id) ? "from" : "in"} grocery sources`}
+              disabled={busy || conflict} onPress={() => togglePantryItem(item.id)}>
+              <Text style={selectedPantry.has(item.id) ? styles.removeText : styles.secondaryText}>{selectedPantry.has(item.id) ? "Remove" : "Include"}</Text>
+            </Pressable>
+          </View>) : null}
+          <Text style={styles.heading}>Recipe ideas</Text>
+          {previewError ? <Text accessibilityRole="alert" style={styles.error}>{previewError}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void refreshPreview(list)} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Refresh suggestions</Text>
+          </Pressable>
+          {!previewError && recommendations.length === 0 ? <Text style={styles.muted}>No matching recipe ideas yet.</Text> : null}
+          {recommendations.filter((item) => !list.recipes.some((selected) => selected.recipeId === item.recipeId)).slice(0, 5).map((item) =>
+            <View key={item.recipeId} style={styles.itemRow}>
+              <View style={styles.flex}>
+                <Text style={styles.itemName}>{item.name}</Text>
+                <Text style={styles.muted}>{item.pantryCoveredNames.length + item.groceryOverlapNames.length} ingredients covered · {item.missingNames.length} missing</Text>
+              </View>
+              <Pressable accessibilityRole="button" disabled={busy || conflict || list.recipes.length >= 200} onPress={() => addRecipe(item.recipeId)}>
+                <Text style={styles.secondaryText}>Add</Text>
+              </Pressable>
+            </View>)}
           <Text style={styles.heading}>Items</Text>
           {activeItems.length === 0 ? <Text style={styles.muted}>No items yet.</Text> : null}
           {activeItems.map((item) => (
@@ -282,6 +571,7 @@ export default function GroceryListScreen({ session }: { session: Session }) {
               <View style={styles.flex}>
                 <Text style={[styles.itemName, item.checked && styles.checked]}>{item.name}</Text>
                 <Text style={styles.muted}>{[shownQuantity(item), shownUnit(item)].filter(Boolean).join(" ") || "No quantity"}</Text>
+                {previewById.get(item.lineKey)?.warning ? <Text style={styles.muted}>{previewById.get(item.lineKey)?.warning}</Text> : null}
               </View>
               <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={() => startEdit(item)} style={styles.smallAction}>
                 <Text style={styles.secondaryText}>Edit</Text>
@@ -348,4 +638,5 @@ const styles = StyleSheet.create({
   checked: { textDecorationLine: "line-through" },
   smallAction: { borderColor: "#35644f", borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
   form: { backgroundColor: "#edf1e9", borderRadius: 10, gap: 8, padding: 12 },
+  removeText: { color: "#a12f2f", fontSize: 15, fontWeight: "600", paddingVertical: 6 },
 });

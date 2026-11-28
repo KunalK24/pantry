@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -205,6 +205,13 @@ export default function MealPlannerScreen({ session }: { session: Session }) {
           <Pressable accessibilityRole="button" disabled={saving} onPress={() => changeWeek(1)} style={styles.smallButton}><Text style={styles.buttonText}>Next →</Text></Pressable>
         </View>
         <Text style={styles.weekLabel}>Week of {formatDayLabel(weekStart, 0)}</Text>
+        {!dirty && revision !== null && meals.length > 0 && loadedWeek === weekStart ? (
+          <Link href={{ pathname: "/grocery-list", params: { weekStart } }} asChild>
+            <Pressable accessibilityRole="button" style={styles.smallButton}>
+              <Text style={styles.buttonText}>Add this week to a grocery list →</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         {loading ? <ActivityIndicator accessibilityLabel="Loading meal plan" color="#35644f" /> : null}
         {planError ? <Text accessibilityRole="alert" style={styles.error}>{planError}</Text> : null}
         {(planError || conflict) ? <Pressable accessibilityRole="button" onPress={reloadPlan} style={styles.smallButton}><Text style={styles.buttonText}>Reload latest plan</Text></Pressable> : null}
