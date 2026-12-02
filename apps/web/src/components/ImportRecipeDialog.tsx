@@ -10,7 +10,7 @@ import {
 import { z } from "zod";
 
 import RecipeForm, { type RecipeFormValues, type RecipeImageCandidate } from "@/components/RecipeForm";
-import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
+import { MAX_RECIPE_SOURCE_BYTES, prepareRecipeImage } from "@/lib/recipe-import-image";
 import { recipeInputSchema } from "@/schemas/recipe";
 import { aiJobIdSchema } from "@/schemas/ai-job";
 
@@ -99,6 +99,7 @@ export default function ImportRecipeDialog({
   const [sourceText, setSourceText] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceImage, setSourceImage] = useState<File | null>(null);
+  const preparedImageRef = useRef<File | null>(null);
   const [draft, setDraft] = useState<RecipeFormValues | null>(null);
   const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [imageCandidate, setImageCandidate] = useState<RecipeImageCandidate | null>(null);
@@ -176,6 +177,7 @@ export default function ImportRecipeDialog({
     setSourceText("");
     setSourceUrl("");
     setSourceImage(null);
+    preparedImageRef.current = null;
     setDraft(null);
     setDraftJobId(null);
     setImageCandidate(null);
@@ -226,6 +228,7 @@ export default function ImportRecipeDialog({
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
     setSourceImage(file);
+    preparedImageRef.current = null;
     setError(null);
   }
 
@@ -260,11 +263,13 @@ export default function ImportRecipeDialog({
       throw new Error("Choose an image that is not empty.");
     }
 
-    if (sourceImage.size > MAX_IMAGE_BYTES) {
-      throw new Error("Choose an image no larger than 3 MiB.");
+    if (sourceImage.size > MAX_RECIPE_SOURCE_BYTES) {
+      throw new Error("Choose an image no larger than 20 MiB.");
     }
 
-    const dataUrl = await readFileAsDataUrl(sourceImage).catch(() => {
+    const preparedImage = await prepareRecipeImage(sourceImage);
+    preparedImageRef.current = preparedImage;
+    const dataUrl = await readFileAsDataUrl(preparedImage).catch(() => {
       throw new Error("Unable to read that image. Please choose another file.");
     });
     const [, data = ""] = dataUrl.split(",", 2);
@@ -275,7 +280,7 @@ export default function ImportRecipeDialog({
     return {
       type: "image",
       image: {
-        mimeType: sourceImage.type,
+        mimeType: preparedImage.type,
         data,
       },
     };
@@ -354,8 +359,8 @@ export default function ImportRecipeDialog({
       setImageCandidate(
         result.data.imageCandidate?.kind === "source_url" && result.data.importJobId
           ? { ...result.data.imageCandidate, importJobId: result.data.importJobId }
-          : result.data.imageCandidate?.kind === "source_upload" && sourceImage
-            ? { kind: "source_upload", file: sourceImage }
+          : result.data.imageCandidate?.kind === "source_upload" && preparedImageRef.current
+            ? { kind: "source_upload", file: preparedImageRef.current }
             : null,
       );
       setStep("review");
@@ -538,6 +543,9 @@ export default function ImportRecipeDialog({
                     ? "We read the recipe page and send its contents and image candidates to Google Gemini. Review the draft and suggested image before saving."
                     : "Recipe sources are sent to Google Gemini for conversion. Review the draft before saving."}
                 </p>
+                {importMode === "image" ? (
+                  <p className="mt-1 text-xs text-[#6f7a71]">JPEG, PNG, or WebP, up to 20 MiB. Large images are resized before import.</p>
+                ) : null}
                 {importMode === "text" ? (
                   <textarea
                     aria-describedby={
