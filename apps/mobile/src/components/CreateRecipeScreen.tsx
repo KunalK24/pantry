@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@/recipes/recipe";
+import type { RecipeImportDraft } from "@/recipes/import";
 
 type IngredientDraft = {
   id: number; name: string; quantity: string; unit: string;
@@ -20,23 +21,30 @@ const emptyIngredient = (id: number): IngredientDraft => ({
   modifiers: [], packageQuantity: null, packageUnit: null,
 });
 
-export default function CreateRecipeScreen({ session, initialRecipe }: { session: Session; initialRecipe?: RecipeDetail }) {
+export default function CreateRecipeScreen({ session, initialRecipe, importDraft, onBack, imageCandidateAvailable = false }: {
+  session: Session;
+  initialRecipe?: RecipeDetail;
+  importDraft?: RecipeImportDraft;
+  onBack?: () => void;
+  imageCandidateAvailable?: boolean;
+}) {
   const { clearSession } = useAuth();
-  const [name, setName] = useState(initialRecipe?.name ?? "");
-  const [description, setDescription] = useState(initialRecipe?.description ?? "");
-  const [mealType, setMealType] = useState<MealType | null>(initialRecipe?.mealType ?? null);
-  const [time, setTime] = useState(initialRecipe?.timeMinutes?.toString() ?? "");
-  const [ingredients, setIngredients] = useState<IngredientDraft[]>(initialRecipe?.ingredients.map((item, id) => ({
+  const source = initialRecipe ?? importDraft;
+  const [name, setName] = useState(source?.name ?? "");
+  const [description, setDescription] = useState(source?.description ?? "");
+  const [mealType, setMealType] = useState<MealType | null>(source?.mealType ?? null);
+  const [time, setTime] = useState(source?.timeMinutes?.toString() ?? "");
+  const [ingredients, setIngredients] = useState<IngredientDraft[]>(source?.ingredients.map((item, id) => ({
     id, name: item.name, quantity: item.quantity ?? "", unit: item.unit ?? "",
-    originalName: item.name, brand: item.brand, modifiers: item.modifiers,
-    packageQuantity: item.packageQuantity, packageUnit: item.packageUnit,
+    originalName: item.name, brand: item.brand ?? null, modifiers: item.modifiers ?? [],
+    packageQuantity: item.packageQuantity ?? null, packageUnit: item.packageUnit ?? null,
   })) ?? [emptyIngredient(0)]);
-  const [steps, setSteps] = useState<StepDraft[]>(initialRecipe?.instructions.map((text, id) => ({ id, text })) ?? [{ id: 0, text: "" }]);
+  const [steps, setSteps] = useState<StepDraft[]>(source?.instructions.map((text, id) => ({ id, text })) ?? [{ id: 0, text: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const nextId = useRef(initialRecipe?.ingredients.length ?? 1);
-  const nextStepId = useRef(initialRecipe?.instructions.length ?? 1);
+  const nextId = useRef(source?.ingredients.length ?? 1);
+  const nextStepId = useRef(source?.instructions.length ?? 1);
 
   function updateIngredient(id: number, field: "name" | "quantity" | "unit", value: string) {
     setIngredients((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
@@ -50,7 +58,7 @@ export default function CreateRecipeScreen({ session, initialRecipe }: { session
     const instructions = steps.map((step) => step.text.trim());
     const parsedIngredients = ingredients.map((item) => ({
       name: item.name.trim(), quantity: item.quantity.trim(), unit: item.unit.trim(),
-      ...(initialRecipe && item.originalName === item.name.trim() ? {
+      ...(source && item.originalName === item.name.trim() ? {
         brand: item.brand, modifiers: item.modifiers,
         packageQuantity: item.packageQuantity, packageUnit: item.packageUnit,
       } : {}),
@@ -66,7 +74,7 @@ export default function CreateRecipeScreen({ session, initialRecipe }: { session
     if (minutes !== null && (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 2_147_483_647)) {
       setError("Enter a whole number of minutes greater than zero."); return;
     }
-    if (parsedIngredients.length > 100 || parsedIngredients.some((item) =>
+    if (parsedIngredients.length < 1 || parsedIngredients.length > 100 || parsedIngredients.some((item) =>
       !item.name || item.name.length > 200 || !item.quantity || item.quantity.length > 100 || item.unit.length > 100)) {
       setError("Add 1–100 ingredients, each with a name and quantity."); return;
     }
@@ -116,10 +124,14 @@ export default function CreateRecipeScreen({ session, initialRecipe }: { session
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Link href={initialRecipe ? { pathname: "/recipes/[id]", params: { id: initialRecipe.id } } : "/recipes"} asChild>
+        {onBack ? <Pressable accessibilityRole="button" disabled={saving} onPress={onBack} style={styles.back}>
+          <Text style={styles.link}>← Import source</Text>
+        </Pressable> : <Link href={initialRecipe ? { pathname: "/recipes/[id]", params: { id: initialRecipe.id } } : "/recipes"} asChild>
           <Pressable accessibilityRole="button" style={styles.back}><Text style={styles.link}>{initialRecipe ? "← Recipe" : "← Recipe book"}</Text></Pressable>
-        </Link>
-        <Text style={styles.title}>{initialRecipe ? "Edit recipe" : "New recipe"}</Text>
+        </Link>}
+        <Text style={styles.title}>{initialRecipe ? "Edit recipe" : importDraft ? "Review imported recipe" : "New recipe"}</Text>
+        {importDraft ? <Text style={styles.label}>Check every field before saving. The imported recipe stays a draft until you save it.</Text> : null}
+        {imageCandidateAvailable ? <Text style={styles.label}>A source image was found but will not be saved with this recipe.</Text> : null}
         <Text style={styles.label}>Name</Text>
         <TextInput accessibilityLabel="Recipe name" editable={!saving} maxLength={200} onChangeText={(value) => { setName(value); setError(null); }} style={styles.input} value={name} />
         <Text style={styles.label}>Description (optional)</Text>

@@ -102,6 +102,9 @@ export default function RecipesScreen({ session }: { session: Session }) {
             <Link href="/recipes/new" asChild>
               <Pressable accessibilityRole="button" style={styles.createButton}><Text style={styles.createText}>Add recipe</Text></Pressable>
             </Link>
+            <Link href="/recipes/import" asChild>
+              <Pressable accessibilityRole="button" style={styles.refresh}><Text style={styles.refreshText}>Import recipe</Text></Pressable>
+            </Link>
             <TextInput
               accessibilityLabel="Search recipes"
               autoCorrect={false}

@@ -17,6 +17,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   token?: string;
   body?: unknown;
+  timeoutMs?: number;
 };
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -46,7 +47,7 @@ async function request<T>(
     timeoutId = setTimeout(() => {
       controller.abort();
       reject(new ApiError("network", "Request timed out. Check your connection and try again."));
-    }, REQUEST_TIMEOUT_MS);
+    }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
   });
 
   const performRequest = async () => {
@@ -108,8 +109,9 @@ export async function postJson<T>(
   body: unknown,
   isResponse: (value: unknown) => value is T,
   token?: string,
+  timeoutMs?: number,
 ): Promise<T> {
-  return request(path, { method: "POST", body, token }, (response) => parseJson(response, isResponse));
+  return request(path, { method: "POST", body, token, timeoutMs }, (response) => parseJson(response, isResponse));
 }
 
 export async function putJson<T>(
