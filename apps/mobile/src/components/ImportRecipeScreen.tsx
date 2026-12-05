@@ -1,29 +1,63 @@
 import { Link } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
 import { isRecipeImportResponse, type RecipeImportResponse } from "@/recipes/import";
+import { prepareRecipePhoto, type PreparedPhoto } from "@/recipes/photo";
 
 const IMPORT_TIMEOUT_MS = 100_000;
-type ImportMode = "text" | "url";
+type ImportMode = "text" | "url" | "photo";
 
 export default function ImportRecipeScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
   const [mode, setMode] = useState<ImportMode>("text");
   const [sourceText, setSourceText] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [draft, setDraft] = useState<RecipeImportResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
+  const preparingRef = useRef(false);
+  const busy = loading || preparing;
+
+  async function selectPhoto(source: "library" | "camera") {
+    if (loadingRef.current || preparingRef.current) return;
+    preparingRef.current = true;
+    setPreparing(true);
+    setError(null);
+    try {
+      if (source === "camera") {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          setError("Allow camera access in Settings to take a recipe photo."); return;
+        }
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
+      const result = source === "camera"
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      if (!asset) throw new Error("No photo was selected. Try again.");
+      setPhoto(await prepareRecipePhoto(asset.uri, asset.width, asset.height));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to prepare this photo.");
+    } finally {
+      preparingRef.current = false;
+      setPreparing(false);
+    }
+  }
 
   async function importSource() {
-    if (loadingRef.current) return;
-    const source = mode === "text" ? sourceText.trim() : sourceUrl.trim();
+    if (loadingRef.current || preparingRef.current) return;
+    const source = mode === "text" ? sourceText.trim() : mode === "url" ? sourceUrl.trim() : "";
     if (mode === "text" && (!source || source.length > 20_000)) {
       setError("Paste recipe text of up to 20,000 characters."); return;
     }
@@ -35,13 +69,19 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
       } catch { /* Invalid URL. */ }
       if (!valid) { setError("Enter an http or https recipe URL of up to 2,048 characters."); return; }
     }
+    let body: { type: "text"; text: string } | { type: "url"; url: string } |
+      { type: "image"; image: { mimeType: "image/jpeg"; data: string } };
+    if (mode === "text") body = { type: "text", text: source };
+    else if (mode === "url") body = { type: "url", url: source };
+    else {
+      if (!photo) { setError("Choose or take a recipe photo first."); return; }
+      body = { type: "image", image: { mimeType: "image/jpeg", data: photo.data } };
+    }
     loadingRef.current = true;
     setLoading(true);
     setError(null);
     try {
-      const result = await postJson("/api/recipe-imports", mode === "text"
-        ? { type: "text", text: source }
-        : { type: "url", url: source }, isRecipeImportResponse, session.token, IMPORT_TIMEOUT_MS);
+      const result = await postJson("/api/recipe-imports", body, isRecipeImportResponse, session.token, IMPORT_TIMEOUT_MS);
       setDraft(result);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
@@ -59,33 +99,49 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Link href="/recipes" asChild>
-          <Pressable accessibilityRole="button" disabled={loading}><Text style={styles.link}>← Recipe book</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy}><Text style={styles.link}>← Recipe book</Text></Pressable>
         </Link>
         <Text style={styles.title}>Import recipe</Text>
-        <Text style={styles.hint}>Import from text or a link, review the result, then save it to your recipe book.</Text>
+        <Text style={styles.hint}>Import from text, a link, or a photo. Review the result before saving it to your recipe book.</Text>
         <View style={styles.row}>
-          {(["text", "url"] as const).map((option) => <Pressable key={option} accessibilityRole="button"
-            accessibilityState={{ selected: mode === option }} disabled={loading}
+          {(["text", "url", "photo"] as const).map((option) => <Pressable key={option} accessibilityRole="button"
+            accessibilityState={{ selected: mode === option }} disabled={busy}
             onPress={() => { setMode(option); setError(null); }}
             style={[styles.choice, mode === option && styles.selectedChoice]}>
-            <Text style={mode === option ? styles.selectedText : styles.choiceText}>{option === "text" ? "Text" : "URL"}</Text>
+            <Text style={mode === option ? styles.selectedText : styles.choiceText}>{option === "text" ? "Text" : option === "url" ? "URL" : "Photo"}</Text>
           </Pressable>)}
         </View>
         {mode === "text" ? <>
           <Text style={styles.label}>Recipe text</Text>
-          <TextInput accessibilityLabel="Recipe text to import" editable={!loading} maxLength={20_000} multiline
+          <TextInput accessibilityLabel="Recipe text to import" editable={!busy} maxLength={20_000} multiline
             onChangeText={setSourceText} placeholder="Paste ingredients and instructions" style={[styles.input, styles.multiline]}
             textAlignVertical="top" value={sourceText} />
-        </> : <>
+        </> : mode === "url" ? <>
           <Text style={styles.label}>Recipe URL</Text>
           <TextInput accessibilityLabel="Recipe URL to import" autoCapitalize="none" autoCorrect={false}
-            editable={!loading} keyboardType="url" maxLength={2048} onChangeText={setSourceUrl}
+            editable={!busy} keyboardType="url" maxLength={2048} onChangeText={setSourceUrl}
             placeholder="https://example.com/recipe" style={styles.input} value={sourceUrl} />
+        </> : <>
+          <Text style={styles.label}>Recipe photo</Text>
+          <Text style={styles.hint}>Choose a clear photo of the ingredients and instructions. A smaller copy is sent for extraction.</Text>
+          <View style={styles.row}>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void selectPhoto("library")} style={styles.photoButton}>
+              <Text style={styles.link}>Choose photo</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void selectPhoto("camera")} style={styles.photoButton}>
+              <Text style={styles.link}>Take photo</Text>
+            </Pressable>
+          </View>
+          {photo ? <View style={styles.photoPreview}>
+            <Image accessibilityLabel="Selected recipe photo" source={{ uri: photo.uri }} style={styles.photo} />
+            <Text style={styles.hint}>Photo ready ({(photo.bytes / (1024 * 1024)).toFixed(1)} MiB)</Text>
+          </View> : null}
         </>}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {preparing ? <Text style={styles.hint}>Preparing photo…</Text> : null}
         {loading ? <Text style={styles.hint}>Importing can take up to 90 seconds. Keep Pantry open.</Text> : null}
-        <Pressable accessibilityRole="button" disabled={loading} onPress={() => void importSource()} style={styles.action}>
-          {loading ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.actionText}>Import and review</Text>}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void importSource()} style={styles.action}>
+          {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.actionText}>Import and review</Text>}
         </Pressable>
       </ScrollView>
     </SafeAreaView>
@@ -98,7 +154,7 @@ const styles = StyleSheet.create({
   link: { color: "#35644f", fontSize: 16, fontWeight: "600", paddingVertical: 8 },
   title: { color: "#244c38", fontSize: 32, fontWeight: "700" },
   hint: { color: "#526354", fontSize: 15, lineHeight: 21 },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10 },
   selectedChoice: { backgroundColor: "#35644f", borderColor: "#35644f" },
   choiceText: { color: "#35644f", fontSize: 15 },
@@ -106,6 +162,9 @@ const styles = StyleSheet.create({
   label: { color: "#244c38", fontSize: 16, fontWeight: "600" },
   input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 48, padding: 12 },
   multiline: { minHeight: 220 },
+  photoButton: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 12 },
+  photoPreview: { gap: 8 },
+  photo: { alignSelf: "flex-start", borderRadius: 9, height: 180, width: 180 },
   error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
   action: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, padding: 12 },
   actionText: { color: "#ffffff", fontSize: 17, fontWeight: "700" },

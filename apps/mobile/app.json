@@ -12,7 +12,15 @@
       "bundleIdentifier": "com.anonymous.pantry-mobile"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pantry uses selected photos to import recipes.",
+          "cameraPermission": "Pantry uses the camera to import recipes.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
