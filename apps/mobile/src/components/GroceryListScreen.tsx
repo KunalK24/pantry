@@ -26,6 +26,8 @@ const isMonday = (value: string) => {
 };
 
 type SourceChange = {
+  listId: string;
+  revision: number;
   recipes: GroceryRecipe[];
   selectedPantryItemIds: string[];
   importedWeeklyPlanId: string | null;
@@ -130,7 +132,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       (list && renameName.trim() !== list.name) || pendingSources
     );
     if (!hasDraft) { action(); return; }
-    Alert.alert("Discard entered changes?", "Opening or creating a list discards pending source changes and entered item or name fields. Reloading clears the entered fields.", [
+    Alert.alert("Discard entered changes?", "Opening, creating, or reloading a list discards pending source changes and entered item or name fields.", [
       { text: "Keep editing", style: "cancel" },
       { text: "Discard", style: "destructive", onPress: action },
     ]);
@@ -178,7 +180,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   }
 
   async function openList(id: string) {
-    if (busyRef.current || loadingLists || loadingDetail) return;
+    if (busyRef.current || loadingLists || loadingDetail || planLoading) return;
     previewRequest.current += 1;
     setLoadingDetail(true);
     setList(null);
@@ -207,6 +209,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       setList(result.list);
       setRenameName(result.list.name);
       setConflict(false);
+      setPendingSources(null);
       clearItemDrafts();
       setError(null);
       void refreshPreview(result.list);
@@ -270,7 +273,11 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   }
 
   async function applySources(change: SourceChange) {
-    if (!list || busyRef.current || conflict) return;
+    if (!list || list.id !== change.listId || list.revision !== change.revision) {
+      setError("The grocery list changed. Review its latest sources, then choose again.");
+      return;
+    }
+    if (busyRef.current || conflict) return;
     if (change.recipes.length > 200) { setError("A grocery list can include at most 200 recipe selections."); return; }
     const current = list;
     setPendingSources(change);
@@ -315,6 +322,8 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       if (!plan) { setError("No meal plan exists for this week."); return; }
       if (plan.meals.length === 0) { setError("This week's meal plan has no recipes yet."); return; }
       const change: SourceChange = {
+        listId: current.id,
+        revision: current.revision,
         recipes: [
           ...current.recipes.filter((recipe) => recipe.source === "MANUAL"),
           ...plan.meals.map((meal) => ({ recipeId: meal.recipeId, source: "WEEKLY_PLAN" as const })),
@@ -342,6 +351,8 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     Alert.alert("Remove imported plan?", "The planned recipes will leave this grocery list. Manual recipes and items will stay.", [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => { void applySources({
+        listId: current.id,
+        revision: current.revision,
         recipes: current.recipes.filter((recipe) => recipe.source === "MANUAL"),
         selectedPantryItemIds: selectedPantryIds(current), importedWeeklyPlanId: null,
         label: "remove the imported plan",
@@ -352,6 +363,8 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   function addRecipe(recipeId: string) {
     if (!list || busyRef.current || list.recipes.some((recipe) => recipe.recipeId === recipeId && recipe.source === "MANUAL")) return;
     void applySources({
+      listId: list.id,
+      revision: list.revision,
       recipes: [...list.recipes, { recipeId, source: "MANUAL" }],
       selectedPantryItemIds: selectedPantryIds(list), importedWeeklyPlanId: list.importedWeeklyPlanId,
       label: "add this recipe",
@@ -361,6 +374,8 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   function removeRecipe(recipeId: string) {
     if (!list || busyRef.current) return;
     void applySources({
+      listId: list.id,
+      revision: list.revision,
       recipes: list.recipes.filter((recipe) => !(recipe.recipeId === recipeId && recipe.source === "MANUAL")),
       selectedPantryItemIds: selectedPantryIds(list), importedWeeklyPlanId: list.importedWeeklyPlanId,
       label: "remove this recipe",
@@ -372,18 +387,11 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     const selected = new Set(selectedPantryIds(list));
     if (selected.has(id)) selected.delete(id); else selected.add(id);
     void applySources({
+      listId: list.id,
+      revision: list.revision,
       recipes: list.recipes, selectedPantryItemIds: [...selected],
       importedWeeklyPlanId: list.importedWeeklyPlanId, label: "update pantry sources",
     });
-  }
-
-  function retryPendingSources() {
-    if (!pendingSources || conflict || busyRef.current) return;
-    const change = pendingSources;
-    Alert.alert("Apply pending selection?", "This will apply the recipe and pantry selections you chose to the latest list. Review any newer changes before continuing.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Apply", onPress: () => { void applySources(change); } },
-    ]);
   }
 
   function addItem() {
@@ -451,7 +459,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
         <View style={styles.row}>
           <TextInput accessibilityLabel="New grocery list name" editable={!busy} maxLength={100}
             onChangeText={setNewListName} placeholder="New list name" style={[styles.input, styles.flex]} value={newListName} />
-          <Pressable accessibilityRole="button" disabled={busy || loadingLists || loadingDetail} onPress={() => confirmDiscard(() => { void createList(); })} style={styles.action}>
+          <Pressable accessibilityRole="button" disabled={busy || loadingLists || loadingDetail || planLoading} onPress={() => confirmDiscard(() => { void createList(); })} style={styles.action}>
             <Text style={styles.actionText}>Create</Text>
           </Pressable>
         </View>
@@ -462,7 +470,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
         {!loadingLists && lists.length === 0 ? <Text style={styles.muted}>No grocery lists yet.</Text> : null}
         {lists.map((entry) => (
           <Pressable key={entry.id} accessibilityRole="button" accessibilityState={{ selected: list?.id === entry.id }}
-            disabled={busy || loadingDetail} onPress={() => confirmDiscard(() => { void openList(entry.id); })} style={[styles.listRow, list?.id === entry.id && styles.selectedRow]}>
+            disabled={busy || loadingDetail || planLoading} onPress={() => confirmDiscard(() => { void openList(entry.id); })} style={[styles.listRow, list?.id === entry.id && styles.selectedRow]}>
             <Text style={styles.listName}>{entry.name}</Text>
             <Text style={styles.muted}>{entry.itemCount} items</Text>
           </Pressable>
@@ -474,10 +482,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
         </Pressable> : null}
         {pendingSources && list ? <View style={styles.form}>
           <Text style={styles.label}>Pending source change</Text>
-          <Text style={styles.muted}>Your choice to {pendingSources.label} has not been saved. {conflict ? "Reload the list before trying it again." : "You can retry it or discard it."}</Text>
-          {!conflict ? <Pressable accessibilityRole="button" disabled={busy} onPress={retryPendingSources} style={styles.secondary}>
-            <Text style={styles.secondaryText}>Apply pending choice</Text>
-          </Pressable> : null}
+          <Text style={styles.muted}>Your choice to {pendingSources.label} has not been saved. Review the latest list, then repeat the change.</Text>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => setPendingSources(null)}><Text style={styles.removeText}>Discard pending choice</Text></Pressable>
         </View> : null}
         {list ? <View style={styles.detail}>
