@@ -12,6 +12,10 @@ export default function RecipesScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
   const [query, setQuery] = useState("");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [mealType, setMealType] = useState<RecipeSummary["mealType"]>(null);
+  const [showMealFilters, setShowMealFilters] = useState(false);
+  const [showAddMenu, setShowAddMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
@@ -87,24 +91,34 @@ export default function RecipesScreen({ session }: { session: Session }) {
     }
   }
 
-  const visible = filterRecipes(recipes, query);
+  const visible = filterRecipes(recipes, query).filter((recipe) =>
+    (!favoritesOnly || recipe.isFavorite) && (!mealType || recipe.mealType === mealType));
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
       <FlatList
         contentContainerStyle={styles.content}
         data={visible}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(recipe) => recipe.id}
+        refreshing={loading && recipes.length > 0}
+        onRefresh={() => { void refresh(); }}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={styles.title}>Recipe book</Text>
-            <Link href="/recipes/new" asChild>
-              <Pressable accessibilityRole="button" style={styles.createButton}><Text style={styles.createText}>Add recipe</Text></Pressable>
-            </Link>
-            <Link href="/recipes/import" asChild>
-              <Pressable accessibilityRole="button" style={styles.refresh}><Text style={styles.refreshText}>Import recipe</Text></Pressable>
-            </Link>
+            <View style={styles.titleRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Add recipe options" accessibilityState={{ expanded: showAddMenu }}
+                onPress={() => setShowAddMenu((current) => !current)} style={styles.createButton}>
+                <Text style={styles.createText}>+ Add</Text>
+              </Pressable>
+            </View>
+            {showAddMenu ? <View style={styles.addMenu}>
+              <Link href="/recipes/new" asChild>
+                <Pressable accessibilityRole="button" style={styles.menuOption}><Text style={styles.menuText}>Create recipe</Text></Pressable>
+              </Link>
+              <Link href="/recipes/import" asChild>
+                <Pressable accessibilityRole="button" style={styles.menuOption}><Text style={styles.menuText}>Import recipe</Text></Pressable>
+              </Link>
+            </View> : null}
             <TextInput
               accessibilityLabel="Search recipes"
               autoCorrect={false}
@@ -113,16 +127,30 @@ export default function RecipesScreen({ session }: { session: Session }) {
               style={styles.search}
               value={query}
             />
-            <Pressable accessibilityRole="button" disabled={loading || favoritePendingId !== null} onPress={() => void refresh()} style={styles.refresh}>
-              <Text style={styles.refreshText}>Refresh recipes</Text>
-            </Pressable>
+            <View style={styles.filterRow}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: !favoritesOnly }} onPress={() => setFavoritesOnly(false)}
+                style={[styles.filter, !favoritesOnly && styles.selectedFilter]}><Text style={!favoritesOnly ? styles.selectedFilterText : styles.filterText}>All</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: favoritesOnly }} onPress={() => setFavoritesOnly(true)}
+                style={[styles.filter, favoritesOnly && styles.selectedFilter]}><Text style={favoritesOnly ? styles.selectedFilterText : styles.filterText}>Favorites</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: showMealFilters }} onPress={() => setShowMealFilters((current) => !current)}
+                style={styles.filter}><Text style={styles.filterText}>{mealType ? formatMealType(mealType) : "Meal type"} ▾</Text></Pressable>
+            </View>
+            {showMealFilters ? <View style={styles.filterRow}>
+              {([null, "breakfast", "lunch", "dinner", "snack", "dessert"] as const).map((type) => (
+                <Pressable key={type ?? "any"} accessibilityRole="button" accessibilityState={{ selected: mealType === type }}
+                  onPress={() => { setMealType(type); setShowMealFilters(false); }}
+                  style={[styles.filter, mealType === type && styles.selectedFilter]}>
+                  <Text style={mealType === type ? styles.selectedFilterText : styles.filterText}>{formatMealType(type) ?? "Any meal"}</Text>
+                </Pressable>
+              ))}
+            </View> : null}
             {loading ? <ActivityIndicator accessibilityLabel="Loading recipes" color="#35644f" /> : null}
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
           </View>
         }
         ListEmptyComponent={!loading ? (
-          <Text style={styles.empty}>{error ? "Try refreshing recipes." : query.trim() ? "No recipes match your search." : "No recipes yet."}</Text>
+          <Text style={styles.empty}>{error ? "Pull down to try again." : query.trim() || favoritesOnly || mealType ? "No recipes match these filters." : "No recipes yet. Tap Add to create one."}</Text>
         ) : undefined}
         renderItem={({ item }) => (
           <View style={styles.card}>
@@ -154,14 +182,20 @@ export default function RecipesScreen({ session }: { session: Session }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { flexGrow: 1, padding: 24 },
+  content: { flexGrow: 1, padding: 20, paddingBottom: 40 },
   header: { gap: 12, marginBottom: 18 },
-  title: { color: "#244c38", fontSize: 34, fontWeight: "700" },
-  createButton: { alignSelf: "flex-start", backgroundColor: "#35644f", borderRadius: 10, paddingHorizontal: 16, paddingVertical: 11 },
+  titleRow: { alignItems: "center", flexDirection: "row", justifyContent: "flex-end", gap: 12 },
+  createButton: { backgroundColor: "#35644f", borderRadius: 10, minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
   createText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
+  addMenu: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 10, borderWidth: 1, padding: 4 },
+  menuOption: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
+  menuText: { color: "#244c38", fontSize: 16, fontWeight: "600" },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  filter: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, minHeight: 40, justifyContent: "center", paddingHorizontal: 12 },
+  selectedFilter: { backgroundColor: "#35644f", borderColor: "#35644f" },
+  filterText: { color: "#35644f", fontSize: 14, fontWeight: "600" },
+  selectedFilterText: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
   search: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 10, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 48, paddingHorizontal: 14 },
-  refresh: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
-  refreshText: { color: "#35644f", fontSize: 15, fontWeight: "600" },
   error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
   empty: { color: "#465a4d", fontSize: 17, paddingVertical: 20 },
   card: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", marginBottom: 10, padding: 12 },

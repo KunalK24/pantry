@@ -88,6 +88,11 @@ export default function SignInScreen() {
               {submitting ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>Sign in</Text>}
             </Pressable>
           </View>
+          <Link href="./sign-up" asChild>
+            <Pressable accessibilityRole="button" style={styles.connectionLink}>
+              <Text style={styles.linkText}>New to Pantry? Create account</Text>
+            </Pressable>
+          </Link>
           <Link href="/connection" asChild>
             <Pressable accessibilityRole="button" style={styles.connectionLink}>
               <Text style={styles.linkText}>Check server connection</Text>

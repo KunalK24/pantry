@@ -1,6 +1,6 @@
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson, putJson } from "@/api/client";
@@ -49,7 +49,7 @@ export default function MealPlannerScreen({ session }: { session: Session }) {
   const [recipeAttempt, setRecipeAttempt] = useState(0);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [query, setQuery] = useState("");
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const [selectedDay, setSelectedDay] = useState(() => (new Date().getDay() + 6) % 7);
 
   useFocusEffect(useCallback(() => {
     if (dirtyRef.current && !forceReloadRef.current) return;
@@ -120,6 +120,7 @@ export default function MealPlannerScreen({ session }: { session: Session }) {
     setPlanError(null);
     setSaveError(null);
     setPicker(null);
+    setSelectedDay(0);
     setWeekStart(next);
   }
 
@@ -149,7 +150,6 @@ export default function MealPlannerScreen({ session }: { session: Session }) {
   function openPicker(dayOffset: number, mealSlot: MealSlot) {
     setPicker({ dayOffset, mealSlot });
     setQuery("");
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
 
   function removeMeal(key: string) {
@@ -195,109 +195,146 @@ export default function MealPlannerScreen({ session }: { session: Session }) {
   const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   const matches = filterRecipes(recipes, query);
   const canEdit = loadedWeek === weekStart && !loading && !saving;
+  const selectedDayLabel = formatDayLabel(weekStart, selectedDay);
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Meal Planner</Text>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.weekControls}>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={() => changeWeek(-1)} style={styles.smallButton}><Text style={styles.buttonText}>← Previous</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={() => changeWeek(1)} style={styles.smallButton}><Text style={styles.buttonText}>Next →</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={saving} onPress={() => changeWeek(-1)} style={styles.weekArrow}><Text style={styles.weekArrowText}>‹</Text></Pressable>
+          <View style={styles.weekHeading}>
+            <Text style={styles.weekCaption}>WEEK OF</Text>
+            <Text style={styles.weekLabel}>{formatDayLabel(weekStart, 0).replace(/^\w+, /, "")}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={saving} onPress={() => changeWeek(1)} style={styles.weekArrow}><Text style={styles.weekArrowText}>›</Text></Pressable>
         </View>
-        <Text style={styles.weekLabel}>Week of {formatDayLabel(weekStart, 0)}</Text>
-        {!dirty && revision !== null && meals.length > 0 && loadedWeek === weekStart ? (
-          <Link href={{ pathname: "/grocery-list", params: { weekStart } }} asChild>
-            <Pressable accessibilityRole="button" style={styles.smallButton}>
-              <Text style={styles.buttonText}>Add this week to a grocery list →</Text>
-            </Pressable>
-          </Link>
-        ) : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayStrip} accessibilityLabel="Days of the selected week">
+          {Array.from({ length: 7 }, (_, dayOffset) => {
+            const label = formatDayLabel(weekStart, dayOffset);
+            const [weekday, date] = label.split(", ");
+            const count = meals.filter((meal) => meal.dayOffset === dayOffset).length;
+            return <Pressable key={dayOffset} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: selectedDay === dayOffset }}
+              onPress={() => setSelectedDay(dayOffset)} style={[styles.dayTab, selectedDay === dayOffset && styles.selectedDayTab]}>
+              <Text style={[styles.dayTabName, selectedDay === dayOffset && styles.selectedDayText]}>{weekday.slice(0, 3)}</Text>
+              <Text style={[styles.dayTabDate, selectedDay === dayOffset && styles.selectedDayText]}>{date.split(" ")[1]}</Text>
+              <View style={[styles.dayDot, count > 0 && styles.filledDayDot]} />
+            </Pressable>;
+          })}
+        </ScrollView>
         {loading ? <ActivityIndicator accessibilityLabel="Loading meal plan" color="#35644f" /> : null}
         {planError ? <Text accessibilityRole="alert" style={styles.error}>{planError}</Text> : null}
         {(planError || conflict) ? <Pressable accessibilityRole="button" onPress={reloadPlan} style={styles.smallButton}><Text style={styles.buttonText}>Reload latest plan</Text></Pressable> : null}
-        {loadedWeek === weekStart ? (
-          <>
-            {picker ? (
-              <View style={styles.picker}>
-                <Text style={styles.dayTitle}>Add {picker.mealSlot} on {formatDayLabel(weekStart, picker.dayOffset)}</Text>
-                <TextInput accessibilityLabel="Search recipes to plan" onChangeText={setQuery} placeholder="Search recipes" style={styles.search} value={query} />
-                {recipesLoading ? <ActivityIndicator color="#35644f" /> : null}
-                {recipesError ? <Text accessibilityRole="alert" style={styles.error}>{recipesError}</Text> : null}
-                <Pressable accessibilityRole="button" onPress={() => { setRecipesLoading(true); setRecipeAttempt((value) => value + 1); }}><Text style={styles.addText}>Refresh recipes</Text></Pressable>
-                {!recipesLoading && !recipesError && matches.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
-                {!recipesLoading && !recipesError ? matches.slice(0, 30).map((recipe) => (
-                  <Pressable key={recipe.id} accessibilityRole="button" onPress={() => addMeal(recipe.id)} style={styles.recipeChoice}>
-                    <Text style={styles.mealName}>{recipe.name}</Text>
-                  </Pressable>
-                )) : null}
-                {matches.length > 30 ? <Text style={styles.muted}>Showing 30 recipes. Search to narrow the list.</Text> : null}
-                <Pressable accessibilityRole="button" onPress={() => setPicker(null)}><Text style={styles.removeText}>Cancel</Text></Pressable>
+        {loadedWeek === weekStart ? <View style={styles.day}>
+          <Text style={styles.dayTitle}>{selectedDayLabel}</Text>
+          {mealSlots.map((slot) => (
+            <View key={slot} style={styles.slot}>
+              <View style={styles.slotHeading}>
+                <Text style={styles.slotTitle}>{slot[0].toUpperCase() + slot.slice(1)}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Add ${slot} on ${selectedDayLabel}`}
+                  disabled={!canEdit || meals.length >= 70} onPress={() => openPicker(selectedDay, slot)} style={styles.addButton}>
+                  <Text style={styles.addText}>+ Add</Text>
+                </Pressable>
               </View>
-            ) : null}
-            {Array.from({ length: 7 }, (_, dayOffset) => (
-              <View key={dayOffset} style={styles.day}>
-                <Text style={styles.dayTitle}>{formatDayLabel(weekStart, dayOffset)}</Text>
-                {mealSlots.map((slot) => (
-                  <View key={slot} style={styles.slot}>
-                    <View style={styles.slotHeading}>
-                      <Text style={styles.slotTitle}>{slot[0].toUpperCase() + slot.slice(1)}</Text>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Add ${slot} on ${formatDayLabel(weekStart, dayOffset)}`}
-                        disabled={!canEdit || meals.length >= 70} onPress={() => openPicker(dayOffset, slot)}>
-                        <Text style={styles.addText}>+ Add</Text>
-                      </Pressable>
-                    </View>
-                    {meals.filter((meal) => meal.dayOffset === dayOffset && meal.mealSlot === slot).map((meal) => (
-                      <View key={meal.key} style={styles.mealRow}>
-                        <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name ?? "Recipe no longer available"}</Text>
-                        <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${recipesById.get(meal.recipeId)?.name ?? "recipe"} from ${slot} on ${formatDayLabel(weekStart, dayOffset)}`}
-                          disabled={!canEdit} onPress={() => removeMeal(meal.key)}><Text style={styles.removeText}>Remove</Text></Pressable>
-                      </View>
-                    ))}
-                  </View>
-                ))}
-                {meals.filter((meal) => meal.dayOffset === dayOffset && meal.mealSlot === null).map((meal) => (
-                  <View key={meal.key} style={styles.mealRow}>
-                    <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name ?? "Recipe no longer available"} · Unassigned</Text>
-                    <Pressable accessibilityRole="button" disabled={!canEdit} onPress={() => removeMeal(meal.key)}><Text style={styles.removeText}>Remove</Text></Pressable>
-                  </View>
-                ))}
-              </View>
-            ))}
-            {saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}
-            <Pressable accessibilityRole="button" disabled={!dirty || !canEdit || conflict} onPress={() => void save()} style={[styles.save, (!dirty || !canEdit || conflict) && styles.disabled]}>
-              {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>{dirty ? "Save plan" : "All changes saved"}</Text>}
-            </Pressable>
-            {dirty ? <Text style={styles.muted}>You have unsaved changes.</Text> : null}
-            <Pressable accessibilityRole="button" disabled={saving} onPress={reloadPlan} style={styles.smallButton}><Text style={styles.buttonText}>Refresh this week</Text></Pressable>
-          </>
+              {meals.filter((meal) => meal.dayOffset === selectedDay && meal.mealSlot === slot).map((meal) => (
+                <View key={meal.key} style={styles.mealRow}>
+                  <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name ?? "Recipe no longer available"}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${recipesById.get(meal.recipeId)?.name ?? "recipe"} from ${slot} on ${selectedDayLabel}`}
+                    disabled={!canEdit} onPress={() => removeMeal(meal.key)} style={styles.removeButton}><Text style={styles.removeText}>Remove</Text></Pressable>
+                </View>
+              ))}
+            </View>
+          ))}
+          {meals.filter((meal) => meal.dayOffset === selectedDay && meal.mealSlot === null).map((meal) => (
+            <View key={meal.key} style={styles.mealRow}>
+              <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name ?? "Recipe no longer available"} · Unassigned</Text>
+              <Pressable accessibilityRole="button" disabled={!canEdit} onPress={() => removeMeal(meal.key)} style={styles.removeButton}><Text style={styles.removeText}>Remove</Text></Pressable>
+            </View>
+          ))}
+        </View> : null}
+        {!dirty && revision !== null && meals.length > 0 && loadedWeek === weekStart ? (
+          <Link href={{ pathname: "/grocery-list", params: { weekStart } }} asChild>
+            <Pressable accessibilityRole="button" style={styles.groceryLink}><Text style={styles.buttonText}>Add this week to a grocery list →</Text></Pressable>
+          </Link>
         ) : null}
+        <Pressable accessibilityRole="button" disabled={saving} onPress={reloadPlan} style={styles.refreshButton}><Text style={styles.buttonText}>Refresh this week</Text></Pressable>
       </ScrollView>
+      {dirty && loadedWeek === weekStart ? <View style={styles.saveBar}>
+        {saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}
+        <Pressable accessibilityRole="button" disabled={!canEdit || conflict} onPress={() => void save()} style={[styles.save, (!canEdit || conflict) && styles.disabled]}>
+          {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>Save plan</Text>}
+        </Pressable>
+      </View> : null}
+      <Modal visible={picker !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPicker(null)}>
+        <SafeAreaView style={styles.pickerScreen}>
+          <View style={styles.pickerHeader}>
+            <View style={styles.pickerHeading}>
+              <Text style={styles.pickerTitle}>Choose a recipe</Text>
+              {picker ? <Text style={styles.muted}>{picker.mealSlot} · {formatDayLabel(weekStart, picker.dayOffset)}</Text> : null}
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setPicker(null)} style={styles.closeButton}><Text style={styles.buttonText}>Done</Text></Pressable>
+          </View>
+          <TextInput accessibilityLabel="Search recipes to plan" onChangeText={setQuery} placeholder="Search recipes" style={styles.search} value={query} />
+          {recipesLoading ? <ActivityIndicator color="#35644f" /> : null}
+          {recipesError ? <Text accessibilityRole="alert" style={styles.error}>{recipesError}</Text> : null}
+          {recipesError ? <Pressable accessibilityRole="button" onPress={() => { setRecipesLoading(true); setRecipeAttempt((value) => value + 1); }} style={styles.smallButton}><Text style={styles.buttonText}>Retry recipes</Text></Pressable> : null}
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.recipeResults}>
+            {!recipesLoading && !recipesError && matches.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
+            {!recipesLoading && !recipesError ? matches.slice(0, 30).map((recipe) => (
+              <Pressable key={recipe.id} accessibilityRole="button" onPress={() => addMeal(recipe.id)} style={styles.recipeChoice}>
+                <Text style={styles.mealName}>{recipe.name}</Text><Text style={styles.addText}>Add</Text>
+              </Pressable>
+            )) : null}
+            {matches.length > 30 ? <Text style={styles.muted}>Showing 30 recipes. Search to narrow the list.</Text> : null}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { gap: 14, padding: 20, paddingBottom: 40 },
-  title: { color: "#244c38", fontSize: 32, fontWeight: "700" },
-  weekControls: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
+  content: { gap: 18, padding: 20, paddingBottom: 40 },
+  weekControls: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", gap: 10 },
+  weekHeading: { alignItems: "center", gap: 2 },
+  weekCaption: { color: "#526354", fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  weekArrow: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
+  weekArrowText: { color: "#35644f", fontSize: 32, lineHeight: 36 },
   smallButton: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9 },
   buttonText: { color: "#35644f", fontSize: 15, fontWeight: "600" },
-  weekLabel: { color: "#244c38", fontSize: 19, fontWeight: "600" },
-  day: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 10, padding: 14 },
+  weekLabel: { color: "#244c38", fontSize: 20, fontWeight: "700" },
+  dayStrip: { gap: 8 },
+  dayTab: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 4, justifyContent: "center", minHeight: 76, minWidth: 56, paddingHorizontal: 8 },
+  selectedDayTab: { backgroundColor: "#35644f", borderColor: "#35644f" },
+  dayTabName: { color: "#526354", fontSize: 13, fontWeight: "600" },
+  dayTabDate: { color: "#244c38", fontSize: 20, fontWeight: "700" },
+  selectedDayText: { color: "#ffffff" },
+  dayDot: { borderRadius: 3, height: 5, width: 5 },
+  filledDayDot: { backgroundColor: "#c68c59" },
+  day: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 14, padding: 16 },
   dayTitle: { color: "#244c38", fontSize: 20, fontWeight: "700" },
-  slot: { gap: 6 },
+  slot: { borderTopColor: "#e1e7df", borderTopWidth: 1, gap: 6, paddingTop: 8 },
   slotHeading: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   slotTitle: { color: "#465a4d", fontSize: 16, fontWeight: "600" },
+  addButton: { justifyContent: "center", minHeight: 44, paddingHorizontal: 6 },
   addText: { color: "#35644f", fontSize: 15, fontWeight: "600", paddingVertical: 6 },
   mealRow: { alignItems: "center", backgroundColor: "#f7f6f1", borderRadius: 8, flexDirection: "row", gap: 8, justifyContent: "space-between", padding: 10 },
   mealName: { color: "#263d2d", flex: 1, fontSize: 16 },
+  removeButton: { justifyContent: "center", minHeight: 44 },
   removeText: { color: "#a12f2f", fontSize: 15, fontWeight: "600", paddingVertical: 6 },
-  picker: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 12, borderWidth: 1, gap: 10, padding: 14 },
-  search: { borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, fontSize: 16, minHeight: 46, paddingHorizontal: 10 },
-  recipeChoice: { borderBottomColor: "#e1e7df", borderBottomWidth: 1, paddingVertical: 10 },
+  pickerScreen: { backgroundColor: "#f7f6f1", flex: 1, gap: 12, padding: 20 },
+  pickerHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  pickerHeading: { flex: 1, gap: 3 },
+  pickerTitle: { color: "#244c38", fontSize: 24, fontWeight: "700" },
+  closeButton: { justifyContent: "center", minHeight: 44, paddingHorizontal: 10 },
+  search: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 48, paddingHorizontal: 12 },
+  recipeResults: { paddingBottom: 40 },
+  recipeChoice: { alignItems: "center", backgroundColor: "#ffffff", borderBottomColor: "#e1e7df", borderBottomWidth: 1, flexDirection: "row", minHeight: 52, paddingHorizontal: 12 },
   muted: { color: "#526354", fontSize: 14 },
   error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
+  groceryLink: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
+  refreshButton: { alignSelf: "flex-start", paddingHorizontal: 4, paddingVertical: 12 },
+  saveBar: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9", borderTopWidth: 1, gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
   save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, minHeight: 48, justifyContent: "center" },
   disabled: { opacity: 0.55 },
   saveText: { color: "#ffffff", fontSize: 17, fontWeight: "700" },

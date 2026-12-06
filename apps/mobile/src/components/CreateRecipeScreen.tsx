@@ -132,6 +132,8 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         <Text style={styles.title}>{initialRecipe ? "Edit recipe" : importDraft ? "Review imported recipe" : "New recipe"}</Text>
         {importDraft ? <Text style={styles.label}>Check every field before saving. The imported recipe stays a draft until you save it.</Text> : null}
         {imageCandidateAvailable ? <Text style={styles.label}>A source image was found but will not be saved with this recipe.</Text> : null}
+        <Text style={styles.heading}>Basics</Text>
+        <View style={styles.section}>
         <Text style={styles.label}>Name</Text>
         <TextInput accessibilityLabel="Recipe name" editable={!saving} maxLength={200} onChangeText={(value) => { setName(value); setError(null); }} style={styles.input} value={name} />
         <Text style={styles.label}>Description (optional)</Text>
@@ -147,7 +149,9 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         </View>
         <Text style={styles.label}>Time in minutes (optional)</Text>
         <TextInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime} style={styles.input} value={time} />
+        </View>
         <Text style={styles.heading}>Ingredients</Text>
+        <Text style={styles.sectionHint}>Add each ingredient with its quantity.</Text>
         {ingredients.map((item, index) => (
           <View key={item.id} style={styles.group}>
             <Text style={styles.groupTitle}>Ingredient {index + 1}</Text>
@@ -161,6 +165,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         ))}
         <Pressable accessibilityRole="button" disabled={saving || ingredients.length >= 100} onPress={() => setIngredients((current) => [...current, emptyIngredient(nextId.current++)])} style={styles.secondary}><Text style={styles.link}>Add ingredient</Text></Pressable>
         <Text style={styles.heading}>Instructions</Text>
+        <Text style={styles.sectionHint}>Put one step in each field.</Text>
         {steps.map((step, index) => (
           <View key={step.id} style={styles.group}>
             <Text style={styles.groupTitle}>Step {index + 1}</Text>
@@ -174,18 +179,23 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
           onPress={() => setSteps((current) => [...current, { id: nextStepId.current++, text: "" }])} style={styles.secondary}>
           <Text style={styles.link}>Add step</Text>
         </Pressable>
+      </ScrollView>
+      <View style={styles.footer}>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Pressable accessibilityRole="button" disabled={saving} onPress={() => void save()} style={styles.save}>
           {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>{initialRecipe ? "Save changes" : "Save recipe"}</Text>}
         </Pressable>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { gap: 10, padding: 24, paddingBottom: 40 },
+  content: { gap: 10, padding: 20, paddingBottom: 32 },
+  section: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 8, padding: 14 },
+  sectionHint: { color: "#526354", fontSize: 14 },
+  footer: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9", borderTopWidth: 1, gap: 8, paddingHorizontal: 20, paddingVertical: 10 },
   back: { alignSelf: "flex-start", paddingVertical: 8 },
   link: { color: "#35644f", fontSize: 16, fontWeight: "600" },
   title: { color: "#244c38", fontSize: 32, fontWeight: "700" },
@@ -206,6 +216,6 @@ const styles = StyleSheet.create({
   remove: { color: "#a12f2f", fontSize: 15, paddingVertical: 6 },
   secondary: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 10 },
   error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
-  save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, minHeight: 48, justifyContent: "center", marginTop: 12, padding: 12 },
+  save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, minHeight: 48, justifyContent: "center", padding: 12 },
   saveText: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
 });

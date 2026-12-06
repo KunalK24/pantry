@@ -17,6 +17,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   token?: string;
   body?: unknown;
+  formData?: FormData;
   timeoutMs?: number;
 };
 
@@ -57,7 +58,8 @@ async function request<T>(
         method: options.method ?? "GET",
         headers,
         signal: controller.signal,
-        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        ...(options.formData ? { body: options.formData } :
+          options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       });
     } catch {
       throw new ApiError("network", "Unable to reach Pantry. Check the server and try again.");
@@ -123,6 +125,16 @@ export async function putJson<T>(
   return request(path, { method: "PUT", body, token }, (response) => parseJson(response, isResponse));
 }
 
+export async function postFormJson<T>(
+  path: `/${string}`,
+  formData: FormData,
+  isResponse: (value: unknown) => value is T,
+  token: string,
+  timeoutMs?: number,
+): Promise<T> {
+  return request(path, { method: "POST", formData, token, timeoutMs }, (response) => parseJson(response, isResponse));
+}
+
 export async function patchJson<T>(
   path: `/${string}`,
   body: unknown,
@@ -138,6 +150,14 @@ export async function deleteJson<T>(
   token: string,
 ): Promise<T> {
   return request(path, { method: "DELETE", token }, (response) => parseJson(response, isResponse));
+}
+
+export async function deleteNoContent(path: `/${string}`, token: string): Promise<void> {
+  return request(path, { method: "DELETE", token }, async (response) => {
+    if (response.status !== 204) {
+      throw new ApiError("invalid-response", "Pantry returned an unexpected response.");
+    }
+  });
 }
 
 export async function postNoContent(path: `/${string}`, token: string): Promise<void> {

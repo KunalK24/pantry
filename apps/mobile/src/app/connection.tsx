@@ -59,9 +59,9 @@ export default function ConnectionScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>
-        <Link href="/" asChild>
+        <Link href="/settings" asChild>
           <Pressable accessibilityRole="button" style={styles.backLink}>
-            <Text style={styles.backText}>‹ Back to Pantry</Text>
+            <Text style={styles.backText}>‹ Back to Settings</Text>
           </Pressable>
         </Link>
         <Text style={styles.heading}>Server connection</Text>

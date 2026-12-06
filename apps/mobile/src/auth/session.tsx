@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 
 import { ApiError, postJson, postNoContent } from "@/api/client";
 
@@ -10,13 +11,14 @@ type AuthContextValue = {
   session: Session | null;
   signOutNotice: SignOutNotice | null;
   signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   clearSession: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function isSignInResponse(value: unknown): value is Session {
+function isSessionResponse(value: unknown): value is Session {
   if (typeof value !== "object" || value === null) return false;
   if (!("user" in value) || typeof value.user !== "object" || value.user === null) return false;
   const user = value.user;
@@ -33,11 +35,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [signOutNotice, setSignOutNotice] = useState<SignOutNotice | null>(null);
 
+  useEffect(() => {
+    if (!session) return;
+    const expireSession = () => {
+      if (Date.parse(session.expiresAt) > Date.now()) return;
+      setSignOutNotice({ kind: "confirmed", message: "Your session expired. Sign in again." });
+      setSession(null);
+    };
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const scheduleExpiry = () => {
+      const remainingMs = Date.parse(session.expiresAt) - Date.now();
+      if (remainingMs <= 0) {
+        expireSession();
+      } else {
+        timeout = setTimeout(scheduleExpiry, Math.min(remainingMs, 2_147_483_647));
+      }
+    };
+    scheduleExpiry();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") expireSession();
+    });
+    return () => {
+      if (timeout) clearTimeout(timeout);
+      subscription.remove();
+    };
+  }, [session]);
+
   async function signIn(email: string, password: string) {
     const result = await postJson(
       "/api/mobile/auth/sign-in",
       { email, password },
-      isSignInResponse,
+      isSessionResponse,
+    );
+    setSignOutNotice(null);
+    setSession(result);
+  }
+
+  async function signUp(email: string, password: string) {
+    const result = await postJson(
+      "/api/mobile/auth/sign-up",
+      { email, password },
+      isSessionResponse,
     );
     setSignOutNotice(null);
     setSession(result);
@@ -64,10 +102,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const clearSession = useCallback(() => setSession(null), []);
+  const clearSession = useCallback(() => {
+    setSession(null);
+    setSignOutNotice({ kind: "confirmed", message: "Your session ended. Sign in again." });
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ session, signOutNotice, signIn, signOut, clearSession }}>
+    <AuthContext.Provider value={{ session, signOutNotice, signIn, signUp, signOut, clearSession }}>
       {children}
     </AuthContext.Provider>
   );
