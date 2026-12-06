@@ -16,8 +16,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Pantry uses selected photos to import recipes.",
-          "cameraPermission": "Pantry uses the camera to import recipes.",
+          "photosPermission": "Pantry uses selected photos to import recipes and pantry items.",
+          "cameraPermission": "Pantry uses the camera to import recipes and pantry items.",
           "microphonePermission": false
         }
       ]

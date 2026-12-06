@@ -8,7 +8,7 @@ import { ApiError, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
 import { isRecipeImportResponse, type RecipeImportResponse } from "@/recipes/import";
-import { prepareRecipePhoto, type PreparedPhoto } from "@/recipes/photo";
+import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 
 const IMPORT_TIMEOUT_MS = 100_000;
 type ImportMode = "text" | "url" | "photo";
@@ -46,7 +46,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
       if (result.canceled) return;
       const asset = result.assets[0];
       if (!asset) throw new Error("No photo was selected. Try again.");
-      setPhoto(await prepareRecipePhoto(asset.uri, asset.width, asset.height));
+      setPhoto(await prepareImportPhoto(asset.uri, asset.width, asset.height));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to prepare this photo.");
     } finally {

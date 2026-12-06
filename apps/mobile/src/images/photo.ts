@@ -14,7 +14,7 @@ function decodedBytes(base64: string): number {
   return (base64.length / 4) * 3 - padding;
 }
 
-export async function prepareRecipePhoto(uri: string, width: number, height: number): Promise<PreparedPhoto> {
+export async function prepareImportPhoto(uri: string, width: number, height: number): Promise<PreparedPhoto> {
   if (!width || !height) throw new Error("This photo has no usable dimensions. Choose another photo.");
 
   for (const { maxSide, quality } of attempts) {

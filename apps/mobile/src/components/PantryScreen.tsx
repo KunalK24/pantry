@@ -7,6 +7,7 @@ import { ApiError, deleteJson, getJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import AddPantryItemForm from "@/components/AddPantryItemForm";
 import EditPantryItemForm from "@/components/EditPantryItemForm";
+import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
 import { isPantryItem, isPantryResponse, type PantryItem } from "@/pantry/item";
 
 export default function PantryScreen({ session }: { session: Session }) {
@@ -16,6 +17,7 @@ export default function PantryScreen({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showImportForm, setShowImportForm] = useState(false);
   const [editingItem, setEditingItem] = useState<PantryItem | null>(null);
   const [openingEditId, setOpeningEditId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export default function PantryScreen({ session }: { session: Session }) {
   }
 
   async function openEdit(item: PantryItem) {
-    if (openingEditId || editingItem || deletingId || showAddForm) return;
+    if (openingEditId || editingItem || deletingId || showAddForm || showImportForm) return;
     setOpeningEditId(item.id);
     setError(null);
     setNotice(null);
@@ -124,7 +126,7 @@ export default function PantryScreen({ session }: { session: Session }) {
   }
 
   function confirmDelete(item: PantryItem) {
-    if (loading || editingItem || openingEditId || deletingId || showAddForm) return;
+    if (loading || editingItem || openingEditId || deletingId || showAddForm || showImportForm) return;
     Alert.alert("Delete pantry item?", `Delete ${item.name} from your pantry?`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => { void deleteItem(item); } },
@@ -144,14 +146,18 @@ export default function PantryScreen({ session }: { session: Session }) {
             <Text style={styles.title}>Your pantry</Text>
             <Text style={styles.email}>{session.user.email}</Text>
             <View style={styles.actions}>
-              <Pressable accessibilityRole="button" disabled={loading || showAddForm || editingItem !== null || openingEditId !== null || deletingId !== null}
+              <Pressable accessibilityRole="button" disabled={loading || showAddForm || showImportForm || editingItem !== null || openingEditId !== null || deletingId !== null}
                 onPress={() => { setNotice(null); setShowAddForm(true); }} style={[styles.action, styles.addAction]}>
                 <Text style={styles.addActionText}>Add item</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={loading || showAddForm || editingItem !== null || openingEditId !== null || deletingId !== null} onPress={() => void refresh()} style={styles.action}>
+              <Pressable accessibilityRole="button" disabled={loading || showAddForm || showImportForm || editingItem !== null || openingEditId !== null || deletingId !== null}
+                onPress={() => { setNotice(null); setShowImportForm(true); }} style={styles.action}>
+                <Text style={styles.actionText}>Import photo</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={loading || showAddForm || showImportForm || editingItem !== null || openingEditId !== null || deletingId !== null} onPress={() => void refresh()} style={styles.action}>
                 <Text style={styles.actionText}>Refresh</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => void handleSignOut()} style={styles.action}>
+              <Pressable accessibilityRole="button" disabled={signingOut || showImportForm} onPress={() => void handleSignOut()} style={styles.action}>
                 <Text style={styles.actionText}>Sign out</Text>
               </Pressable>
             </View>
@@ -171,6 +177,15 @@ export default function PantryScreen({ session }: { session: Session }) {
                 }}
               />
             ) : null}
+            {showImportForm ? <ImportPantryItemsForm
+              token={session.token}
+              onCancel={() => setShowImportForm(false)}
+              onUnauthorized={clearSession}
+              onCreated={(created) => {
+                setItems((current) => [...current, ...created].sort((a, b) => a.name.localeCompare(b.name)));
+                void refresh();
+              }}
+            /> : null}
             {editingItem ? (
               <EditPantryItemForm
                 key={editingItem.id}
@@ -205,12 +220,12 @@ export default function PantryScreen({ session }: { session: Session }) {
             {item.expiresOn ? <Text style={styles.itemDetail}>Expires {item.expiresOn}</Text> : null}
             <View style={styles.itemActions}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`}
-                disabled={loading || showAddForm || editingItem !== null || openingEditId !== null || deletingId !== null}
+                disabled={loading || showAddForm || showImportForm || editingItem !== null || openingEditId !== null || deletingId !== null}
                 onPress={() => void openEdit(item)} style={styles.itemAction}>
                 <Text style={styles.actionText}>{openingEditId === item.id ? "Opening…" : "Edit"}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${item.name}`}
-                disabled={loading || showAddForm || editingItem !== null || openingEditId !== null || deletingId !== null}
+                disabled={loading || showAddForm || showImportForm || editingItem !== null || openingEditId !== null || deletingId !== null}
                 onPress={() => confirmDelete(item)} style={styles.itemAction}>
                 <Text style={styles.deleteText}>{deletingId === item.id ? "Deleting…" : "Delete"}</Text>
               </Pressable>
