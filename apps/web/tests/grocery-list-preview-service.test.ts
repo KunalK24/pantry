@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getGroceryList: vi.fn(),
+  listRecipes: vi.fn(),
+  listPantryItems: vi.fn(),
+  countPlans: vi.fn(),
+}));
+
+vi.mock("@/services/named-grocery-list-service", () => ({
+  getGroceryList: mocks.getGroceryList,
+  NamedGroceryListNotFoundError: class NamedGroceryListNotFoundError extends Error {},
+}));
+vi.mock("@/services/recipe-service", () => ({ listRecipes: mocks.listRecipes }));
+vi.mock("@/services/pantry-item-service", () => ({ listPantryItems: mocks.listPantryItems }));
+vi.mock("@/lib/prisma", () => ({ prisma: { weeklyPlan: { count: mocks.countPlans } } }));
+
+import {
+  buildGroceryListPreview,
+  GroceryListPreviewReferenceError,
+  previewGroceryList,
+} from "@/services/grocery-list-preview-service";
+
+const soup = {
+  id: "recipe-soup",
+  name: "Soup",
+  ingredients: [{ name: "Carrot", quantity: "1", unit: "cup" }],
+};
+const salad = {
+  id: "recipe-salad",
+  name: "Salad",
+  ingredients: [{ name: "Carrot", quantity: "1", unit: "cup" }],
+};
+const manual = {
+  lineKey: "custom:milk", name: "Milk", baseQuantity: "1", baseUnit: "carton",
+  quantityOverride: null, unitOverride: null, checked: true, dismissed: false, pantryItemId: null,
+};
+const input = {
+  recipes: [{ recipeId: soup.id, source: "MANUAL" as const }],
+  selectedPantryItemIds: [],
+  importedWeeklyPlanId: null,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getGroceryList.mockResolvedValue({ items: [] });
+  mocks.listRecipes.mockResolvedValue([soup, salad]);
+  mocks.listPantryItems.mockResolvedValue([]);
+  mocks.countPlans.mockResolvedValue(1);
+});
+
+describe("grocery list preview", () => {
+  it("shows how matching pantry stock reduces a recipe requirement", () => {
+    const result = buildGroceryListPreview({ items: [] }, [soup], [
+      { id: "pantry-carrot", name: "Carrot", quantity: "1/2", unit: "cup" },
+      { id: "pantry-salt", name: "Salt", quantity: "1", unit: "tsp" },
+    ], input);
+
+    expect(result.pantryCoverage).toEqual([expect.objectContaining({
+      name: "Carrot", needed: "1 cup", covered: "1/2 cup", toBuy: "1/2 cup", review: false,
+    })]);
+  });
+
+  it("asks for review when matching pantry stock has no comparable quantity", () => {
+    const result = buildGroceryListPreview({ items: [] }, [soup], [
+      { id: "pantry-carrot", name: "Carrot", quantity: null, unit: "cup" },
+    ], input);
+
+    expect(result.pantryCoverage).toEqual([expect.objectContaining({
+      name: "Carrot", needed: "1 cup", covered: "Review", toBuy: "1 cup", review: true,
+    })]);
+  });
+
+  it("uses the web calculator for repeated recipe preparations and keeps manual items", () => {
+    const result = buildGroceryListPreview({ items: [manual] }, [soup, salad], [], {
+      ...input,
+      recipes: [input.recipes[0], { recipeId: soup.id, source: "WEEKLY_PLAN" }],
+    });
+
+    expect(result.snapshot.items).toEqual(expect.arrayContaining([manual]));
+    expect(result.snapshot.items.find((item) => item.lineKey !== manual.lineKey))
+      .toMatchObject({ name: "Carrot", baseQuantity: "2", baseUnit: "cup" });
+    expect(result.recommendations[0]).toMatchObject({ recipeId: salad.id, groceryOverlapNames: ["Carrot"] });
+  });
+
+  it("combines fractional quantities for Unicode ingredient names through the shared web calculator", () => {
+    const first = { id: "recipe-first", name: "First", ingredients: [{ name: "Crème fraîche", quantity: "1/3", unit: "cup" }] };
+    const second = { id: "recipe-second", name: "Second", ingredients: [{ name: "CRÈME FRAÎCHE", quantity: "2/3", unit: "cup" }] };
+    const result = buildGroceryListPreview({ items: [] }, [first, second], [], {
+      ...input,
+      recipes: [
+        { recipeId: first.id, source: "MANUAL" },
+        { recipeId: second.id, source: "MANUAL" },
+      ],
+    });
+    expect(result.snapshot.items).toHaveLength(1);
+    expect(result.snapshot.items[0].baseQuantity).toBe("1");
+  });
+
+  it("preserves a stable line's overrides and removal while resetting checkoff when its base changes", () => {
+    const initial = buildGroceryListPreview({ items: [] }, [soup], [], input);
+    const existing = {
+      ...initial.snapshot.items[0], quantityOverride: "3", checked: true, dismissed: true,
+    };
+    const same = buildGroceryListPreview({ items: [existing] }, [soup], [], input);
+    expect(same.snapshot.items[0]).toMatchObject({ quantityOverride: "3", checked: true, dismissed: true });
+
+    const changed = buildGroceryListPreview({ items: [existing] }, [soup], [], {
+      ...input, recipes: [input.recipes[0], input.recipes[0]],
+    });
+    expect(changed.snapshot.items[0]).toMatchObject({
+      baseQuantity: "2", quantityOverride: "3", checked: false, dismissed: true,
+    });
+  });
+
+  it("rejects recipe and pantry IDs absent from the authenticated account's data", () => {
+    expect(() => buildGroceryListPreview({ items: [] }, [soup], [], {
+      ...input, recipes: [{ recipeId: "other-user-recipe", source: "MANUAL" }],
+    })).toThrow(GroceryListPreviewReferenceError);
+    expect(() => buildGroceryListPreview({ items: [] }, [soup], [], {
+      ...input, selectedPantryItemIds: ["other-user-pantry-item"],
+    })).toThrow(GroceryListPreviewReferenceError);
+  });
+
+  it("does not query other records when the list is not owned by the user", async () => {
+    mocks.getGroceryList.mockResolvedValue(null);
+    await expect(previewGroceryList("user-1", "other-list", input)).rejects.toThrow();
+    expect(mocks.getGroceryList).toHaveBeenCalledWith("user-1", "other-list");
+    expect(mocks.listRecipes).not.toHaveBeenCalled();
+  });
+
+  it("rejects an imported plan not owned by the user", async () => {
+    mocks.countPlans.mockResolvedValue(0);
+    await expect(previewGroceryList("user-1", "list-1", {
+      ...input, importedWeeklyPlanId: "other-plan",
+    })).rejects.toThrow(GroceryListPreviewReferenceError);
+    expect(mocks.countPlans).toHaveBeenCalledWith({ where: { userId: "user-1", id: "other-plan" } });
+  });
+});

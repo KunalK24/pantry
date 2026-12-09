@@ -367,6 +367,15 @@ function formatQuantity(value: Rational): string {
   return `${whole} ${remainder}/${value.denominator}`;
 }
 
+export function coveredQuantity(needed: string, remaining: string): string | null {
+  const neededAmount = parseQuantity(needed);
+  const remainingAmount = parseQuantity(remaining);
+  if (!neededAmount || !remainingAmount || compare(neededAmount, remainingAmount) < 0) {
+    return null;
+  }
+  return formatQuantity(subtract(neededAmount, remainingAmount));
+}
+
 function normalizedKey(name: string, unit: string): string {
   return JSON.stringify([name, unit]);
 }

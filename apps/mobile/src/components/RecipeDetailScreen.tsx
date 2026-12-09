@@ -1,0 +1,267 @@
+import { Link, router, useFocusEffect, useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { ApiError, deleteJson, getJson, patchJson, postJson, putJson } from "@/api/client";
+import { useAuth, type Session } from "@/auth/session";
+import { getActiveGroceryListId } from "@/components/GroceryListScreen";
+import RecipeCover from "@/components/RecipeCover";
+import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@/grocery/list";
+import { formatMealType, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@/recipes/recipe";
+import { sansFont, serifFont } from "@/theme/typography";
+
+export default function RecipeDetailScreen({ id, session }: { id: string; session: Session }) {
+  const navigation = useRouter();
+  const { clearSession } = useAuth();
+  const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [favoritePending, setFavoritePending] = useState(false);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const favoritePendingRef = useRef(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deletingRef = useRef(false);
+  const [coverVersion, setCoverVersion] = useState(0);
+  const [addingToGrocery, setAddingToGrocery] = useState(false);
+  const addingToGroceryRef = useRef(false);
+  const planningRef = useRef(false);
+  const [planning, setPlanning] = useState(false);
+  const invalidId = !isSafeRecipeId(id);
+
+  function planRecipe(recipeId: string) {
+    if (planningRef.current) return;
+    planningRef.current = true;
+    setPlanning(true);
+    navigation.dismissTo({ pathname: "/recipes", params: { planRecipeId: recipeId, planHandoff: String(Date.now()) } });
+    // If navigation is interrupted, let the user retry instead of leaving this action disabled.
+    setTimeout(() => { planningRef.current = false; setPlanning(false); }, 1200);
+  }
+
+  useFocusEffect(useCallback(() => {
+    if (invalidId) return;
+    // Changing retryCount starts a new request while this screen stays focused.
+    void retryCount;
+    let active = true;
+    setLoading(true);
+    getJson(`/api/recipes/${encodeURIComponent(id)}`, isRecipeDetail, session.token).then(
+      (result) => {
+        if (!active) return;
+        setRecipe(result);
+        setCoverVersion((current) => current + 1);
+        setError(null);
+        setMissing(false);
+        setLoading(false);
+      },
+      (caught: unknown) => {
+        if (!active) return;
+        setRecipe(null);
+        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+        const notFound = caught instanceof ApiError && caught.status === 404;
+        setError(notFound ? "Recipe not found." : caught instanceof Error ? caught.message : "Unable to load this recipe.");
+        setMissing(notFound);
+        setLoading(false);
+      },
+    );
+    return () => { active = false; };
+  }, [clearSession, id, invalidId, retryCount, session.token]));
+
+  function retry() {
+    setRecipe(null);
+    setError(null);
+    setLoading(true);
+    setRetryCount((current) => current + 1);
+  }
+
+  async function toggleFavorite() {
+    if (!recipe || favoritePendingRef.current || deletingRef.current) return;
+    const previous = recipe;
+    const next = !recipe.isFavorite;
+    favoritePendingRef.current = true;
+    setFavoritePending(true);
+    setFavoriteError(null);
+    setRecipe((current) => current?.id === previous.id ? { ...current, isFavorite: next } : current);
+    try {
+      const updated = await patchJson(`/api/recipes/${encodeURIComponent(previous.id)}`,
+        { isFavorite: next }, isRecipeDetail, session.token);
+      setRecipe(updated);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        clearSession();
+      } else if (caught instanceof ApiError && caught.status === 404) {
+        setRecipe(null);
+        setMissing(true);
+        setError("Recipe not found.");
+      } else {
+        setRecipe((current) => current?.id === previous.id ? { ...current, isFavorite: previous.isFavorite } : current);
+        setFavoriteError(caught instanceof Error ? caught.message : "Unable to update favorite.");
+      }
+    } finally {
+      favoritePendingRef.current = false;
+      setFavoritePending(false);
+    }
+  }
+
+  async function deleteCurrentRecipe(recipeToDelete: RecipeDetail) {
+    if (deletingRef.current || favoritePendingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteJson(`/api/recipes/${encodeURIComponent(recipeToDelete.id)}`, isRecipeDetail, session.token);
+      router.dismissTo("/recipes");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else if (caught instanceof ApiError && caught.status === 404) router.dismissTo("/recipes");
+      else setDeleteError(caught instanceof Error ? caught.message : "Unable to delete this recipe.");
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  }
+
+  function confirmDelete() {
+    if (!recipe || deletingRef.current || favoritePendingRef.current) return;
+    const recipeToDelete = recipe;
+    Alert.alert("Delete recipe?", `Delete ${recipe.name}? This also removes it from meal plans and grocery list recipe selections.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => { void deleteCurrentRecipe(recipeToDelete); } },
+    ]);
+  }
+
+  async function addToGroceryList() {
+    if (!recipe || addingToGroceryRef.current || deletingRef.current) return;
+    addingToGroceryRef.current = true;
+    setAddingToGrocery(true);
+    try {
+      const { lists } = await getJson("/api/grocery-lists", isGroceryListsResponse, session.token);
+      const activeId = getActiveGroceryListId();
+      const listId = lists.find((entry) => entry.id === activeId)?.id ?? lists[0]?.id;
+      if (!listId) {
+        Alert.alert("No grocery list yet", "Create a grocery list before adding this recipe.", [
+          { text: "OK" },
+          { text: "Open Grocery List", onPress: () => router.push("/grocery-list") },
+        ]);
+        return;
+      }
+      const { list } = await getJson(`/api/grocery-lists/${encodeURIComponent(listId)}`, isGroceryListResponse, session.token);
+      if (list.recipes.some((entry) => entry.recipeId === recipe.id)) {
+        Alert.alert("Already on this list", `${recipe.name} is already included in ${list.name}.`);
+        return;
+      }
+      const preview = await postJson(`/api/grocery-lists/${encodeURIComponent(list.id)}/preview`, {
+        recipes: [...list.recipes, { recipeId: recipe.id, source: "MANUAL" as const }],
+        selectedPantryItemIds: [...new Set(list.items.flatMap((item) => item.pantryItemId ? [item.pantryItemId] : []))],
+        importedWeeklyPlanId: list.importedWeeklyPlanId,
+      }, isGroceryPreviewResponse, session.token);
+      const saved = await putJson(`/api/grocery-lists/${encodeURIComponent(list.id)}`, {
+        ...preview.snapshot, expectedRevision: list.revision,
+      }, isGroceryListResponse, session.token);
+      Alert.alert("Added to grocery list", `${recipe.name} was added to ${saved.list.name}.`, [
+        { text: "OK" },
+        { text: "View list", onPress: () => router.push("/grocery-list") },
+      ]);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else Alert.alert("Could not add recipe", caught instanceof ApiError && caught.status === 409
+        ? "The grocery list changed. Try again to add this recipe to the latest version."
+        : caught instanceof Error ? caught.message : "Try again in a moment.");
+    } finally {
+      addingToGroceryRef.current = false;
+      setAddingToGrocery(false);
+    }
+  }
+
+  return <SafeAreaView style={styles.screen}>
+    <ScrollView contentContainerStyle={styles.content}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close recipe" onPress={() => navigation.dismissTo("/recipes")} style={styles.back}>
+        <Text style={styles.backText}>Done</Text>
+      </Pressable>
+      {!invalidId && loading && !recipe ? <ActivityIndicator accessibilityLabel="Loading recipe" color="#35644f" style={styles.loader} /> : null}
+      {(invalidId || error) ? <View style={styles.message}>
+        <Text accessibilityRole="alert" style={styles.error}>{invalidId ? "Recipe not found." : error}</Text>
+        {!invalidId && !missing ? <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
+          <Text style={styles.retryText}>Try again</Text>
+        </Pressable> : null}
+      </View> : null}
+      {!invalidId && recipe ? <View style={styles.body}>
+        <Text style={styles.title}>{recipe.name}</Text>
+        <View style={styles.summaryRow}>
+          <Text style={styles.meta}>{[
+            formatMealType(recipe.mealType),
+            recipe.timeMinutes ? `${recipe.timeMinutes} min` : null,
+          ].filter(Boolean).join(" · ")}</Text>
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" accessibilityLabel={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"}
+              accessibilityState={{ selected: recipe.isFavorite, disabled: favoritePending || deleting }}
+              disabled={favoritePending || deleting} onPress={() => void toggleFavorite()} style={styles.actionButton}>
+              <SymbolView name={{ ios: recipe.isFavorite ? "heart.fill" : "heart", android: recipe.isFavorite ? "favorite" : "favorite_border", web: recipe.isFavorite ? "favorite" : "favorite_border" }}
+                tintColor={recipe.isFavorite ? "#a8513a" : "#35644f"} size={22} />
+            </Pressable>
+            <Link href={{ pathname: "/recipes/edit/[id]", params: { id: recipe.id } }} asChild>
+              <Pressable accessibilityRole="button" accessibilityLabel="Edit recipe" disabled={favoritePending || deleting} style={styles.actionButton}>
+                <SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} tintColor="#35644f" size={22} />
+              </Pressable>
+            </Link>
+            <Pressable accessibilityRole="button" accessibilityLabel="Delete recipe" disabled={favoritePending || deleting}
+              onPress={confirmDelete} style={styles.actionButton}>
+              {deleting ? <ActivityIndicator color="#a12f2f" /> :
+                <SymbolView name={{ ios: "trash", android: "delete", web: "delete" }} tintColor="#a12f2f" size={22} />}
+            </Pressable>
+          </View>
+        </View>
+        {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
+        {deleteError ? <Text accessibilityRole="alert" style={styles.error}>{deleteError}</Text> : null}
+        <View style={styles.useRecipeActions}>
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: planning }} disabled={planning}
+            onPress={() => planRecipe(recipe.id)} style={styles.planAction}>
+            {planning ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.planActionText}>Plan this recipe</Text>}
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: addingToGrocery }} disabled={addingToGrocery}
+            onPress={() => void addToGroceryList()} style={[styles.groceryAction, addingToGrocery && styles.disabledAction]}>
+            {addingToGrocery ? <ActivityIndicator color="#35644f" /> : <Text style={styles.groceryActionText}>Add ingredients to Grocery List</Text>}
+          </Pressable>
+        </View>
+        <RecipeCover recipe={recipe} token={session.token} large refreshKey={coverVersion} />
+        {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
+        <Text style={styles.heading}>Ingredients</Text>
+        {recipe.ingredients.map((ingredient, index) => <Text key={`${index}-${ingredient.name}`} style={styles.line}>
+          • {[ingredient.quantity, ingredient.unit, ingredient.name].filter(Boolean).join(" ")}
+        </Text>)}
+        <Text style={styles.heading}>Instructions</Text>
+        {recipe.instructions.map((step, index) => <Text key={index} style={styles.line}>{index + 1}. {step}</Text>)}
+      </View> : null}
+    </ScrollView>
+  </SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#f7f6f1" },
+  content: { flexGrow: 1, gap: 14, padding: 24 },
+  back: { alignSelf: "flex-start", paddingVertical: 6 },
+  backText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  loader: { marginTop: 24 },
+  message: { alignItems: "flex-start", gap: 12 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 16, lineHeight: 22 },
+  retry: { borderColor: "#35644f", borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
+  retryText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  body: { gap: 12 },
+  title: { color: "#244c38", fontFamily: serifFont, fontSize: 30, fontWeight: "700" },
+  summaryRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between" },
+  actions: { flexDirection: "row", gap: 8 },
+  actionButton: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 10, borderWidth: 1, height: 44, justifyContent: "center", width: 44 },
+  useRecipeActions: { gap: 8 },
+  planAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, paddingHorizontal: 14 },
+  planActionText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  groceryAction: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#35644f", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 48, paddingHorizontal: 14 },
+  groceryActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  disabledAction: { opacity: 0.5 },
+  meta: { color: "#3e5b48", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
+  description: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
+  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 24, fontWeight: "700", marginTop: 10 },
+  line: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
+});
