@@ -5,7 +5,8 @@ import GroceryListScreen from "../../components/GroceryListScreen";
 
 export default function GroceryListRoute() {
   const { session } = useAuth();
-  const { weekStart } = useLocalSearchParams<{ weekStart?: string }>();
+  const { weekStart, recipeId, handoff } = useLocalSearchParams<{ weekStart?: string; recipeId?: string; handoff?: string }>();
   return session ? <GroceryListScreen initialWeekStart={typeof weekStart === "string" ? weekStart : undefined}
-    key={`${session.user.id}:${weekStart ?? "current"}`} session={session} /> : <Redirect href="/" />;
+    initialRecipeId={typeof recipeId === "string" ? recipeId : undefined}
+    key={`${session.user.id}:${weekStart ?? "current"}:${recipeId ?? ""}:${handoff ?? ""}`} session={session} /> : <Redirect href="/" />;
 }

@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ApiError, putJson } from "@/api/client";
+import ExpirationDateField from "@/components/ExpirationDateField";
 import { isPantryItem, isValidPantryDate, pantryLocations, type PantryItem, type PantryLocation } from "@/pantry/item";
+import { sansFont, serifFont } from "@/theme/typography";
 
 export default function EditPantryItemForm({
   item,
@@ -11,6 +13,7 @@ export default function EditPantryItemForm({
   onCancel,
   onUnauthorized,
   onMissing,
+  onSubmittingChange,
 }: {
   item: PantryItem;
   token: string;
@@ -18,6 +21,7 @@ export default function EditPantryItemForm({
   onCancel: () => void;
   onUnauthorized: () => void;
   onMissing: () => void;
+  onSubmittingChange?: (submitting: boolean) => void;
 }) {
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity ?? "");
@@ -48,7 +52,7 @@ export default function EditPantryItemForm({
       return;
     }
     if (trimmedExpiry && !isValidPantryDate(trimmedExpiry)) {
-      setError("Enter a valid expiration date as YYYY-MM-DD.");
+      setError("Choose a valid expiration date.");
       return;
     }
     if (hasLegacyLocation && !locationTouched) {
@@ -58,6 +62,7 @@ export default function EditPantryItemForm({
 
     submittingRef.current = true;
     setSubmitting(true);
+    onSubmittingChange?.(true);
     setError(null);
     try {
       const unchangedName = trimmedName === item.name.trim().replace(/\s+/gu, " ");
@@ -100,6 +105,7 @@ export default function EditPantryItemForm({
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
+      onSubmittingChange?.(false);
     }
   }
 
@@ -135,9 +141,7 @@ export default function EditPantryItemForm({
         ))}
       </View>
       <Text style={styles.label}>Expiration date (optional)</Text>
-      <TextInput accessibilityLabel="Expiration date, year month day" autoCapitalize="none" autoCorrect={false} editable={!submitting}
-        maxLength={10} onChangeText={(value) => { setExpiresOn(value); setError(null); }}
-        placeholder="YYYY-MM-DD" style={styles.input} value={expiresOn} />
+      <ExpirationDateField value={expiresOn} disabled={submitting} onChange={(value) => { setExpiresOn(value); setError(null); }} />
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" disabled={submitting} onPress={onCancel} style={styles.secondaryButton}>
@@ -154,22 +158,22 @@ export default function EditPantryItemForm({
 
 const styles = StyleSheet.create({
   form: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 14, borderWidth: 1, gap: 10, padding: 18 },
-  heading: { color: "#244c38", fontSize: 21, fontWeight: "700", marginBottom: 2 },
-  label: { color: "#244c38", fontSize: 15, fontWeight: "600" },
-  legacyLocation: { color: "#465a4d", fontSize: 14, lineHeight: 19 },
-  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
+  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 21, fontWeight: "700", marginBottom: 2 },
+  label: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  legacyLocation: { color: "#465a4d", fontFamily: sansFont, fontSize: 14, lineHeight: 19 },
+  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
   row: { flexDirection: "row", gap: 12 },
   half: { flex: 1, gap: 10 },
   locations: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   location: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   selectedLocation: { backgroundColor: "#35644f", borderColor: "#35644f" },
-  locationText: { color: "#35644f", fontSize: 14 },
+  locationText: { color: "#35644f", fontFamily: sansFont, fontSize: 14 },
   selectedLocationText: { color: "#ffffff", fontWeight: "600" },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 8 },
   secondaryButton: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 11 },
-  secondaryText: { color: "#35644f", fontSize: 16, fontWeight: "600" },
+  secondaryText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   primaryButton: { backgroundColor: "#35644f", borderRadius: 9, minWidth: 110, paddingHorizontal: 16, paddingVertical: 11 },
-  primaryText: { color: "#ffffff", fontSize: 16, fontWeight: "600", textAlign: "center" },
+  primaryText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "600", textAlign: "center" },
   disabledButton: { opacity: 0.6 },
-  error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
 });

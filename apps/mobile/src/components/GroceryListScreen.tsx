@@ -1,24 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useFocusEffect } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson, patchJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import GroceryBuildRow from "@/components/GroceryBuildRow";
+import GroceryShopRow from "@/components/GroceryShopRow";
+import RecipeCover from "@/components/RecipeCover";
 import {
   isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse, type GroceryItem,
   type GroceryList, type GroceryListSummary, type GroceryPreviewLine, type GroceryRecipe,
   type GroceryRecommendation,
 } from "@/grocery/list";
-import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, shiftCalendarDate } from "@/meal-planner/plan";
-import { isPantryResponse, type PantryItem } from "@/pantry/item";
+import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, shiftCalendarDate, type WeeklyPlan } from "@/meal-planner/plan";
 import { filterRecipes, isRecipeList, type RecipeSummary } from "@/recipes/recipe";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const listPath = (id: string): `/${string}` => `/api/grocery-lists/${encodeURIComponent(id)}`;
 const previewPath = (id: string): `/${string}` => `/api/grocery-lists/${encodeURIComponent(id)}/preview`;
 const shownQuantity = (item: GroceryItem) => item.quantityOverride ?? item.baseQuantity;
 const shownUnit = (item: GroceryItem) => item.unitOverride ?? item.baseUnit;
+const isManualItem = (item: GroceryItem) => item.lineKey.startsWith("custom:");
 const newManualLineKey = () => `custom:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 const selectedPantryIds = (list: GroceryList) => [...new Set(list.items.flatMap((item) => item.pantryItemId ? [item.pantryItemId] : []))];
+let activeGroceryListId: string | null = null;
+export const getActiveGroceryListId = () => activeGroceryListId;
 const isMonday = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -26,6 +34,7 @@ const isMonday = (value: string) => {
 };
 
 type SourceChange = {
+  key: string;
   listId: string;
   revision: number;
   recipes: GroceryRecipe[];
@@ -34,7 +43,23 @@ type SourceChange = {
   label: string;
 };
 
-export default function GroceryListScreen({ session, initialWeekStart }: { session: Session; initialWeekStart?: string }) {
+type DeletedItem = { item: GroceryItem; index: number };
+type PendingUndo = { id: number; listId: string; entries: DeletedItem[] };
+
+function LoadingEllipsis({ light = false }: { light?: boolean }) {
+  const [opacity] = useState(() => new Animated.Value(0.35));
+  useEffect(() => {
+    const animation = Animated.loop(Animated.sequence([
+      Animated.timing(opacity, { toValue: 1, duration: 350, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0.35, duration: 350, useNativeDriver: true }),
+    ]));
+    animation.start();
+    return () => animation.stop();
+  }, [opacity]);
+  return <Animated.Text accessibilityLabel="Saving" style={[styles.loadingEllipsis, light && styles.loadingEllipsisLight, { opacity }]}>•••</Animated.Text>;
+}
+
+export default function GroceryListScreen({ session, initialWeekStart, initialRecipeId }: { session: Session; initialWeekStart?: string; initialRecipeId?: string }) {
   const { clearSession } = useAuth();
   const [lists, setLists] = useState<GroceryListSummary[]>([]);
   const [list, setList] = useState<GroceryList | null>(null);
@@ -45,12 +70,17 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [newListName, setNewListName] = useState("");
-  const [view, setView] = useState<"shop" | "build">(initialWeekStart && isMonday(initialWeekStart) ? "build" : "shop");
-  const [buildSection, setBuildSection] = useState<"plan" | "recipes" | "pantry" | "ideas">("plan");
+  const [view, setView] = useState<"shop" | "build">(initialRecipeId || (initialWeekStart && isMonday(initialWeekStart)) ? "build" : "shop");
+  const [showAllBuildItems, setShowAllBuildItems] = useState(false);
+  const [justImportedWeek, setJustImportedWeek] = useState(false);
+  const [recentlyAddedKeys, setRecentlyAddedKeys] = useState<string[]>([]);
+  const [buildSection, setBuildSection] = useState<"plan" | "recipes" | "manual" | null>(initialRecipeId ? "recipes" : initialWeekStart ? "plan" : null);
+  const [showIdeas, setShowIdeas] = useState(false);
+  const [showAllRecommendations, setShowAllRecommendations] = useState(false);
   const [showLists, setShowLists] = useState(false);
-  const [showCompleted, setShowCompleted] = useState(false);
+  const [showCreateList, setShowCreateList] = useState(false);
+  const [nameDialogError, setNameDialogError] = useState<string | null>(null);
   const [showAddItem, setShowAddItem] = useState(false);
-  const [showListActions, setShowListActions] = useState(false);
   const [showRename, setShowRename] = useState(false);
   const [renameName, setRenameName] = useState("");
   const [newItemName, setNewItemName] = useState("");
@@ -61,19 +91,51 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   const [editQuantity, setEditQuantity] = useState("");
   const [editUnit, setEditUnit] = useState("");
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
-  const [pantryItems, setPantryItems] = useState<PantryItem[]>([]);
   const [sourcesLoading, setSourcesLoading] = useState(true);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
-  const [sourceAttempt, setSourceAttempt] = useState(0);
   const [recipeQuery, setRecipeQuery] = useState("");
-  const [pantryQuery, setPantryQuery] = useState("");
   const [weekStart, setWeekStart] = useState(initialWeekStart && isMonday(initialWeekStart) ? initialWeekStart : currentWeekStart);
   const [planLoading, setPlanLoading] = useState(false);
+  const [weekPreviewResult, setWeekPreviewResult] = useState<{ weekStart: string; plan: WeeklyPlan | null; error: string | null } | null>(null);
   const [previewLines, setPreviewLines] = useState<GroceryPreviewLine[]>([]);
   const [recommendations, setRecommendations] = useState<GroceryRecommendation[]>([]);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [pendingSources, setPendingSources] = useState<SourceChange | null>(null);
+  const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
+  const [undoSaving, setUndoSaving] = useState(false);
+  const undoId = useRef(0);
   const previewRequest = useRef(0);
+  const sourceRequest = useRef(0);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const currentListRef = useRef<GroceryList | null>(null);
+
+  useEffect(() => {
+    currentListRef.current = list;
+    if (list) activeGroceryListId = list.id;
+  }, [list]);
+
+  useEffect(() => {
+    if (!pendingUndo || undoSaving) return;
+    const timer = setTimeout(() => {
+      setPendingUndo((current) => current?.id === pendingUndo.id ? null : current);
+    }, 7000);
+    return () => clearTimeout(timer);
+  }, [pendingUndo, undoSaving]);
+
+  useEffect(() => {
+    if (buildSection !== "plan") return;
+    let active = true;
+    getJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token).then(
+      ({ plan }) => { if (active) setWeekPreviewResult({ weekStart, plan, error: null }); },
+      (caught: unknown) => {
+        if (!active) return;
+        if (caught instanceof ApiError && caught.status === 401) clearSession();
+        else setWeekPreviewResult({ weekStart, plan: null, error: caught instanceof Error ? caught.message : "Unable to load this week's meals." });
+      },
+    );
+    return () => { active = false; };
+  }, [buildSection, clearSession, session.token, weekStart]);
 
   function clearItemDrafts() {
     setEditingKey(null);
@@ -85,37 +147,15 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     setNewItemUnit("");
   }
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      getJson("/api/recipes", isRecipeList, session.token),
-      getJson("/api/pantry-items", isPantryResponse, session.token),
-    ]).then(
-      ([recipeResult, pantryResult]) => {
-        if (!active) return;
-        setRecipes(recipeResult.recipes);
-        setPantryItems(pantryResult.items);
-        setSourcesError(null);
-        setSourcesLoading(false);
-      },
-      (caught: unknown) => {
-        if (!active) return;
-        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-        setSourcesError(caught instanceof Error ? caught.message : "Unable to load recipes and pantry items.");
-        setSourcesLoading(false);
-      },
-    );
-    return () => { active = false; };
-  }, [clearSession, session.token, sourceAttempt]);
-
   function refreshSources() {
     if (busyRef.current) return;
-    setSourcesLoading(true);
-    setSourceAttempt((current) => current + 1);
+    void loadSources();
   }
 
   const refreshPreview = useCallback(async (current: GroceryList) => {
     const request = ++previewRequest.current;
+    setPreviewLoading(true);
+    setPreviewLines([]);
     try {
       const result = await postJson(previewPath(current.id), {
         recipes: current.recipes,
@@ -130,16 +170,59 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       if (request !== previewRequest.current) return;
       if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
       setPreviewError(caught instanceof Error ? caught.message : "Unable to load calculated suggestions.");
+    } finally {
+      if (request === previewRequest.current) setPreviewLoading(false);
     }
   }, [clearSession, session.token]);
+
+  const loadSources = useCallback(async () => {
+    const request = ++sourceRequest.current;
+    setSourcesLoading(true);
+    try {
+      const recipeResult = await getJson("/api/recipes", isRecipeList, session.token);
+      if (request !== sourceRequest.current) return;
+      setRecipes(recipeResult.recipes);
+      setSourcesError(null);
+      if (currentListRef.current) void refreshPreview(currentListRef.current);
+    } catch (caught) {
+      if (request !== sourceRequest.current) return;
+      if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+      setSourcesError(caught instanceof Error ? caught.message : "Unable to load recipes.");
+    } finally {
+      if (request === sourceRequest.current) setSourcesLoading(false);
+    }
+  }, [clearSession, refreshPreview, session.token]);
+
+  useFocusEffect(useCallback(() => {
+    void loadSources();
+    return () => { sourceRequest.current += 1; };
+  }, [loadSources]));
+
+  useFocusEffect(useCallback(() => {
+    const current = currentListRef.current;
+    if (!current || busyRef.current) return;
+    let active = true;
+    getJson(listPath(current.id), isGroceryListResponse, session.token).then(({ list: latest }) => {
+      if (!active || busyRef.current) return;
+      setList(latest);
+      setLists((previous) => previous.map((entry) => entry.id === latest.id
+        ? { ...entry, itemCount: latest.items.length, updatedAt: latest.updatedAt } : entry));
+      void refreshPreview(latest);
+    }, (caught: unknown) => {
+      if (!active) return;
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else setError(caught instanceof Error ? caught.message : "Unable to refresh this grocery list.");
+    });
+    return () => { active = false; };
+  }, [clearSession, refreshPreview, session.token]));
 
   function confirmDiscard(action: () => void) {
     const hasDraft = Boolean(
       newItemName.trim() || newItemQuantity.trim() || newItemUnit.trim() || editingKey ||
-      (list && renameName.trim() !== list.name) || pendingSources
+      (showRename && list && renameName.trim() !== list.name) || (showCreateList && newListName.trim())
     );
     if (!hasDraft) { action(); return; }
-    Alert.alert("Discard entered changes?", "Opening, creating, or reloading a list discards pending source changes and entered item or name fields.", [
+    Alert.alert("Discard entered changes?", "Switching lists discards pending source changes and entered item or name fields.", [
       { text: "Keep editing", style: "cancel" },
       { text: "Discard", style: "destructive", onPress: action },
     ]);
@@ -153,9 +236,10 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
         setLists(result.lists);
         setError(null);
         setLoadingLists(false);
-        if (!result.lists[0]) return;
+        const preferredList = result.lists.find((entry) => entry.id === activeGroceryListId) ?? result.lists[0];
+        if (!preferredList) return;
         setLoadingDetail(true);
-        getJson(listPath(result.lists[0].id), isGroceryListResponse, session.token).then(
+        getJson(listPath(preferredList.id), isGroceryListResponse, session.token).then(
           (detail) => {
             if (!active) return;
             setList(detail.list);
@@ -179,38 +263,59 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     return () => { active = false; };
   }, [clearSession, refreshPreview, session.token]);
 
+  async function recoverConflict(id: string) {
+    setLoadingDetail(true);
+    try {
+      const result = await getJson(listPath(id), isGroceryListResponse, session.token);
+      setList(result.list);
+      setRecentlyAddedKeys([]);
+      setRenameName(result.list.name);
+      setShowAllRecommendations(false);
+      setShowIdeas(false);
+      setPendingSources(null);
+      clearItemDrafts();
+      setConflict(false);
+      setError("This list changed on another device. The latest version is shown; please repeat your change.");
+      void refreshPreview(result.list);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else {
+        setList(null);
+        setShowLists(true);
+        setConflict(false);
+        setError(caught instanceof Error ? caught.message : "Unable to load the latest list. Choose it again from your lists.");
+      }
+    } finally { setLoadingDetail(false); }
+  }
+
   function handleError(caught: unknown, fallback: string) {
     if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
     if (caught instanceof ApiError && caught.status === 404) {
       setList(null);
-      setError("That list no longer exists. Refresh your lists.");
+      setPendingUndo(null);
+      setRecentlyAddedKeys([]);
+      setShowLists(true);
+      setError("That list no longer exists. Choose another list or create one.");
       return;
     }
     if (caught instanceof ApiError && caught.status === 409) {
       setConflict(true);
-      setError("This list changed on another device. Reload it, then repeat your change.");
+      setError("This list changed on another device. Loading the latest version…");
+      if (list) void recoverConflict(list.id);
       return;
     }
     setError(caught instanceof Error ? caught.message : fallback);
   }
 
-  async function refreshLists() {
-    if (busyRef.current) return;
-    setLoadingLists(true);
-    try {
-      const result = await getJson("/api/grocery-lists", isGroceryListsResponse, session.token);
-      setLists(result.lists);
-      setError(null);
-    } catch (caught) {
-      handleError(caught, "Unable to refresh grocery lists.");
-    } finally { setLoadingLists(false); }
-  }
-
   async function openList(id: string) {
     if (busyRef.current || loadingDetail || planLoading) return;
+    setPendingUndo(null);
     previewRequest.current += 1;
     setLoadingDetail(true);
     setList(null);
+    setRecentlyAddedKeys([]);
+    setShowAllBuildItems(false);
+    setJustImportedWeek(false);
     setConflict(false);
     setPendingSources(null);
     setPreviewLines([]);
@@ -222,72 +327,80 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       const result = await getJson(listPath(id), isGroceryListResponse, session.token);
       setList(result.list);
       setRenameName(result.list.name);
-      setView(initialWeekStart && isMonday(initialWeekStart) ? "build" : "shop");
+      setShowAllRecommendations(false);
+      setShowIdeas(false);
+      setView(initialRecipeId || (initialWeekStart && isMonday(initialWeekStart)) ? "build" : "shop");
+      if (initialWeekStart && isMonday(initialWeekStart)) {
+        setWeekStart(initialWeekStart);
+        setBuildSection("plan");
+      }
       setShowLists(false);
-      setShowListActions(false);
       void refreshPreview(result.list);
     } catch (caught) {
       handleError(caught, "Unable to load this list.");
     } finally { setLoadingDetail(false); }
   }
 
-  async function reloadList() {
-    if (!list || busyRef.current) return;
-    setLoadingDetail(true);
-    try {
-      const result = await getJson(listPath(list.id), isGroceryListResponse, session.token);
-      setList(result.list);
-      setRenameName(result.list.name);
-      setConflict(false);
-      setPendingSources(null);
-      clearItemDrafts();
-      setError(null);
-      void refreshPreview(result.list);
-    } catch (caught) {
-      handleError(caught, "Unable to reload this list.");
-    } finally { setLoadingDetail(false); }
-  }
-
   async function createList() {
     const name = newListName.trim();
-    if (!name || name.length > 100) { setError("Enter a list name up to 100 characters."); return; }
+    if (!name || name.length > 100) { setNameDialogError("Enter a list name up to 100 characters."); return; }
     if (busyRef.current || loadingLists || loadingDetail) return;
-    busyRef.current = true; setBusy(true); setError(null);
+    busyRef.current = true; setBusy(true); setNameDialogError(null);
     try {
       const created = await postJson("/api/grocery-lists", { name }, isGroceryListResponse, session.token);
       setNewListName("");
       setList(created.list);
+      setPendingUndo(null);
+      setRecentlyAddedKeys([]);
+      setShowAllBuildItems(false);
+      setJustImportedWeek(false);
       setRenameName(created.list.name);
-      setView(initialWeekStart && isMonday(initialWeekStart) ? "build" : "shop");
+      setShowAllRecommendations(false);
+      setShowIdeas(false);
+      setView(initialRecipeId || (initialWeekStart && isMonday(initialWeekStart)) ? "build" : "shop");
+      if (initialWeekStart && isMonday(initialWeekStart)) {
+        setWeekStart(initialWeekStart);
+        setBuildSection("plan");
+      }
       setShowLists(false);
+      setShowCreateList(false);
       setConflict(false);
+      setError(null);
       setPendingSources(null);
       clearItemDrafts();
       setLists((current) => [{ id: created.list.id, name: created.list.name, updatedAt: created.list.updatedAt, itemCount: 0 }, ...current]);
       void refreshPreview(created.list);
-    } catch (caught) { handleError(caught, "Unable to create this list."); }
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else setNameDialogError(caught instanceof Error ? caught.message : "Unable to create this list.");
+    }
     finally { busyRef.current = false; setBusy(false); }
   }
 
   async function renameList() {
     if (!list || busyRef.current) return;
     const name = renameName.trim();
-    if (!name || name.length > 100) { setError("Enter a list name up to 100 characters."); return; }
-    if (name === list.name) return;
-    busyRef.current = true; setBusy(true); setError(null);
+    if (!name || name.length > 100) { setNameDialogError("Enter a list name up to 100 characters."); return; }
+    if (name === list.name) { setShowRename(false); return; }
+    busyRef.current = true; setBusy(true); setNameDialogError(null);
     try {
       const result = await patchJson(listPath(list.id), { name, expectedRevision: list.revision }, isGroceryListResponse, session.token);
       setList(result.list);
       setShowRename(false);
-      setShowListActions(false);
+      setError(null);
       setLists((current) => current.map((item) => item.id === result.list.id
         ? { ...item, name: result.list.name, updatedAt: result.list.updatedAt } : item));
-    } catch (caught) { handleError(caught, "Unable to rename this list."); }
+    } catch (caught) {
+      if (caught instanceof ApiError && (caught.status === 401 || caught.status === 409 || caught.status === 404)) {
+        setShowRename(false);
+        handleError(caught, "Unable to rename this list.");
+      } else setNameDialogError(caught instanceof Error ? caught.message : "Unable to rename this list.");
+    }
     finally { busyRef.current = false; setBusy(false); }
   }
 
   async function saveItems(items: GroceryItem[], onSaved?: () => void) {
-    if (!list || busyRef.current || conflict) return;
+    if (!list || busyRef.current || conflict) return false;
     const current = list;
     busyRef.current = true; setBusy(true); setError(null);
     try {
@@ -298,11 +411,14 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
         items,
       }, isGroceryListResponse, session.token);
       setList(result.list);
+      const previousKeys = new Set(current.items.map((item) => item.lineKey));
+      setRecentlyAddedKeys(result.list.items.filter((item) => !previousKeys.has(item.lineKey)).map((item) => item.lineKey));
       setLists((previous) => previous.map((item) => item.id === result.list.id
         ? { ...item, itemCount: result.list.items.length, updatedAt: result.list.updatedAt } : item));
       onSaved?.();
       void refreshPreview(result.list);
-    } catch (caught) { handleError(caught, "Unable to save this list."); }
+      return true;
+    } catch (caught) { handleError(caught, "Unable to save this list."); return false; }
     finally { busyRef.current = false; setBusy(false); }
   }
 
@@ -329,22 +445,33 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
         ...preview.snapshot, expectedRevision: current.revision,
       }, isGroceryListResponse, session.token);
       setList(result.list);
+      const previousKeys = new Set(current.items.map((item) => item.lineKey));
+      setRecentlyAddedKeys(result.list.items.filter((item) => !previousKeys.has(item.lineKey)).map((item) => item.lineKey));
       setLists((previous) => previous.map((item) => item.id === result.list.id
         ? { ...item, itemCount: result.list.items.length, updatedAt: result.list.updatedAt } : item));
       previewRequest.current += 1;
       setPreviewLines(preview.lines);
       setRecommendations(preview.recommendations);
       setPreviewError(null);
+      setPreviewLoading(false);
       setPendingSources(null);
       setConflict(false);
       setError(null);
+      if (change.label === "import this meal plan") {
+        setJustImportedWeek(true);
+        setBuildSection(null);
+        setView("build");
+      } else setJustImportedWeek(false);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 400) {
-        setError("A selected recipe, pantry item, or meal plan is unavailable. Refresh recipes and pantry items, then try again.");
+        setPendingSources(null);
+        setSourcesLoading(true);
+        void loadSources();
+        setError("A selected recipe, pantry item, or meal plan is unavailable. Choices are updating; try again.");
       } else {
         handleError(caught, `Unable to ${change.label}.`);
       }
-    } finally { busyRef.current = false; setBusy(false); }
+    } finally { setPendingSources(null); busyRef.current = false; setBusy(false); }
   }
 
   async function importWeek() {
@@ -356,6 +483,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       if (!plan) { setError("No meal plan exists for this week."); return; }
       if (plan.meals.length === 0) { setError("This week's meal plan has no recipes yet."); return; }
       const change: SourceChange = {
+        key: "plan",
         listId: current.id,
         revision: current.revision,
         recipes: [
@@ -385,6 +513,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     Alert.alert("Remove imported plan?", "The planned recipes will leave this grocery list. Manual recipes and items will stay.", [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => { void applySources({
+        key: "plan",
         listId: current.id,
         revision: current.revision,
         recipes: current.recipes.filter((recipe) => recipe.source === "MANUAL"),
@@ -395,8 +524,9 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
   }
 
   function addRecipe(recipeId: string) {
-    if (!list || busyRef.current || list.recipes.some((recipe) => recipe.recipeId === recipeId && recipe.source === "MANUAL")) return;
+    if (!list || busyRef.current || list.recipes.length >= 200) return;
     void applySources({
+      key: `recipe:${recipeId}`,
       listId: list.id,
       revision: list.revision,
       recipes: [...list.recipes, { recipeId, source: "MANUAL" }],
@@ -407,24 +537,15 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
 
   function removeRecipe(recipeId: string) {
     if (!list || busyRef.current) return;
+    const index = list.recipes.findIndex((recipe) => recipe.recipeId === recipeId && recipe.source === "MANUAL");
+    if (index < 0) return;
     void applySources({
+      key: `recipe:${recipeId}`,
       listId: list.id,
       revision: list.revision,
-      recipes: list.recipes.filter((recipe) => !(recipe.recipeId === recipeId && recipe.source === "MANUAL")),
+      recipes: list.recipes.filter((_, occurrenceIndex) => occurrenceIndex !== index),
       selectedPantryItemIds: selectedPantryIds(list), importedWeeklyPlanId: list.importedWeeklyPlanId,
       label: "remove this recipe",
-    });
-  }
-
-  function togglePantryItem(id: string) {
-    if (!list || busyRef.current) return;
-    const selected = new Set(selectedPantryIds(list));
-    if (selected.has(id)) selected.delete(id); else selected.add(id);
-    void applySources({
-      listId: list.id,
-      revision: list.revision,
-      recipes: list.recipes, selectedPantryItemIds: [...selected],
-      importedWeeklyPlanId: list.importedWeeklyPlanId, label: "update pantry sources",
     });
   }
 
@@ -442,7 +563,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
       name, baseQuantity: quantity, baseUnit: unit,
       quantityOverride: null, unitOverride: null, checked: false, dismissed: false, pantryItemId: null,
     };
-    void saveItems([...list.items, item], () => { setNewItemName(""); setNewItemQuantity(""); setNewItemUnit(""); setShowAddItem(false); });
+    void saveItems([...list.items, item], () => { setNewItemName(""); setNewItemQuantity(""); setNewItemUnit(""); setShowAddItem(false); setBuildSection(null); });
   }
 
   function startEdit(item: GroceryItem) {
@@ -464,7 +585,7 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     if (!name || name.length > 200 || quantity.length > 100 || unit.length > 100) {
       setError("Enter an item name (up to 200 characters) and shorter quantity and unit values."); return;
     }
-    const manual = item.lineKey.startsWith("custom:");
+    const manual = isManualItem(item);
     const changed: GroceryItem = manual ? {
       ...item, name, baseQuantity: quantity, baseUnit: unit, quantityOverride: null, unitOverride: null,
     } : {
@@ -475,203 +596,427 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
     void saveItems(list.items.map((row) => row.lineKey === editingKey ? changed : row), () => setEditingKey(null));
   }
 
+  async function deleteItem(item: GroceryItem): Promise<boolean> {
+    if (!list) return false;
+    const listId = list.id;
+    const index = list.items.findIndex((row) => row.lineKey === item.lineKey);
+    if (index < 0) return false;
+    const items = isManualItem(item)
+      ? list.items.filter((row) => row.lineKey !== item.lineKey)
+      : list.items.map((row) => row.lineKey === item.lineKey ? { ...row, dismissed: true } : row);
+    const saved = await saveItems(items);
+    if (saved) setPendingUndo((current) => ({
+      id: ++undoId.current,
+      listId,
+      entries: [...(current?.listId === listId ? current.entries : []), { item, index }],
+    }));
+    return saved;
+  }
+
+  async function undoDelete() {
+    const pending = pendingUndo;
+    if (!pending || busyRef.current || conflict || currentListRef.current?.id !== pending.listId) return;
+    busyRef.current = true;
+    setBusy(true);
+    setUndoSaving(true);
+    setError(null);
+    try {
+      const { list: latest } = await getJson(listPath(pending.listId), isGroceryListResponse, session.token);
+      if (currentListRef.current?.id !== pending.listId) {
+        setPendingUndo(null);
+        return;
+      }
+      const items = [...latest.items];
+      let restored = 0;
+      let unavailable = 0;
+      for (const { item, index } of [...pending.entries].sort((a, b) => a.index - b.index)) {
+        const currentIndex = items.findIndex((row) => row.lineKey === item.lineKey);
+        if (currentIndex >= 0) {
+          if (items[currentIndex].dismissed) {
+            // Keep any newer quantity or checked edits; only reverse the deletion.
+            items[currentIndex] = { ...items[currentIndex], dismissed: false };
+            restored += 1;
+          }
+        } else if (isManualItem(item) && items.length < 1000) {
+          items.splice(Math.min(index, items.length), 0, item);
+          restored += 1;
+        } else {
+          unavailable += 1;
+        }
+      }
+      if (restored === 0) {
+        setPendingUndo(null);
+        setError(unavailable ? "These items changed and can no longer be restored." : "These items are already on your list.");
+        return;
+      }
+      const { list: saved } = await putJson(listPath(latest.id), {
+        expectedRevision: latest.revision,
+        importedWeeklyPlanId: latest.importedWeeklyPlanId,
+        recipes: latest.recipes,
+        items,
+      }, isGroceryListResponse, session.token);
+      setList(saved);
+      setLists((current) => current.map((entry) => entry.id === saved.id
+        ? { ...entry, itemCount: saved.items.length, updatedAt: saved.updatedAt } : entry));
+      setPendingUndo(null);
+      setError(unavailable ? `${restored} restored. ${unavailable} could not be restored because the list changed.` : null);
+      void refreshPreview(saved);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 409) {
+        setError("This list changed while restoring items. Tap Undo again to retry.");
+      } else if (caught instanceof ApiError && caught.status === 400) {
+        setPendingUndo(null);
+        setError("These items can no longer be restored because their sources changed.");
+      } else {
+        handleError(caught, "Unable to restore these items. Tap Undo to retry.");
+        if (caught instanceof ApiError && (caught.status === 401 || caught.status === 404)) setPendingUndo(null);
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      setUndoSaving(false);
+    }
+  }
+
   const activeItems = list?.items.filter((item) => !item.dismissed) ?? [];
   const uncheckedItems = activeItems.filter((item) => !item.checked);
   const checkedItems = activeItems.filter((item) => item.checked);
-  const selectedPantry = list ? new Set(selectedPantryIds(list)) : new Set<string>();
-  const manualRecipes = list?.recipes.filter((recipe) => recipe.source === "MANUAL") ?? [];
+  const recentKeys = new Set(recentlyAddedKeys);
+  const buildItems = [
+    ...activeItems.filter((item) => recentKeys.has(item.lineKey)),
+    ...activeItems.filter((item) => !recentKeys.has(item.lineKey)),
+  ];
+  const pendingSourceKey = busy ? pendingSources?.key : null;
   const plannedRecipeCount = list?.recipes.filter((recipe) => recipe.source === "WEEKLY_PLAN").length ?? 0;
+  const weekPreview = weekPreviewResult?.weekStart === weekStart ? weekPreviewResult.plan : null;
+  const weekPreviewError = weekPreviewResult?.weekStart === weekStart ? weekPreviewResult.error : null;
+  const weekPreviewLoading = buildSection === "plan" && weekPreviewResult?.weekStart !== weekStart;
   const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  const visibleRecipes = filterRecipes(recipes, recipeQuery).filter((recipe) =>
-    !manualRecipes.some((selected) => selected.recipeId === recipe.id)).slice(0, 20);
-  const visiblePantryItems = pantryItems.filter((item) => item.name.toLowerCase().includes(pantryQuery.trim().toLowerCase())).slice(0, 20);
+  const visibleRecipes = filterRecipes(recipes, recipeQuery).slice(0, recipeQuery.trim() ? 20 : 6);
+  const availableRecommendations = recommendations.filter((item) =>
+    !list?.recipes.some((selected) => selected.recipeId === item.recipeId))
+    .sort((a, b) => {
+      const aCoverage = (a.pantryCoveredNames.length + a.groceryOverlapNames.length) / Math.max(a.total, 1);
+      const bCoverage = (b.pantryCoveredNames.length + b.groceryOverlapNames.length) / Math.max(b.total, 1);
+      return bCoverage - aCoverage || a.missingNames.length - b.missingNames.length;
+    });
+  const closeRecommendations = availableRecommendations.filter((item) =>
+    (item.pantryCoveredNames.length + item.groceryOverlapNames.length) / Math.max(item.total, 1) >= 0.5);
+  const visibleRecommendations = showAllRecommendations ? availableRecommendations : closeRecommendations.slice(0, 3);
   const previewById = new Map(previewLines.map((line) => [line.id, line]));
 
   function renderShopItem(item: GroceryItem) {
     if (!list) return null;
-    return <View key={item.lineKey} style={styles.itemRow}>
-      <Pressable accessibilityRole="checkbox" accessibilityLabel={item.name}
-        accessibilityState={{ checked: item.checked, disabled: busy || conflict }} disabled={busy || conflict}
-        onPress={() => void saveItems(list.items.map((row) => row.lineKey === item.lineKey ? { ...row, checked: !row.checked } : row))}
-        style={styles.checkbox}><Text style={styles.checkText}>{item.checked ? "☑" : "□"}</Text></Pressable>
-      <View style={styles.flex}>
-        <Text style={[styles.itemName, item.checked && styles.checked]}>{item.name}</Text>
-        <Text style={styles.muted}>{[shownQuantity(item), shownUnit(item)].filter(Boolean).join(" ") || "No quantity"}</Text>
-        {previewById.get(item.lineKey)?.warning ? <Text style={styles.muted}>{previewById.get(item.lineKey)?.warning}</Text> : null}
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} disabled={busy || conflict} onPress={() => startEdit(item)} style={styles.smallAction}>
-        <Text style={styles.secondaryText}>Edit</Text>
-      </Pressable>
-    </View>;
+    const recipeIds = previewById.get(item.lineKey)?.recipeIds ?? [];
+    const planned = recipeIds.some((id) => list.recipes.some((entry) => entry.recipeId === id && entry.source === "WEEKLY_PLAN"));
+    const sourceLabel = isManualItem(item) ? "Added manually" : planned
+      ? recipeIds.length === 1 && recipesById.get(recipeIds[0]) ? `Meal plan · ${recipesById.get(recipeIds[0])!.name}` : "From meal plan"
+      : recipeIds.length === 1 && recipesById.get(recipeIds[0]) ? `From ${recipesById.get(recipeIds[0])!.name}`
+      : recipeIds.length > 1 ? `From ${recipeIds.length} recipes` : undefined;
+    return <GroceryShopRow key={item.lineKey} item={item}
+      quantity={shownQuantity(item)} unit={shownUnit(item)} warning={previewById.get(item.lineKey)?.warning} sourceLabel={sourceLabel}
+      disabled={busy || conflict}
+      onToggle={() => { void saveItems(list.items.map((row) => row.lineKey === item.lineKey ? { ...row, checked: !row.checked } : row)); }}
+      onEdit={() => startEdit(item)}
+      onDelete={() => deleteItem(item)} />;
+  }
+
+  function renderBuildItem(item: GroceryItem) {
+    return <GroceryBuildRow key={item.lineKey} item={item}
+      // The ref in deleteItem is read when this press callback runs, never during render.
+      // eslint-disable-next-line react-hooks/refs
+      disabled={busy || conflict} onDelete={() => deleteItem(item)} />;
   }
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <SafeAreaView edges={["left", "right"]} style={styles.screen}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.listHeader}>
           <Pressable accessibilityRole="button" accessibilityLabel="Choose grocery list" accessibilityState={{ expanded: showLists }}
-            onPress={() => { setShowLists((current) => !current); setShowListActions(false); }} style={styles.listPicker}>
+            onPress={() => setShowLists((current) => !current)} style={styles.listPicker}>
             <Text style={styles.listPickerLabel}>CURRENT LIST</Text>
-            <Text numberOfLines={1} style={styles.listPickerName}>{list?.name ?? "Choose a list"} ▾</Text>
+            <View style={styles.listPickerNameRow}>
+              <Text numberOfLines={1} style={styles.listPickerName}>{list?.name ?? "Choose a list"}</Text>
+              <Text style={[styles.sourceChoiceArrow, showLists && styles.expandedChevron]}>›</Text>
+            </View>
           </Pressable>
-          {list ? <Pressable accessibilityRole="button" accessibilityLabel="List options" accessibilityState={{ expanded: showListActions }}
-            onPress={() => { setShowListActions((current) => !current); setShowLists(false); }} style={styles.optionsButton}>
-            <Text style={styles.optionsText}>•••</Text>
+          {list ? <Pressable accessibilityRole="button" accessibilityLabel="Rename list" disabled={busy || conflict}
+            onPress={() => { setRenameName(list.name); setNameDialogError(null); setShowRename(true); setShowLists(false); }} style={styles.optionsButton}>
+            <SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} tintColor="#35644f" size={22} />
           </Pressable> : null}
         </View>
         {loadingLists ? <ActivityIndicator accessibilityLabel="Loading grocery lists" color="#35644f" /> : null}
         {(showLists || (!list && !loadingDetail && !loadingLists)) ? <View style={styles.panel}>
           <Text style={styles.panelTitle}>Your lists</Text>
-          {lists.map((entry) => (
-            <Pressable key={entry.id} accessibilityRole="button" accessibilityState={{ selected: list?.id === entry.id }}
-              disabled={busy || loadingDetail || planLoading} onPress={() => confirmDiscard(() => { void openList(entry.id); })} style={[styles.listRow, list?.id === entry.id && styles.selectedRow]}>
+          {!list && initialWeekStart && isMonday(initialWeekStart) ? <Text style={styles.muted}>Create a list to add your saved meal plan for the week of {formatDayLabel(initialWeekStart, 0).replace(/^\w+, /, "")}.</Text> : null}
+          {lists.filter((entry) => entry.id !== list?.id).map((entry) => (
+            <Pressable key={entry.id} accessibilityRole="button"
+              disabled={busy || loadingDetail || planLoading} onPress={() => confirmDiscard(() => { void openList(entry.id); })} style={styles.listRow}>
               <Text style={styles.listName}>{entry.name}</Text>
-              <Text style={styles.muted}>{entry.itemCount} items</Text>
             </Pressable>
           ))}
-          {lists.length === 0 ? <Text style={styles.muted}>Create a list to start shopping.</Text> : null}
-          <TextInput accessibilityLabel="New grocery list name" editable={!busy} maxLength={100}
-            onChangeText={setNewListName} placeholder="New list name" style={styles.input} value={newListName} />
-          <Pressable accessibilityRole="button" disabled={busy || loadingLists || loadingDetail || planLoading} onPress={() => confirmDiscard(() => { void createList(); })} style={styles.action}>
+          {lists.length <= (list ? 1 : 0) ? <Text style={styles.muted}>{list ? "No other lists yet." : "Create a list to start shopping."}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={busy || loadingLists || loadingDetail || planLoading}
+            onPress={() => { setNewListName(""); setNameDialogError(null); setShowLists(false); setShowCreateList(true); }} style={styles.action}>
             <Text style={styles.actionText}>Create list</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" disabled={busy || loadingLists} onPress={() => void refreshLists()} style={styles.textButton}>
-            <Text style={styles.secondaryText}>Refresh lists</Text>
-          </Pressable>
-        </View> : null}
-        {showListActions && list ? <View style={styles.panel}>
-          <Pressable accessibilityRole="button" onPress={() => setShowRename((current) => !current)} style={styles.menuRow}><Text style={styles.secondaryText}>Rename list</Text></Pressable>
-          {showRename ? <View style={styles.row}>
-            <TextInput accessibilityLabel="Rename grocery list" editable={!busy} maxLength={100} onChangeText={setRenameName}
-              style={[styles.input, styles.flex]} value={renameName} />
-            <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={() => void renameList()} style={styles.action}><Text style={styles.actionText}>Save</Text></Pressable>
-          </View> : null}
-          <Pressable accessibilityRole="button" disabled={busy || loadingDetail} onPress={() => confirmDiscard(() => { void reloadList(); setShowListActions(false); })} style={styles.menuRow}><Text style={styles.secondaryText}>Reload current list</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={busy || loadingLists} onPress={() => void refreshLists()} style={styles.menuRow}><Text style={styles.secondaryText}>Refresh lists</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={busy || sourcesLoading} onPress={() => { refreshSources(); setShowListActions(false); }} style={styles.menuRow}><Text style={styles.secondaryText}>Refresh recipes and pantry</Text></Pressable>
         </View> : null}
         {loadingDetail ? <ActivityIndicator accessibilityLabel="Loading grocery list" color="#35644f" /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {conflict && list ? <Pressable accessibilityRole="button" disabled={loadingDetail} onPress={() => confirmDiscard(() => { void reloadList(); })} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Reload and discard draft</Text>
-        </Pressable> : null}
-        {list ? <View style={styles.segmented}>
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: view === "shop" }} onPress={() => setView("shop")} style={[styles.segment, view === "shop" && styles.selectedSegment]}><Text style={view === "shop" ? styles.selectedSegmentText : styles.segmentText}>Shop</Text></Pressable>
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: view === "build" }} onPress={() => { setView("build"); if (view !== "build") void refreshPreview(list); }} style={[styles.segment, view === "build" && styles.selectedSegment]}><Text style={view === "build" ? styles.selectedSegmentText : styles.segmentText}>Build list</Text></Pressable>
+        {list && initialWeekStart && isMonday(initialWeekStart) && !justImportedWeek ? <View style={styles.handoffCard}>
+          <Text style={styles.handoffTitle}>Your meal plan is ready</Text>
+          <Text style={styles.muted}>Review the meals for the week of {formatDayLabel(initialWeekStart, 0).replace(/^\w+, /, "")}, then add them to {list.name}.</Text>
+          <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={() => { setWeekStart(initialWeekStart); setBuildSection("plan"); }} style={styles.handoffAction}>
+            <Text style={styles.actionText}>Review planned meals</Text>
+          </Pressable>
         </View> : null}
-        {pendingSources && list ? <View style={styles.form}>
-          <Text style={styles.label}>Pending source change</Text>
-          <Text style={styles.muted}>Your choice to {pendingSources.label} has not been saved. Review the latest list, then repeat the change.</Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setPendingSources(null)}><Text style={styles.removeText}>Discard pending choice</Text></Pressable>
+        {list ? <View style={styles.segmented}>
+          <Pressable accessibilityRole="tab" accessibilityState={{ selected: view === "shop" }} onPress={() => { setView("shop"); scrollRef.current?.scrollTo({ y: 0, animated: true }); }} style={[styles.segment, view === "shop" && styles.selectedSegment]}><Text style={view === "shop" ? styles.selectedSegmentText : styles.segmentText}>Shop</Text></Pressable>
+          <Pressable accessibilityRole="tab" accessibilityState={{ selected: view === "build" }} onPress={() => { setView("build"); scrollRef.current?.scrollTo({ y: 0, animated: true }); if (view !== "build") void refreshPreview(list); }} style={[styles.segment, view === "build" && styles.selectedSegment]}><Text style={view === "build" ? styles.selectedSegmentText : styles.segmentText}>Build list</Text></Pressable>
         </View> : null}
         {list && view === "build" ? <View style={styles.detail}>
-          <Text style={styles.heading}>Build your list</Text>
-          <Text style={styles.muted}>Choose sources for this list. Items update as you add or remove them.</Text>
+          {justImportedWeek ? <View style={styles.handoffCard}>
+            <Text style={styles.handoffTitle}>Meal plan added to {list.name}</Text>
+            <Text style={styles.muted}>{uncheckedItems.length === 0 ? "Everything for these meals is covered. There are no items to buy." : `${uncheckedItems.length} ${uncheckedItems.length === 1 ? "item" : "items"} to buy. Your list is saved and ready to shop.`}</Text>
+            {uncheckedItems.length > 0 ? <Pressable accessibilityRole="button" onPress={() => { setView("shop"); scrollRef.current?.scrollTo({ y: 0, animated: true }); }} style={styles.handoffAction}>
+              <Text style={styles.actionText}>Start shopping</Text>
+            </Pressable> : null}
+          </View> : null}
+          <Text style={styles.heading}>Add to this list</Text>
           {sourcesLoading ? <ActivityIndicator accessibilityLabel="Loading recipe and pantry choices" color="#35644f" /> : null}
           {sourcesError ? <Text accessibilityRole="alert" style={styles.error}>{sourcesError}</Text> : null}
           {sourcesError ? <Pressable accessibilityRole="button" disabled={busy || sourcesLoading} onPress={refreshSources} style={styles.secondary}>
             <Text style={styles.secondaryText}>Retry sources</Text>
           </Pressable> : null}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.buildSections}>
-            {([ ["plan", "Meal plan"], ["recipes", "Recipes"], ["pantry", "Pantry"], ["ideas", "Ideas"] ] as const).map(([key, label]) => (
-              <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: buildSection === key }} onPress={() => setBuildSection(key)}
-                style={[styles.buildSection, buildSection === key && styles.selectedBuildSection]}>
-                <Text style={buildSection === key ? styles.selectedSegmentText : styles.segmentText}>{label}</Text>
+          <Text style={styles.sourceHeading}>Add from</Text>
+          <View style={styles.sourceChoices}>
+            {([
+              { key: "plan", title: "Meal Plan" },
+              { key: "recipes", title: "Recipes" },
+              { key: "manual", title: "Manual Item" },
+            ] as const).map((choice) => (
+              <Pressable key={choice.key} accessibilityRole="button" disabled={busy || conflict}
+                onPress={() => { setError(null); setBuildSection(choice.key); }}
+                style={({ pressed }) => [styles.sourceButton, pressed && styles.sourceButtonPressed, (busy || conflict) && styles.disabled]}>
+                <Text numberOfLines={2} style={styles.sourceButtonText}>{choice.title}</Text>
               </Pressable>
             ))}
-          </ScrollView>
-          {buildSection === "plan" ? <>
-          <Text style={styles.label}>Import a meal plan</Text>
-          <View style={styles.row}>
-            <Pressable accessibilityRole="button" disabled={busy || planLoading} onPress={() => setWeekStart((current) => shiftCalendarDate(current, -7))} style={styles.secondary}>
-              <Text style={styles.secondaryText}>← Week</Text>
-            </Pressable>
-            <Text style={styles.muted}>{formatDayLabel(weekStart, 0)}</Text>
-            <Pressable accessibilityRole="button" disabled={busy || planLoading} onPress={() => setWeekStart((current) => shiftCalendarDate(current, 7))} style={styles.secondary}>
-              <Text style={styles.secondaryText}>Week →</Text>
-            </Pressable>
           </View>
-          <Pressable accessibilityRole="button" disabled={busy || conflict || planLoading || sourcesLoading} onPress={() => void importWeek()} style={styles.action}>
-            <Text style={styles.actionText}>{planLoading ? "Loading plan…" : "Import selected week"}</Text>
+          <View style={styles.buildListSummary}>
+            <View style={styles.buildSummaryHeading}>
+              <Text style={styles.buildSummaryTitle}>Items in this list</Text>
+              <View style={styles.buildSummaryRule} />
+              <Text style={styles.buildSummaryCount}>{activeItems.length} {activeItems.length === 1 ? "item" : "items"}</Text>
+            </View>
+            <Text style={styles.buildSaveStatus}>{busy ? "Saving…" : error ? "Check the message above" : "Saved automatically"}</Text>
+            {activeItems.length === 0 ? <Text style={styles.muted}>Items you add will appear here.</Text> :
+              (showAllBuildItems ? buildItems : buildItems.slice(0, 6)).map(renderBuildItem)}
+            {activeItems.length > 6 ? <Pressable accessibilityRole="button" onPress={() => setShowAllBuildItems((current) => !current)} style={styles.buildSummaryLink}>
+              <Text style={styles.secondaryText}>{showAllBuildItems ? "Show fewer items" : `Show all ${activeItems.length} items`}</Text>
+            </Pressable> : null}
+            {activeItems.length > 0 ? <Pressable accessibilityRole="button" onPress={() => { setView("shop"); scrollRef.current?.scrollTo({ y: 0, animated: true }); }}
+              style={styles.buildSummaryLink}>
+              <Text style={styles.secondaryText}>View all in Shop →</Text>
+            </Pressable> : null}
+          </View>
+          <Pressable accessibilityRole="button"
+            accessibilityState={{ expanded: showIdeas }} onPress={() => setShowIdeas((current) => !current)} style={styles.ideasToggle}>
+            <Text style={styles.secondaryText}>Recipe Ideas{availableRecommendations.length > 0 ? ` (${availableRecommendations.length})` : ""}</Text>
+            <Text style={[styles.sourceChoiceArrow, showIdeas && styles.expandedChevron]}>›</Text>
           </Pressable>
-          {list.importedWeeklyPlanId ? <View style={styles.row}>
-            <Text style={styles.muted}>{plannedRecipeCount} planned recipe {plannedRecipeCount === 1 ? "selection" : "selections"} in this list</Text>
-            <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={removeImportedWeek}><Text style={styles.removeText}>Remove plan</Text></Pressable>
+          {showIdeas ? <View style={closeRecommendations.length > 0 || showAllRecommendations ? styles.recommendationsCard : styles.recommendationsSummary}>
+            <Text style={styles.recommendationsTitle}>{showAllRecommendations ? "More recipe ideas" : "Good pantry matches"}</Text>
+            <Text style={styles.muted}>{previewLoading ? "Looking for recipes that fit your list…" : closeRecommendations.length > 0
+              ? "At least half the ingredients are already in your pantry or on this list."
+              : "No close matches yet. Add a meal plan or recipe above to build your list."}</Text>
+            {previewLoading ? <ActivityIndicator accessibilityLabel="Loading recommended recipes" color="#35644f" /> : null}
+            {previewError ? <Text accessibilityRole="alert" style={styles.error}>{previewError}</Text> : null}
+            {!previewLoading && !previewError ? visibleRecommendations.map((item) =>
+              <View key={item.recipeId} style={styles.recommendationRow}>
+                {recipesById.get(item.recipeId) ? <RecipeCover recipe={recipesById.get(item.recipeId)!} token={session.token} /> : null}
+                <View style={styles.flex}>
+                  <Text style={styles.recipeCardName}>{item.name}</Text>
+                  <Text style={styles.muted}>{item.pantryCoveredNames.length + item.groceryOverlapNames.length} of {item.total} ingredients covered · {item.missingNames.length} missing</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Add ${item.name} to grocery list`}
+                  disabled={busy || conflict || list.recipes.length >= 200} onPress={() => addRecipe(item.recipeId)} style={styles.symbolButton}>
+                  {pendingSourceKey === `recipe:${item.recipeId}` ? <LoadingEllipsis /> : <Text style={styles.plusText}>+</Text>}
+                </Pressable>
+              </View>) : null}
+            {!previewLoading && !previewError && (showAllRecommendations || availableRecommendations.length > visibleRecommendations.length) ? <Pressable accessibilityRole="button"
+              onPress={() => setShowAllRecommendations((current) => !current)} style={styles.recommendationsMore}>
+              <Text style={styles.secondaryText}>{showAllRecommendations ? "Show close matches" : `Browse ${availableRecommendations.length} recipe ideas`}</Text>
+            </Pressable> : null}
           </View> : null}
-          </> : null}
-          {buildSection === "recipes" ? <>
-          <Text style={styles.label}>Recipes added separately</Text>
-          {manualRecipes.length === 0 ? <Text style={styles.muted}>No recipes added separately.</Text> : null}
-          {manualRecipes.map((recipe) => <View key={recipe.recipeId} style={styles.itemRow}>
-            <Text style={[styles.itemName, styles.flex]}>{recipesById.get(recipe.recipeId)?.name ?? "Recipe unavailable"}</Text>
-            <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={() => removeRecipe(recipe.recipeId)}><Text style={styles.removeText}>Remove</Text></Pressable>
-          </View>)}
-          <TextInput accessibilityLabel="Search recipes to add" editable={!busy && !sourcesLoading} onChangeText={setRecipeQuery}
-            placeholder="Search recipes to add" style={styles.input} value={recipeQuery} />
-          {!sourcesLoading && !sourcesError && visibleRecipes.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
-          {!sourcesLoading && !sourcesError ? visibleRecipes.map((recipe) => <View key={recipe.id} style={styles.itemRow}>
-            <Text style={[styles.itemName, styles.flex]}>{recipe.name}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Add ${recipe.name} to grocery list`} disabled={busy || conflict || list.recipes.length >= 200}
-              onPress={() => addRecipe(recipe.id)}><Text style={styles.secondaryText}>Add</Text></Pressable>
-          </View>) : null}
-          </> : null}
-          {buildSection === "pantry" ? <>
-          <Text style={styles.label}>Pantry items to include</Text>
-          <Text style={styles.muted}>Selected pantry stock is considered when calculating what to buy.</Text>
-          <TextInput accessibilityLabel="Search pantry items to include" editable={!busy && !sourcesLoading} onChangeText={setPantryQuery}
-            placeholder="Search pantry items" style={styles.input} value={pantryQuery} />
-          {!sourcesLoading && !sourcesError && visiblePantryItems.length === 0 ? <Text style={styles.muted}>No pantry items match.</Text> : null}
-          {!sourcesLoading && !sourcesError ? visiblePantryItems.map((item) => <View key={item.id} style={styles.itemRow}>
-            <Text style={[styles.itemName, styles.flex]}>{item.name}</Text>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: selectedPantry.has(item.id) }}
-              accessibilityLabel={`${selectedPantry.has(item.id) ? "Remove" : "Include"} ${item.name} ${selectedPantry.has(item.id) ? "from" : "in"} grocery sources`}
-              disabled={busy || conflict} onPress={() => togglePantryItem(item.id)}>
-              <Text style={selectedPantry.has(item.id) ? styles.removeText : styles.secondaryText}>{selectedPantry.has(item.id) ? "Remove" : "Include"}</Text>
-            </Pressable>
-          </View>) : null}
-          </> : null}
-          {buildSection === "ideas" ? <>
-          <Text style={styles.heading}>Recipe ideas</Text>
-          {previewError ? <Text accessibilityRole="alert" style={styles.error}>{previewError}</Text> : null}
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void refreshPreview(list)} style={styles.secondary}>
-            <Text style={styles.secondaryText}>Refresh suggestions</Text>
-          </Pressable>
-          {!previewError && recommendations.length === 0 ? <Text style={styles.muted}>No matching recipe ideas yet.</Text> : null}
-          {recommendations.filter((item) => !list.recipes.some((selected) => selected.recipeId === item.recipeId)).slice(0, 5).map((item) =>
-            <View key={item.recipeId} style={styles.itemRow}>
-              <View style={styles.flex}>
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.muted}>{item.pantryCoveredNames.length + item.groceryOverlapNames.length} ingredients covered · {item.missingNames.length} missing</Text>
-              </View>
-              <Pressable accessibilityRole="button" disabled={busy || conflict || list.recipes.length >= 200} onPress={() => addRecipe(item.recipeId)}>
-                <Text style={styles.secondaryText}>Add</Text>
-              </Pressable>
-            </View>)}
-          </> : null}
         </View> : null}
         {list && view === "shop" ? <View style={styles.detail}>
           <View style={styles.shopHeading}>
-            <Text style={styles.heading}>To buy</Text>
+            <Text style={styles.heading}>Items to buy</Text>
             <Text style={styles.muted}>{uncheckedItems.length} remaining</Text>
           </View>
-          {uncheckedItems.length === 0 ? <View style={styles.emptyCard}>
-            <Text style={styles.itemName}>{checkedItems.length ? "Everything is checked off" : "Your list is empty"}</Text>
-            <Text style={styles.muted}>{checkedItems.length ? "You can review completed items below." : "Add an item or use Build list to bring in a meal plan and recipes."}</Text>
-          </View> : null}
-          {uncheckedItems.map(renderShopItem)}
-          {checkedItems.length > 0 ? <>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showCompleted }} onPress={() => setShowCompleted((current) => !current)} style={styles.completedToggle}>
-              <Text style={styles.secondaryText}>{showCompleted ? "Hide" : "Show"} completed ({checkedItems.length})</Text>
+          {activeItems.length > 0 ? <Text style={styles.muted}>Tap an item to edit · swipe left to remove</Text> : null}
+          {activeItems.length === 0 ? <View style={styles.emptyCard}>
+            <Text style={styles.itemName}>Your list is empty</Text>
+            <Text style={styles.muted}>Choose how to make your shopping list.</Text>
+            <Pressable accessibilityRole="button" onPress={() => setBuildSection("plan")} style={styles.emptyPrimary}>
+              <Text style={styles.actionText}>Use meal plan</Text>
             </Pressable>
-            {showCompleted ? checkedItems.map(renderShopItem) : null}
-          </> : null}
+            <Pressable accessibilityRole="button" onPress={() => setBuildSection("recipes")} style={styles.emptySecondary}>
+              <Text style={styles.secondaryText}>Add recipes</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setShowAddItem(true)} style={styles.emptySecondary}>
+              <Text style={styles.secondaryText}>Add an item</Text>
+            </Pressable>
+          </View> : null}
+          {activeItems.length > 0 && uncheckedItems.length === 0 ? <Text style={styles.completion}>All items checked. Shopping is done!</Text> : null}
+          {uncheckedItems.map(renderShopItem)}
+          {checkedItems.length > 0 ? <Text style={styles.checkedHeading}>In your cart · {checkedItems.length}</Text> : null}
+          {checkedItems.map(renderShopItem)}
         </View> : null}
       </ScrollView>
+      {pendingUndo && list?.id === pendingUndo.listId ? <View style={styles.undoBar}>
+        <Text accessibilityRole="alert" style={styles.undoMessage} numberOfLines={2}>
+          {pendingUndo.entries.length === 1 ? `${pendingUndo.entries[0].item.name} removed` : `${pendingUndo.entries.length} items removed`}
+        </Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={pendingUndo.entries.length === 1
+          ? `Undo removal of ${pendingUndo.entries[0].item.name}` : `Undo removal of ${pendingUndo.entries.length} items`}
+          disabled={busy || conflict} onPress={() => void undoDelete()} style={styles.undoAction}>
+          {undoSaving ? <ActivityIndicator color="#35644f" /> : <Text style={styles.undoActionText}>Undo</Text>}
+        </Pressable>
+      </View> : null}
+      <Modal visible={buildSection !== null && list !== null} animationType="slide" presentationStyle="fullScreen"
+        onRequestClose={() => { if (!busy && !planLoading) setBuildSection(null); }}>
+        <SafeAreaView style={styles.buildPage}>
+          <ScrollView contentContainerStyle={styles.buildPageContent} keyboardShouldPersistTaps="handled">
+            <Pressable accessibilityRole="button" accessibilityLabel="Close build list page" disabled={busy || planLoading}
+              onPress={() => setBuildSection(null)} style={styles.pageBack}>
+              <Text style={styles.pageBackText}>Done</Text>
+            </Pressable>
+            <Text style={styles.pageTitle}>{buildSection === "plan" ? "Add meal plan" : buildSection === "recipes" ? "Add recipes" : "Add manual item"}</Text>
+            <Text style={styles.pageHint}>{buildSection === "plan" ? "Review the selected week, then add its meals to this grocery list."
+              : buildSection === "recipes" ? "Choose recipes and adjust how many portions to add."
+              : "Add an item with your own quantity and unit."}</Text>
+            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+            {sourcesError && buildSection === "recipes" ? <Text accessibilityRole="alert" style={styles.error}>{sourcesError}</Text> : null}
+            {sourcesError && buildSection === "recipes" ? <Pressable accessibilityRole="button" disabled={sourcesLoading} onPress={refreshSources} style={styles.secondary}>
+              <Text style={styles.secondaryText}>Retry recipes</Text>
+            </Pressable> : null}
+            {buildSection === "manual" ? <View style={styles.manualPageForm}>
+              <Text style={styles.pageLabel}>Item name</Text>
+              <TextInput accessibilityLabel="New item name" editable={!busy} maxLength={200} onChangeText={setNewItemName}
+                placeholder="e.g. Milk" style={styles.input} value={newItemName} />
+              <View style={styles.row}>
+                <View style={styles.flex}><Text style={styles.pageLabel}>Quantity (optional)</Text>
+                  <TextInput accessibilityLabel="New item quantity" editable={!busy} maxLength={100} onChangeText={setNewItemQuantity}
+                    placeholder="e.g. 2" style={styles.input} value={newItemQuantity} /></View>
+                <View style={styles.flex}><Text style={styles.pageLabel}>Unit (optional)</Text>
+                  <TextInput accessibilityLabel="New item unit" editable={!busy} maxLength={100} onChangeText={setNewItemUnit}
+                    placeholder="e.g. cartons" style={styles.input} value={newItemUnit} /></View>
+              </View>
+              <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={addItem} style={styles.modalAction}>
+                <Text style={styles.actionText}>{busy ? "Saving…" : "Add item"}</Text>
+              </Pressable>
+            </View> : null}
+          {list && buildSection !== "manual" ? <View style={styles.buildPageBody}>
+          {buildSection === "plan" ? <>
+          <Text style={styles.panelTitle}>Choose a week</Text>
+          <View style={styles.weekPicker}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={busy || planLoading} onPress={() => setWeekStart((current) => shiftCalendarDate(current, -7))} style={styles.weekArrow}>
+              <Text style={styles.weekArrowText}>‹</Text>
+            </Pressable>
+            <Text style={styles.weekName}>Week of {formatDayLabel(weekStart, 0).replace(/^\w+, /, "")}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={busy || planLoading} onPress={() => setWeekStart((current) => shiftCalendarDate(current, 7))} style={styles.weekArrow}>
+              <Text style={styles.weekArrowText}>›</Text>
+            </Pressable>
+          </View>
+          {weekPreviewLoading ? <ActivityIndicator accessibilityLabel="Loading meals for this week" color="#35644f" /> : null}
+          {weekPreviewError ? <Text accessibilityRole="alert" style={styles.error}>{weekPreviewError}</Text> : null}
+          {!weekPreviewLoading && !weekPreviewError && !weekPreview?.meals.length ? <Text style={styles.muted}>No meals planned for this week.</Text> : null}
+          {!weekPreviewLoading && weekPreview ? <View style={styles.weekMeals}>
+            {Array.from({ length: 7 }, (_, dayOffset) => dayOffset).filter((dayOffset) => weekPreview.meals.some((meal) => meal.dayOffset === dayOffset)).map((dayOffset) => (
+              <View key={dayOffset} style={styles.weekDay}>
+                <Text style={styles.weekDayTitle}>{formatDayLabel(weekStart, dayOffset)}</Text>
+                {weekPreview.meals.filter((meal) => meal.dayOffset === dayOffset).map((meal) => {
+                  const recipe = recipesById.get(meal.recipeId);
+                  return <View key={meal.id} style={styles.weekMealCard}>
+                    {recipe ? <RecipeCover recipe={recipe} token={session.token} /> : null}
+                    <View style={styles.flex}>
+                      <Text style={styles.recipeCardName}>{recipe?.name ?? "Recipe unavailable"}</Text>
+                      {meal.mealSlot ? <Text style={styles.muted}>{meal.mealSlot[0].toUpperCase() + meal.mealSlot.slice(1)}</Text> : null}
+                    </View>
+                  </View>;
+                })}
+              </View>
+            ))}
+          </View> : null}
+          <Pressable accessibilityRole="button" disabled={busy || conflict || planLoading || sourcesLoading || !weekPreview?.meals.length} onPress={() => void importWeek()} style={[styles.fullAction, (!weekPreview?.meals.length || planLoading) && styles.disabled]}>
+            {planLoading || pendingSourceKey === "plan" ? <LoadingEllipsis light /> : <Text style={styles.actionText}>Add planned meals</Text>}
+          </Pressable>
+          {list.importedWeeklyPlanId ? <View style={styles.row}>
+            <Text style={[styles.muted, styles.flex]}>{plannedRecipeCount} planned {plannedRecipeCount === 1 ? "meal" : "meals"} in this list</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Remove meal plan" disabled={busy || conflict}
+              onPress={removeImportedWeek} style={styles.removePlanButton}>{pendingSourceKey === "plan" ? <LoadingEllipsis /> : <Text style={styles.removeText}>Remove</Text>}</Pressable>
+          </View> : null}
+          </> : null}
+          {buildSection === "recipes" ? <>
+          <TextInput accessibilityLabel="Search recipes to add" editable={!sourcesLoading} onChangeText={setRecipeQuery}
+            placeholder="Search recipes to add" style={styles.input} value={recipeQuery} />
+          {!sourcesLoading && !sourcesError && visibleRecipes.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
+          {!sourcesLoading && !sourcesError ? visibleRecipes.map((recipe) => {
+            const count = list.recipes.filter((entry) => entry.recipeId === recipe.id).length;
+            const manualCount = list.recipes.filter((entry) => entry.recipeId === recipe.id && entry.source === "MANUAL").length;
+            return <View key={recipe.id} style={styles.recipeResult}>
+            <RecipeCover recipe={recipe} token={session.token} />
+            <Text style={[styles.recipeResultName, styles.flex]}>{recipe.name}</Text>
+            {pendingSourceKey === `recipe:${recipe.id}` ? <View style={styles.portionControls}><LoadingEllipsis /></View> : count === 0 ? <Pressable accessibilityRole="button" accessibilityLabel={`Add ${recipe.name} to grocery list`}
+              disabled={busy || conflict || list.recipes.length >= 200} onPress={() => addRecipe(recipe.id)} style={styles.recipeResultAction}>
+              <Text style={styles.recipeResultActionText}>Add</Text>
+            </Pressable> : <View style={styles.portionControls}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove one portion of ${recipe.name}`} disabled={busy || conflict || manualCount === 0}
+                onPress={() => removeRecipe(recipe.id)} style={styles.portionButton}>
+                <Text style={[styles.portionMinus, manualCount === 0 && styles.portionDisabled]}>−</Text>
+              </Pressable>
+              <Text accessibilityLabel={`${count} portions`} style={styles.portionCount}>{count}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Add another portion of ${recipe.name}`} disabled={busy || conflict || list.recipes.length >= 200}
+                onPress={() => addRecipe(recipe.id)} style={styles.portionButton}>
+                <Text style={styles.portionPlus}>+</Text>
+              </Pressable>
+            </View>}
+          </View>;
+          }) : null}
+          </> : null}
+          </View> : null}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
       {list && view === "shop" ? <View style={styles.bottomBar}>
         <Pressable accessibilityRole="button" disabled={busy || conflict} onPress={() => setShowAddItem(true)} style={[styles.bottomAction, (busy || conflict) && styles.disabled]}>
           <Text style={styles.actionText}>+ Add item</Text>
         </Pressable>
       </View> : null}
+      <Modal visible={showCreateList || showRename} animationType="fade" transparent
+        onRequestClose={() => { if (!busy) { setShowCreateList(false); setShowRename(false); } }}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.nameModalScreen}>
+          <View style={styles.nameModalBackdrop}>
+            <View accessibilityViewIsModal style={styles.nameDialog}>
+              <Text style={styles.nameDialogTitle}>{showRename ? "Rename list" : "Create a list"}</Text>
+              <Text style={styles.muted}>{showRename ? "Give this grocery list a new name." : "Name this list for a trip, meal plan, or the week ahead."}</Text>
+              <TextInput accessibilityLabel="Grocery list name" autoFocus editable={!busy} maxLength={100}
+                onChangeText={(value) => { if (showRename) setRenameName(value); else setNewListName(value); setNameDialogError(null); }}
+                placeholder="List name" style={styles.input} value={showRename ? renameName : newListName} />
+              {nameDialogError ? <Text accessibilityRole="alert" style={styles.error}>{nameDialogError}</Text> : null}
+              <View style={styles.nameDialogActions}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setShowCreateList(false); setShowRename(false); }} style={styles.textButton}>
+                  <Text style={styles.secondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => { if (showRename) void renameList(); else void createList(); }} style={styles.modalAction}>
+                  <Text style={styles.actionText}>{busy ? "Saving…" : showRename ? "Save name" : "Create list"}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
       <Modal visible={showAddItem || editingKey !== null} animationType="slide" presentationStyle="pageSheet"
         onRequestClose={() => { if (!busy) { setShowAddItem(false); setEditingKey(null); } }}>
         <SafeAreaView style={styles.modalScreen}>
@@ -711,55 +1056,118 @@ export default function GroceryListScreen({ session, initialWeekStart }: { sessi
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { gap: 12, padding: 20, paddingBottom: 40 },
-  heading: { color: "#244c38", fontSize: 22, fontWeight: "700", marginTop: 8 },
-  label: { color: "#244c38", fontSize: 15, fontWeight: "600" },
+  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 22, fontWeight: "700", marginTop: 8 },
+  label: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   listHeader: { alignItems: "center", flexDirection: "row", gap: 10 },
   listPicker: { flex: 1, minHeight: 58, justifyContent: "center" },
-  listPickerLabel: { color: "#526354", fontSize: 11, fontWeight: "700", letterSpacing: 1 },
-  listPickerName: { color: "#244c38", fontSize: 22, fontWeight: "700" },
+  listPickerLabel: { color: "#526354", fontFamily: sansFont, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  listPickerNameRow: { alignItems: "center", flexDirection: "row", gap: 4 },
+  listPickerName: { color: "#244c38", flexShrink: 1, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
   optionsButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  optionsText: { color: "#35644f", fontSize: 22, fontWeight: "700" },
   panel: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 10, padding: 14 },
-  panelTitle: { color: "#244c38", fontSize: 18, fontWeight: "700" },
+  panelTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 18, fontWeight: "700" },
   textButton: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: 4 },
-  menuRow: { justifyContent: "center", minHeight: 44 },
   segmented: { backgroundColor: "#e8eee7", borderRadius: 10, flexDirection: "row", padding: 4 },
   segment: { alignItems: "center", borderRadius: 8, flex: 1, justifyContent: "center", minHeight: 42 },
   selectedSegment: { backgroundColor: "#ffffff" },
-  segmentText: { color: "#526354", fontSize: 15, fontWeight: "600" },
-  selectedSegmentText: { color: "#244c38", fontSize: 15, fontWeight: "700" },
-  buildSections: { gap: 8, paddingVertical: 2 },
-  buildSection: { alignItems: "center", borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, justifyContent: "center", minHeight: 42, paddingHorizontal: 14 },
-  selectedBuildSection: { backgroundColor: "#ffffff", borderColor: "#35644f" },
+  segmentText: { color: "#526354", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  selectedSegmentText: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  sourceHeading: { color: "#526354", fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.5, marginTop: 4 },
+  sourceChoices: { flexDirection: "row", gap: 8 },
+  sourceButton: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 10, borderWidth: 1, flex: 1, justifyContent: "center", minHeight: 50, minWidth: 0, paddingHorizontal: 5, paddingVertical: 6 },
+  sourceButtonPressed: { backgroundColor: "#edf3e9", borderColor: "#35644f" },
+  sourceButtonText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700", lineHeight: 18, textAlign: "center" },
+  buildListSummary: { gap: 10, marginTop: 14 },
+  buildSummaryHeading: { alignItems: "center", flexDirection: "row", gap: 8 },
+  buildSummaryTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 21, fontWeight: "700" },
+  buildSummaryRule: { backgroundColor: "#dce3d9", flex: 1, height: 1 },
+  buildSummaryCount: { color: "#526354", fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
+  buildSaveStatus: { color: "#526354", fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
+  buildSummaryLink: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44 },
+  sourceChoiceArrow: { color: "#35644f", fontFamily: sansFont, fontSize: 27, lineHeight: 31, textAlign: "center", width: 28 },
+  expandedChevron: { transform: [{ rotate: "90deg" }] },
+  buildPage: { backgroundColor: "#f7f6f1", flex: 1 },
+  buildPageContent: { gap: 12, padding: 20, paddingBottom: 40 },
+  pageBack: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
+  pageBackText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  pageTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 32, fontWeight: "700" },
+  pageHint: { color: "#526354", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  pageLabel: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  manualPageForm: { gap: 12, marginTop: 16 },
+  buildPageBody: { gap: 12, marginTop: 16 },
+  weekPicker: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  weekArrow: { alignItems: "center", borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, minWidth: 44 },
+  weekArrowText: { color: "#35644f", fontFamily: sansFont, fontSize: 28, lineHeight: 32 },
+  weekName: { color: "#244c38", flex: 1, fontFamily: sansFont, fontSize: 16, fontWeight: "700", textAlign: "center" },
+  weekMeals: { gap: 12 },
+  weekDay: { gap: 8 },
+  weekDayTitle: { color: "#465a4d", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  weekMealCard: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, padding: 12 },
+  fullAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 46, paddingHorizontal: 14 },
+  removePlanButton: { alignItems: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 6 },
+  ideasToggle: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 4 },
+  recommendationsCard: { backgroundColor: "#edf3e9", borderColor: "#c7d9c7", borderRadius: 14, borderWidth: 1, gap: 10, padding: 16 },
+  recommendationsSummary: { backgroundColor: "#edf3e9", borderColor: "#c7d9c7", borderRadius: 12, borderWidth: 1, gap: 5, padding: 12 },
+  recommendationsTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 21, fontWeight: "700" },
+  targetRecipe: { alignItems: "center", backgroundColor: "#edf3e9", borderRadius: 10, flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12 },
+  targetRecipeAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
+  recommendationRow: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, padding: 12 },
+  recommendationsMore: { alignItems: "center", alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: 4 },
+  symbolButton: { alignItems: "center", backgroundColor: "#f7f9f6", borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, minWidth: 44 },
+  plusText: { color: "#35644f", fontFamily: sansFont, fontSize: 27, lineHeight: 31 },
+  minusText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 27, lineHeight: 31 },
   shopHeading: { alignItems: "baseline", flexDirection: "row", justifyContent: "space-between" },
   emptyCard: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 5, padding: 18 },
-  completedToggle: { justifyContent: "center", minHeight: 48 },
+  emptyPrimary: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, marginTop: 12, paddingHorizontal: 12 },
+  emptySecondary: { alignItems: "center", borderColor: "#35644f", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 44, marginTop: 5, paddingHorizontal: 12 },
+  handoffCard: { backgroundColor: "#edf3e9", borderColor: "#c7d9c7", borderRadius: 12, borderWidth: 1, gap: 8, padding: 16 },
+  handoffTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
+  handoffAction: { alignItems: "center", alignSelf: "flex-start", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
+  checkedHeading: { color: "#526354", fontFamily: sansFont, fontSize: 14, fontWeight: "700", marginTop: 12 },
+  completion: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  undoBar: { alignItems: "center", backgroundColor: "#244c38", flexDirection: "row", gap: 12, justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 8 },
+  undoMessage: { color: "#ffffff", flex: 1, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  undoAction: { alignItems: "center", backgroundColor: "#ffffff", borderRadius: 9, justifyContent: "center", minHeight: 44, minWidth: 70, paddingHorizontal: 12 },
+  undoActionText: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   bottomBar: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9", borderTopWidth: 1, paddingHorizontal: 20, paddingVertical: 10 },
   bottomAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 50 },
   disabled: { opacity: 0.5 },
+  nameModalScreen: { flex: 1 },
+  nameModalBackdrop: { alignItems: "center", backgroundColor: "rgba(25, 39, 30, 0.45)", flex: 1, justifyContent: "center", padding: 20 },
+  nameDialog: { backgroundColor: "#ffffff", borderRadius: 16, gap: 12, maxWidth: 460, padding: 20, width: "100%" },
+  nameDialogTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 24, fontWeight: "700" },
+  nameDialogActions: { alignItems: "center", flexDirection: "row", gap: 14, justifyContent: "flex-end" },
   modalScreen: { backgroundColor: "#f7f6f1", flex: 1, gap: 18, padding: 20 },
   modalHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   modalContent: { gap: 12 },
-  modalAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 48 },
+  modalAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 48, paddingHorizontal: 14 },
   row: { alignItems: "center", flexDirection: "row", gap: 8 },
   flex: { flex: 1 },
-  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
+  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
   action: { alignItems: "center", alignSelf: "flex-start", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 46, paddingHorizontal: 14 },
-  actionText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
+  actionText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   secondary: { alignItems: "center", alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
-  secondaryText: { color: "#35644f", fontSize: 15, fontWeight: "600" },
-  muted: { color: "#526354", fontSize: 14 },
-  error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
+  secondaryText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  muted: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   listRow: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 10, borderWidth: 1, gap: 3, padding: 12 },
-  selectedRow: { borderColor: "#35644f", borderWidth: 2 },
-  listName: { color: "#244c38", fontSize: 17, fontWeight: "600" },
+  listName: { color: "#244c38", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
   detail: { gap: 10, marginTop: 12 },
   itemRow: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 8, padding: 10 },
-  checkbox: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  checkText: { color: "#35644f", fontSize: 28 },
-  itemName: { color: "#263d2d", fontSize: 16, fontWeight: "600" },
-  checked: { textDecorationLine: "line-through" },
-  smallAction: { borderColor: "#35644f", borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
+  recipeResult: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, minHeight: 96, padding: 12 },
+  recipeResultAction: { alignItems: "center", backgroundColor: "#edf3e9", borderRadius: 9, justifyContent: "center", minHeight: 44, minWidth: 58, paddingHorizontal: 8 },
+  recipeResultActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  recipeCardName: { color: "#244c38", fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
+  recipeResultName: { color: "#244c38", fontFamily: serifFont, fontSize: 17, fontWeight: "700" },
+  loadingEllipsis: { color: "#35644f", fontFamily: sansFont, fontSize: 19, fontWeight: "700", letterSpacing: 2, textAlign: "center" },
+  loadingEllipsisLight: { color: "#ffffff" },
+  portionControls: { alignItems: "center", flexDirection: "row" },
+  portionButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 32 },
+  portionMinus: { color: "#a12f2f", fontFamily: sansFont, fontSize: 25, fontWeight: "600" },
+  portionPlus: { color: "#35644f", fontFamily: sansFont, fontSize: 25, fontWeight: "600" },
+  portionDisabled: { opacity: 0.35 },
+  portionCount: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "700", minWidth: 20, textAlign: "center" },
+  itemName: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   form: { backgroundColor: "#edf1e9", borderRadius: 10, gap: 8, padding: 12 },
-  removeText: { color: "#a12f2f", fontSize: 15, fontWeight: "600", paddingVertical: 6 },
+  removeText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, fontWeight: "600", paddingVertical: 6 },
 });

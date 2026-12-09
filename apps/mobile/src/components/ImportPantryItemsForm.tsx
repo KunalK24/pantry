@@ -6,14 +6,14 @@ import { ApiError, postJson } from "@/api/client";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { isPantryExtractionResponse } from "@/pantry/extraction";
 import { isPantryItem, type PantryItem } from "@/pantry/item";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const IMPORT_TIMEOUT_MS = 100_000;
 type DraftRow = { id: number; name: string; quantity: string; unit: string; selected: boolean; error: string | null };
 
-export default function ImportPantryItemsForm({ token, onCreated, onCancel, onUnauthorized }: {
+export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized }: {
   token: string;
   onCreated: (items: PantryItem[]) => void;
-  onCancel: () => void;
   onUnauthorized: () => void;
 }) {
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
@@ -144,7 +144,7 @@ export default function ImportPantryItemsForm({ token, onCreated, onCancel, onUn
   }
 
   return <View style={styles.form}>
-    <Text style={styles.heading}>Import pantry items</Text>
+    <Text style={styles.heading}>{rows === null ? "Pantry photo" : "Review items"}</Text>
     {rows === null ? <>
       <Text style={styles.hint}>Choose a photo of your groceries. Review the suggestions before adding anything.</Text>
       <View style={styles.actions}>
@@ -190,9 +190,6 @@ export default function ImportPantryItemsForm({ token, onCreated, onCancel, onUn
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
     <View style={styles.actions}>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={onCancel} style={styles.secondary}>
-        <Text style={styles.secondaryText}>Back to pantry</Text>
-      </Pressable>
       {rows === null ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void extract()} style={styles.primary}>
         {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryText}>Review items</Text>}
       </Pressable> : <>
@@ -208,21 +205,21 @@ export default function ImportPantryItemsForm({ token, onCreated, onCancel, onUn
 }
 
 const styles = StyleSheet.create({
-  form: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 14, borderWidth: 1, gap: 12, padding: 18 },
-  heading: { color: "#244c38", fontSize: 21, fontWeight: "700" },
-  hint: { color: "#526354", fontSize: 15, lineHeight: 21 },
+  form: { gap: 12 },
+  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 22, fontWeight: "700", marginTop: 16 },
+  hint: { color: "#526354", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" },
   secondary: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 10 },
-  secondaryText: { color: "#35644f", fontSize: 15, fontWeight: "600" },
+  secondaryText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   primary: { backgroundColor: "#35644f", borderRadius: 9, minHeight: 44, justifyContent: "center", padding: 10 },
-  primaryText: { color: "#ffffff", fontSize: 15, fontWeight: "700" },
+  primaryText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   preview: { gap: 8 },
   photo: { borderRadius: 9, height: 180, width: 180 },
   row: { borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, gap: 8, padding: 12 },
   checkbox: { minHeight: 40, justifyContent: "center" },
-  input: { borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 44, paddingHorizontal: 10 },
+  input: { borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 44, paddingHorizontal: 10 },
   half: { flex: 1 },
-  remove: { color: "#a12f2f", fontSize: 15, padding: 8 },
-  error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
-  notice: { color: "#244c38", fontSize: 15, lineHeight: 21 },
+  remove: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, padding: 8 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  notice: { color: "#244c38", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
 });

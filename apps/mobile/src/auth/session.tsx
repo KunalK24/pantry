@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { AppState } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { Alert, AppState, Platform } from "react-native";
 
 import { ApiError, postJson, postNoContent } from "@/api/client";
 
@@ -17,6 +18,19 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const SESSION_KEY = "pantry.mobile.session.v1";
+let storageQueue: Promise<void> = Promise.resolve();
+
+function writeStoredSession(session: Session | null) {
+  const write = storageQueue.catch(() => undefined).then(() => {
+    if (Platform.OS === "web") return;
+    if (!session) return SecureStore.deleteItemAsync(SESSION_KEY);
+    return SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session), Platform.OS === "ios"
+      ? { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY } : undefined);
+  });
+  storageQueue = write;
+  return write;
+}
 
 function isSessionResponse(value: unknown): value is Session {
   if (typeof value !== "object" || value === null) return false;
@@ -31,9 +45,34 @@ function isSessionResponse(value: unknown): value is Session {
   );
 }
 
+function restoreSession(): Session | null {
+  if (Platform.OS === "web") return null;
+  let stored: string | null;
+  try {
+    stored = SecureStore.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+  if (!stored) return null;
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    if (isSessionResponse(parsed) && Date.parse(parsed.expiresAt) > Date.now()) return parsed;
+  } catch { /* Remove corrupt stored sessions below. */ }
+  void writeStoredSession(null).catch(() => undefined);
+  return null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<Session | null>(restoreSession);
   const [signOutNotice, setSignOutNotice] = useState<SignOutNotice | null>(null);
+
+  const clearSession = useCallback(() => {
+    setSession(null);
+    setSignOutNotice({ kind: "confirmed", message: "Your session ended. Sign in again." });
+    void writeStoredSession(null).catch(() => {
+      setSignOutNotice({ kind: "unconfirmed", message: "Your session ended, but the saved sign-in could not be removed from this device." });
+    });
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -41,6 +80,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (Date.parse(session.expiresAt) > Date.now()) return;
       setSignOutNotice({ kind: "confirmed", message: "Your session expired. Sign in again." });
       setSession(null);
+      void writeStoredSession(null).catch(() => {
+        setSignOutNotice({ kind: "unconfirmed", message: "Your session expired, but the saved sign-in could not be removed from this device." });
+      });
     };
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const scheduleExpiry = () => {
@@ -67,6 +109,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       { email, password },
       isSessionResponse,
     );
+    try {
+      await writeStoredSession(result);
+    } catch {
+      Alert.alert("Sign-in not saved", "You can use Pantry now, but may need to sign in again after restarting the app.");
+    }
     setSignOutNotice(null);
     setSession(result);
   }
@@ -77,18 +124,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       { email, password },
       isSessionResponse,
     );
+    try {
+      await writeStoredSession(result);
+    } catch {
+      Alert.alert("Sign-in not saved", "You can use Pantry now, but may need to sign in again after restarting the app.");
+    }
     setSignOutNotice(null);
     setSession(result);
   }
 
   async function signOut() {
     if (!session) return;
+    const token = session.token;
     let notice: SignOutNotice = {
       kind: "confirmed",
       message: "Signed out on this device. The server session is no longer active.",
     };
+    let storageFailed = false;
     try {
-      await postNoContent("/api/mobile/auth/sign-out", session.token);
+      await writeStoredSession(null);
+    } catch {
+      storageFailed = true;
+    }
+    setSession(null);
+    try {
+      await postNoContent("/api/mobile/auth/sign-out", token);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) {
         notice = {
@@ -97,15 +157,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
     } finally {
+      if (storageFailed) {
+        notice = {
+          kind: "unconfirmed",
+          message: "Signed out here, but the saved sign-in could not be removed from this device.",
+        };
+      }
       setSignOutNotice(notice);
-      setSession(null);
     }
   }
-
-  const clearSession = useCallback(() => {
-    setSession(null);
-    setSignOutNotice({ kind: "confirmed", message: "Your session ended. Sign in again." });
-  }, []);
 
   return (
     <AuthContext.Provider value={{ session, signOutNotice, signIn, signUp, signOut, clearSession }}>

@@ -1,12 +1,16 @@
 import { Link, useFocusEffect } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson, patchJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
 import { filterRecipes, formatMealType, isRecipeDetail, isRecipeList, type RecipeSummary } from "@/recipes/recipe";
+import { sansFont, serifFont } from "@/theme/typography";
+
+const mealFilters = [null, "breakfast", "lunch", "dinner", "snack", "dessert"] as const;
 
 export default function RecipesScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
@@ -14,8 +18,6 @@ export default function RecipesScreen({ session }: { session: Session }) {
   const [query, setQuery] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [mealType, setMealType] = useState<RecipeSummary["mealType"]>(null);
-  const [showMealFilters, setShowMealFilters] = useState(false);
-  const [showAddMenu, setShowAddMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
@@ -68,20 +70,22 @@ export default function RecipesScreen({ session }: { session: Session }) {
     favoritePendingRef.current = recipe.id;
     setFavoritePendingId(recipe.id);
     setFavoriteError(null);
+    const nextFavorite = !recipe.isFavorite;
+    setRecipes((current) => current.map((item) => item.id === recipe.id ? { ...item, isFavorite: nextFavorite } : item));
     try {
       const updated = await patchJson(
         `/api/recipes/${encodeURIComponent(recipe.id)}`,
-        { isFavorite: !recipe.isFavorite },
+        { isFavorite: nextFavorite },
         isRecipeDetail,
         session.token,
       );
       setRecipes((current) => current.map((item) => item.id === updated.id ? updated : item));
     } catch (caught) {
+      setRecipes((current) => current.map((item) => item.id === recipe.id ? { ...item, isFavorite: recipe.isFavorite } : item));
       if (caught instanceof ApiError && caught.status === 401) {
         clearSession();
       } else if (caught instanceof ApiError && caught.status === 404) {
         setFavoriteError("Recipe is no longer available.");
-        setRecipes((current) => current.filter((item) => item.id !== recipe.id));
       } else {
         setFavoriteError(caught instanceof Error ? caught.message : "Unable to update favorite.");
       }
@@ -95,7 +99,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
     (!favoritesOnly || recipe.isFavorite) && (!mealType || recipe.mealType === mealType));
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
+    <SafeAreaView edges={["left", "right"]} style={styles.screen}>
       <FlatList
         contentContainerStyle={styles.content}
         data={visible}
@@ -105,52 +109,55 @@ export default function RecipesScreen({ session }: { session: Session }) {
         onRefresh={() => { void refresh(); }}
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Add recipe options" accessibilityState={{ expanded: showAddMenu }}
-                onPress={() => setShowAddMenu((current) => !current)} style={styles.createButton}>
-                <Text style={styles.createText}>+ Add</Text>
-              </Pressable>
-            </View>
-            {showAddMenu ? <View style={styles.addMenu}>
+            <View style={styles.toolbar}>
               <Link href="/recipes/new" asChild>
-                <Pressable accessibilityRole="button" style={styles.menuOption}><Text style={styles.menuText}>Create recipe</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Create recipe" style={styles.createButton}>
+                  <Text style={styles.createButtonText}>Add recipe</Text>
+                </Pressable>
               </Link>
               <Link href="/recipes/import" asChild>
-                <Pressable accessibilityRole="button" style={styles.menuOption}><Text style={styles.menuText}>Import recipe</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Import recipe" style={styles.secondaryAction}>
+                  <Text style={styles.secondaryActionText}>Import recipe</Text>
+                </Pressable>
               </Link>
-            </View> : null}
-            <TextInput
-              accessibilityLabel="Search recipes"
-              autoCorrect={false}
-              onChangeText={setQuery}
-              placeholder="Search name, description, ingredients"
-              style={styles.search}
-              value={query}
-            />
-            <View style={styles.filterRow}>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: !favoritesOnly }} onPress={() => setFavoritesOnly(false)}
-                style={[styles.filter, !favoritesOnly && styles.selectedFilter]}><Text style={!favoritesOnly ? styles.selectedFilterText : styles.filterText}>All</Text></Pressable>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: favoritesOnly }} onPress={() => setFavoritesOnly(true)}
-                style={[styles.filter, favoritesOnly && styles.selectedFilter]}><Text style={favoritesOnly ? styles.selectedFilterText : styles.filterText}>Favorites</Text></Pressable>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: showMealFilters }} onPress={() => setShowMealFilters((current) => !current)}
-                style={styles.filter}><Text style={styles.filterText}>{mealType ? formatMealType(mealType) : "Meal type"} ▾</Text></Pressable>
             </View>
-            {showMealFilters ? <View style={styles.filterRow}>
-              {([null, "breakfast", "lunch", "dinner", "snack", "dessert"] as const).map((type) => (
-                <Pressable key={type ?? "any"} accessibilityRole="button" accessibilityState={{ selected: mealType === type }}
-                  onPress={() => { setMealType(type); setShowMealFilters(false); }}
+            <View style={styles.expandedSearch}>
+                <SymbolView name={{ ios: "magnifyingglass", android: "search", web: "search" }} tintColor="#526354" size={20} />
+                <TextInput
+                  accessibilityLabel="Search recipes"
+                  autoCorrect={false}
+                  onChangeText={setQuery}
+                  placeholder="Search recipes"
+                  style={styles.search}
+                  value={query}
+                />
+                {query ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery("")} style={styles.clearSearch}>
+                  <SymbolView name={{ ios: "xmark", android: "close", web: "close" }} tintColor="#526354" size={17} />
+                </Pressable> : null}
+            </View>
+            <View style={styles.filterHeading}>
+              <Text style={styles.filterLabel}>MEAL TYPE</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Favorites only" accessibilityState={{ selected: favoritesOnly }} onPress={() => setFavoritesOnly((current) => !current)}
+                style={[styles.favoriteToggle, favoritesOnly && styles.favoriteToggleSelected]}>
+                <SymbolView name={{ ios: favoritesOnly ? "heart.fill" : "heart", android: "favorite", web: "favorite" }} tintColor={favoritesOnly ? "#ffffff" : "#a8513a"} size={18} />
+                <Text style={favoritesOnly ? styles.favoriteToggleTextSelected : styles.favoriteToggleText}>Favorites</Text>
+              </Pressable>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {mealFilters.map((type) => (
+                <Pressable key={type ?? "any"} accessibilityRole="button" accessibilityState={{ selected: mealType === type }} onPress={() => setMealType(type)}
                   style={[styles.filter, mealType === type && styles.selectedFilter]}>
-                  <Text style={mealType === type ? styles.selectedFilterText : styles.filterText}>{formatMealType(type) ?? "Any meal"}</Text>
+                  <Text style={mealType === type ? styles.selectedFilterText : styles.filterText}>{type ? formatMealType(type) : "All meals"}</Text>
                 </Pressable>
               ))}
-            </View> : null}
+            </ScrollView>
             {loading ? <ActivityIndicator accessibilityLabel="Loading recipes" color="#35644f" /> : null}
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
           </View>
         }
         ListEmptyComponent={!loading ? (
-          <Text style={styles.empty}>{error ? "Pull down to try again." : query.trim() || favoritesOnly || mealType ? "No recipes match these filters." : "No recipes yet. Tap Add to create one."}</Text>
+          <Text style={styles.empty}>{error ? "Pull down to try again." : query.trim() || favoritesOnly || mealType ? "No recipes match these filters." : "No recipes yet. Import one from a link, photo, or text above, or add your own."}</Text>
         ) : undefined}
         renderItem={({ item }) => (
           <View style={styles.card}>
@@ -159,19 +166,18 @@ export default function RecipesScreen({ session }: { session: Session }) {
                 <RecipeCover recipe={item} token={session.token} />
                 <View style={styles.cardBody}>
                   <Text style={styles.name}>{item.name}</Text>
-                  {item.description ? <Text numberOfLines={2} style={styles.description}>{item.description}</Text> : null}
-                  <Text style={styles.meta}>{[
+                  {item.mealType || item.timeMinutes ? <Text style={styles.meta}>{[
                     formatMealType(item.mealType),
                     item.timeMinutes ? `${item.timeMinutes} min` : null,
-                    item.isFavorite ? "Favorite" : null,
-                  ].filter(Boolean).join(" · ") || "View recipe"}</Text>
+                  ].filter(Boolean).join(" · ")}</Text> : null}
                 </View>
               </Pressable>
             </Link>
             <Pressable accessibilityRole="button" accessibilityLabel={item.isFavorite ? `Remove ${item.name} from favorites` : `Add ${item.name} to favorites`}
               accessibilityState={{ selected: item.isFavorite, disabled: loading || favoritePendingId !== null }} disabled={loading || favoritePendingId !== null}
               onPress={() => void toggleFavorite(item)} style={styles.favoriteButton}>
-              <Text style={styles.favoriteText}>{favoritePendingId === item.id ? "…" : item.isFavorite ? "♥" : "♡"}</Text>
+              <SymbolView name={{ ios: item.isFavorite ? "heart.fill" : "heart", android: item.isFavorite ? "favorite" : "favorite_border", web: item.isFavorite ? "favorite" : "favorite_border" }}
+                tintColor="#a8513a" size={24} />
             </Pressable>
           </View>
         )}
@@ -183,27 +189,33 @@ export default function RecipesScreen({ session }: { session: Session }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { flexGrow: 1, padding: 20, paddingBottom: 40 },
-  header: { gap: 12, marginBottom: 18 },
-  titleRow: { alignItems: "center", flexDirection: "row", justifyContent: "flex-end", gap: 12 },
-  createButton: { backgroundColor: "#35644f", borderRadius: 10, minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
-  createText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
-  addMenu: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 10, borderWidth: 1, padding: 4 },
-  menuOption: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
-  menuText: { color: "#244c38", fontSize: 16, fontWeight: "600" },
-  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  filter: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, minHeight: 40, justifyContent: "center", paddingHorizontal: 12 },
+  header: { gap: 14, marginBottom: 18 },
+  toolbar: { alignItems: "center", flexDirection: "row", justifyContent: "flex-start", gap: 10 },
+  iconButton: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, justifyContent: "center", minHeight: 46, minWidth: 46 },
+  secondaryAction: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, justifyContent: "center", minHeight: 46, paddingHorizontal: 12 },
+  secondaryActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  expandedSearch: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 8, minHeight: 46, paddingLeft: 12, paddingRight: 4 },
+  clearSearch: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 32 },
+  createButton: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 12, justifyContent: "center", minHeight: 46, paddingHorizontal: 12 },
+  createButtonText: { color: "#ffffff", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  filterRow: { gap: 8, paddingRight: 20 },
+  filterHeading: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: -6 },
+  filterLabel: { color: "#526354", fontFamily: sansFont, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  favoriteToggle: { alignItems: "center", borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 36, paddingHorizontal: 10 },
+  favoriteToggleSelected: { backgroundColor: "#35644f", borderColor: "#35644f" },
+  favoriteToggleText: { color: "#35644f", fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
+  favoriteToggleTextSelected: { color: "#ffffff", fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
+  filter: { alignItems: "center", borderColor: "#d8e4d9", borderRadius: 20, borderWidth: 1, flexDirection: "row", justifyContent: "center", minHeight: 40, paddingHorizontal: 13 },
   selectedFilter: { backgroundColor: "#35644f", borderColor: "#35644f" },
-  filterText: { color: "#35644f", fontSize: 14, fontWeight: "600" },
-  selectedFilterText: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
-  search: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 10, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 48, paddingHorizontal: 14 },
-  error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
-  empty: { color: "#465a4d", fontSize: 17, paddingVertical: 20 },
+  filterText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  selectedFilterText: { color: "#ffffff", fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  search: { color: "#1e3325", flex: 1, fontFamily: sansFont, fontSize: 16, minHeight: 44, minWidth: 0, paddingVertical: 0 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  empty: { color: "#465a4d", fontFamily: sansFont, fontSize: 17, paddingVertical: 20 },
   card: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", marginBottom: 10, padding: 12 },
   cardMain: { alignItems: "center", flex: 1, flexDirection: "row", gap: 12 },
   favoriteButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, marginLeft: 8 },
-  favoriteText: { color: "#a8513a", fontSize: 27 },
   cardBody: { flex: 1, gap: 4 },
-  name: { color: "#244c38", fontSize: 17, fontWeight: "600" },
-  description: { color: "#465a4d", fontSize: 14 },
-  meta: { color: "#526354", fontSize: 13 },
+  name: { color: "#244c38", fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
+  meta: { color: "#526354", fontFamily: sansFont, fontSize: 15 },
 });

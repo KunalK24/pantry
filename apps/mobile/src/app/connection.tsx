@@ -1,10 +1,12 @@
-import { Link } from "expo-router";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getJson } from "@/api/client";
 import { getApiBaseUrl } from "@/config";
+import { useAuth } from "@/auth/session";
+import { sansFont, serifFont } from "@/theme/typography";
 
 type HealthResponse = { status: "ok" };
 type HealthState =
@@ -17,6 +19,7 @@ function isHealthResponse(value: unknown): value is HealthResponse {
 }
 
 export default function ConnectionScreen() {
+  const { session } = useAuth();
   const [state, setState] = useState<HealthState>({ kind: "loading" });
 
   async function checkConnection() {
@@ -59,11 +62,10 @@ export default function ConnectionScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>
-        <Link href="/settings" asChild>
-          <Pressable accessibilityRole="button" style={styles.backLink}>
-            <Text style={styles.backText}>‹ Back to Settings</Text>
-          </Pressable>
-        </Link>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close server connection" style={styles.backLink}
+          onPress={() => router.canGoBack() ? router.back() : router.replace(session ? "/settings" : "/")}>
+          <Text style={styles.backText}>Done</Text>
+        </Pressable>
         <Text style={styles.heading}>Server connection</Text>
         <Text style={styles.description}>API: {baseUrl}</Text>
         {state.kind === "loading" ? (
@@ -96,12 +98,12 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { flex: 1, padding: 24, gap: 18 },
   backLink: { alignSelf: "flex-start", paddingVertical: 8 },
-  backText: { color: "#35644f", fontSize: 16, fontWeight: "600" },
-  heading: { color: "#244c38", fontSize: 28, fontWeight: "700" },
-  description: { color: "#37483e", fontSize: 16, lineHeight: 23 },
+  backText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 28, fontWeight: "700" },
+  description: { color: "#37483e", fontFamily: sansFont, fontSize: 16, lineHeight: 23 },
   status: { alignItems: "center", flexDirection: "row", gap: 12 },
-  success: { color: "#24583a", fontSize: 17, fontWeight: "600" },
-  error: { color: "#a12f2f", fontSize: 16, lineHeight: 23 },
+  success: { color: "#24583a", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 16, lineHeight: 23 },
   button: {
     alignSelf: "flex-start",
     borderRadius: 12,
@@ -110,5 +112,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
+  buttonText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
 });

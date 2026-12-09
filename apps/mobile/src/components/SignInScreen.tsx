@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "@/auth/session";
+import { sansFont, serifFont } from "@/theme/typography";
 
 export default function SignInScreen() {
   const { signIn, signOutNotice } = useAuth();
@@ -108,16 +109,16 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { flexGrow: 1, justifyContent: "center", padding: 24, gap: 12 },
-  title: { color: "#244c38", fontSize: 38, fontWeight: "700" },
-  subtitle: { color: "#37483e", fontSize: 17, lineHeight: 25 },
+  title: { color: "#244c38", fontFamily: serifFont, fontSize: 38, fontWeight: "700" },
+  subtitle: { color: "#37483e", fontFamily: sansFont, fontSize: 17, lineHeight: 25 },
   form: { gap: 10, marginTop: 22 },
-  label: { color: "#244c38", fontSize: 15, fontWeight: "600" },
-  input: { backgroundColor: "#ffffff", borderColor: "#cbd5cb", borderWidth: 1, borderRadius: 12, fontSize: 17, minHeight: 52, paddingHorizontal: 14 },
-  error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
-  notice: { color: "#244c38", fontSize: 15, lineHeight: 21 },
+  label: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  input: { backgroundColor: "#ffffff", borderColor: "#cbd5cb", borderWidth: 1, borderRadius: 12, fontFamily: sansFont, fontSize: 17, minHeight: 52, paddingHorizontal: 14 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  notice: { color: "#244c38", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   button: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 12, justifyContent: "center", marginTop: 10, minHeight: 52 },
-  buttonText: { color: "#ffffff", fontSize: 17, fontWeight: "600" },
+  buttonText: { color: "#ffffff", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
   disabled: { opacity: 0.55 },
   connectionLink: { alignSelf: "flex-start", marginTop: 12, paddingVertical: 10 },
-  linkText: { color: "#35644f", fontSize: 16, fontWeight: "600" },
+  linkText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
 });

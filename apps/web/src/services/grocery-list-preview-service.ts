@@ -1,6 +1,7 @@
 import {
   calculateGroceryLines,
   calculateRecipeRecommendations,
+  coveredQuantity,
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
@@ -88,6 +89,36 @@ export function buildGroceryListPreview(
     selectedPantryItemIds,
     counts,
   );
+  const neededLines = calculateGroceryLines(
+    effectiveRecipes.filter((recipe): recipe is RecipeForGroceryList => Boolean(recipe)),
+    [],
+    new Set<string>(),
+    counts,
+  );
+  const remainingById = new Map(calculatedLines.map((line) => [line.id, line]));
+  const pantryNames = new Set(pantryItems.map((item) => item.normalizedName ??
+    normalizeGroceryIngredientName(item.name, item.unit).normalizedName));
+  const tentativeNames = new Set(calculatedLines.filter((line) => line.coverage === "tentative")
+    .map((line) => normalizeGroceryIngredientName(line.name, line.unit).normalizedName));
+  const pantryCoverage = neededLines.filter((line) => pantryNames.has(
+    normalizeGroceryIngredientName(line.name, line.unit).normalizedName)).map((line) => {
+    const remaining = remainingById.get(line.id);
+    const name = normalizeGroceryIngredientName(line.name, line.unit).normalizedName;
+    const isComparable = line.calculation === "computed" && !tentativeNames.has(name) &&
+      (!remaining || (remaining.calculation === "computed" && remaining.unit === line.unit));
+    const covered = isComparable ? coveredQuantity(line.quantity, remaining?.quantity ?? "0") : null;
+    const review = covered === null || covered === "0";
+    const amount = (quantity: string) => [quantity, line.unit].filter(Boolean).join(" ");
+    return {
+      id: line.id,
+      name: line.name,
+      needed: amount(line.quantity) || "Unknown",
+      covered: review ? "Review" : amount(covered),
+      toBuy: remaining?.calculation === "computed" ? amount(remaining.quantity) :
+        remaining ? "Review" : amount("0"),
+      review,
+    };
+  });
   const savedById = savedStateForLines(calculatedLines, list.items);
   const calculatedItems = calculatedLines.map((line) => {
     const previous = savedById.get(line.id);
@@ -102,7 +133,7 @@ export function buildGroceryListPreview(
       unitOverride: previous?.unitOverride !== null && previous?.unitOverride !== previous?.baseUnit
         ? previous?.unitOverride ?? null : null,
       checked: sameBase ? previous.checked : false,
-      dismissed: sameBase ? previous.dismissed : false,
+      dismissed: previous?.dismissed ?? false,
       pantryItemId: line.pantryItemId ?? null,
     };
   });
@@ -143,6 +174,7 @@ export function buildGroceryListPreview(
     },
     lines,
     recommendations,
+    pantryCoverage,
   };
 }
 

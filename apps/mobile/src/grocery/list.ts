@@ -49,10 +49,19 @@ export type GroceryRecommendation = {
   missingNames: string[];
   total: number;
 };
+export type GroceryPantryCoverage = {
+  id: string;
+  name: string;
+  needed: string;
+  covered: string;
+  toBuy: string;
+  review: boolean;
+};
 export type GroceryPreview = {
   snapshot: GrocerySnapshot;
   lines: GroceryPreviewLine[];
   recommendations: GroceryRecommendation[];
+  pantryCoverage: GroceryPantryCoverage[];
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -95,7 +104,7 @@ export function isGroceryListResponse(value: unknown): value is { list: GroceryL
 }
 
 export function isGroceryPreviewResponse(value: unknown): value is GroceryPreview {
-  if (!isObject(value) || !isObject(value.snapshot) || !Array.isArray(value.lines) || !Array.isArray(value.recommendations)) return false;
+  if (!isObject(value) || !isObject(value.snapshot) || !Array.isArray(value.lines) || !Array.isArray(value.recommendations) || !Array.isArray(value.pantryCoverage)) return false;
   const snapshot = value.snapshot;
   return isNullableString(snapshot.importedWeeklyPlanId) && Array.isArray(snapshot.recipes) &&
     snapshot.recipes.every(isRecipeOccurrence) && Array.isArray(snapshot.items) && snapshot.items.every(isGroceryItem) &&
@@ -110,6 +119,9 @@ export function isGroceryPreviewResponse(value: unknown): value is GroceryPrevie
       isStringList(recommendation.pantryCoveredNames) && isStringList(recommendation.groceryOverlapNames) &&
       (recommendation.tentativePantryNames === undefined || isStringList(recommendation.tentativePantryNames)) &&
       isStringList(recommendation.missingNames) && typeof recommendation.total === "number" &&
-      Number.isSafeInteger(recommendation.total) && recommendation.total >= 0);
+      Number.isSafeInteger(recommendation.total) && recommendation.total >= 0) &&
+    value.pantryCoverage.every((entry) => isObject(entry) && typeof entry.id === "string" &&
+      typeof entry.name === "string" && typeof entry.needed === "string" &&
+      typeof entry.covered === "string" && typeof entry.toBuy === "string" && typeof entry.review === "boolean");
 }
 

@@ -5,5 +5,5 @@ import SignInScreen from "@/components/SignInScreen";
 
 export default function HomeScreen() {
   const { session } = useAuth();
-  return session ? <Redirect href="/recipes" /> : <SignInScreen />;
+  return session ? <Redirect href="/home" /> : <SignInScreen />;
 }

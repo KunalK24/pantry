@@ -7,6 +7,7 @@ import { ApiError, getJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
 import { isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@/recipes/recipe";
+import { sansFont } from "@/theme/typography";
 
 export default function EditRecipeScreen({ id, session }: { id: string; session: Session }) {
   const { clearSession } = useAuth();
@@ -52,6 +53,6 @@ export default function EditRecipeScreen({ id, session }: { id: string; session:
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { gap: 16, padding: 24 },
-  link: { color: "#35644f", fontSize: 16, fontWeight: "600" },
-  error: { color: "#a12f2f", fontSize: 16 },
+  link: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 16 },
 });

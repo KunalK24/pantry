@@ -5,5 +5,5 @@ import SignUpScreen from "@/components/SignUpScreen";
 
 export default function SignUpRoute() {
   const { session } = useAuth();
-  return session ? <Redirect href="/recipes" /> : <SignUpScreen />;
+  return session ? <Redirect href="/home" /> : <SignUpScreen />;
 }

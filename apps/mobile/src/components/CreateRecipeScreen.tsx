@@ -1,12 +1,14 @@
-import { Link, router } from "expo-router";
+import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import RecipeCoverEditor from "@/components/RecipeCoverEditor";
 import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@/recipes/recipe";
 import type { RecipeImportDraft } from "@/recipes/import";
+import { sansFont, serifFont } from "@/theme/typography";
 
 type IngredientDraft = {
   id: number; name: string; quantity: string; unit: string;
@@ -42,6 +44,8 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
   const [steps, setSteps] = useState<StepDraft[]>(source?.instructions.map((text, id) => ({ id, text })) ?? [{ id: 0, text: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverSelected, setCoverSelected] = useState(false);
   const savingRef = useRef(false);
   const nextId = useRef(source?.ingredients.length ?? 1);
   const nextStepId = useRef(source?.instructions.length ?? 1);
@@ -52,7 +56,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
   }
 
   async function save() {
-    if (savingRef.current) return;
+    if (savingRef.current || coverBusy || coverSelected) return;
     const recipeName = name.trim();
     const recipeDescription = description.trim();
     const instructions = steps.map((step) => step.text.trim());
@@ -100,7 +104,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
       };
       if (initialRecipe) {
         await putJson(`/api/recipes/${encodeURIComponent(initialRecipe.id)}`, body, isRecipeDetail, session.token);
-        router.dismissTo("/recipes");
+        router.dismissTo({ pathname: "/recipes/[id]", params: { id: initialRecipe.id } });
       } else {
         const created = await postJson("/api/recipes", body, isRecipeDetail, session.token);
         router.replace({ pathname: "/recipes/[id]", params: { id: created.id } });
@@ -124,11 +128,14 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {onBack ? <Pressable accessibilityRole="button" disabled={saving} onPress={onBack} style={styles.back}>
+        {onBack ? <Pressable accessibilityRole="button" disabled={saving || coverBusy} onPress={onBack} style={styles.back}>
           <Text style={styles.link}>← Import source</Text>
-        </Pressable> : <Link href={initialRecipe ? { pathname: "/recipes/[id]", params: { id: initialRecipe.id } } : "/recipes"} asChild>
-          <Pressable accessibilityRole="button" style={styles.back}><Text style={styles.link}>{initialRecipe ? "← Recipe" : "← Recipe book"}</Text></Pressable>
-        </Link>}
+        </Pressable> : initialRecipe ? <Pressable accessibilityRole="button" disabled={saving || coverBusy}
+          onPress={() => router.dismissTo({ pathname: "/recipes/[id]", params: { id: initialRecipe.id } })} style={styles.back}>
+          <Text style={styles.link}>← Recipe</Text>
+        </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel="Close new recipe" onPress={() => router.dismissTo("/recipes")} style={styles.back}>
+          <Text style={styles.link}>Done</Text>
+        </Pressable>}
         <Text style={styles.title}>{initialRecipe ? "Edit recipe" : importDraft ? "Review imported recipe" : "New recipe"}</Text>
         {importDraft ? <Text style={styles.label}>Check every field before saving. The imported recipe stays a draft until you save it.</Text> : null}
         {imageCandidateAvailable ? <Text style={styles.label}>A source image was found but will not be saved with this recipe.</Text> : null}
@@ -150,6 +157,8 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         <Text style={styles.label}>Time in minutes (optional)</Text>
         <TextInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime} style={styles.input} value={time} />
         </View>
+        {initialRecipe ? <RecipeCoverEditor recipe={initialRecipe} token={session.token}
+          onBusyChange={setCoverBusy} onSelectionChange={setCoverSelected} /> : null}
         <Text style={styles.heading}>Ingredients</Text>
         <Text style={styles.sectionHint}>Add each ingredient with its quantity.</Text>
         {ingredients.map((item, index) => (
@@ -181,8 +190,9 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         </Pressable>
       </ScrollView>
       <View style={styles.footer}>
+        {coverSelected ? <Text style={styles.sectionHint}>Save or discard the selected cover photo before saving recipe changes.</Text> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={saving} onPress={() => void save()} style={styles.save}>
+        <Pressable accessibilityRole="button" disabled={saving || coverBusy || coverSelected} onPress={() => void save()} style={[styles.save, (coverBusy || coverSelected) && styles.disabled]}>
           {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>{initialRecipe ? "Save changes" : "Save recipe"}</Text>}
         </Pressable>
       </View>
@@ -194,14 +204,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { gap: 10, padding: 20, paddingBottom: 32 },
   section: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 8, padding: 14 },
-  sectionHint: { color: "#526354", fontSize: 14 },
+  sectionHint: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
   footer: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9", borderTopWidth: 1, gap: 8, paddingHorizontal: 20, paddingVertical: 10 },
   back: { alignSelf: "flex-start", paddingVertical: 8 },
-  link: { color: "#35644f", fontSize: 16, fontWeight: "600" },
-  title: { color: "#244c38", fontSize: 32, fontWeight: "700" },
-  heading: { color: "#244c38", fontSize: 22, fontWeight: "700", marginTop: 16 },
-  label: { color: "#244c38", fontSize: 15, fontWeight: "600", marginTop: 6 },
-  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontSize: 16, minHeight: 46, paddingHorizontal: 12, paddingVertical: 10 },
+  link: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  title: { color: "#244c38", fontFamily: serifFont, fontSize: 32, fontWeight: "700" },
+  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 22, fontWeight: "700", marginTop: 16 },
+  label: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600", marginTop: 6 },
+  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12, paddingVertical: 10 },
   multiline: { minHeight: 82, textAlignVertical: "top" },
   steps: { minHeight: 150, textAlignVertical: "top" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -210,12 +220,13 @@ const styles = StyleSheet.create({
   choiceText: { color: "#35644f" },
   selectedChoiceText: { color: "#ffffff" },
   group: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 10, borderWidth: 1, gap: 8, padding: 12 },
-  groupTitle: { color: "#244c38", fontSize: 16, fontWeight: "600" },
+  groupTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   row: { flexDirection: "row", gap: 8 },
   half: { flex: 1 },
-  remove: { color: "#a12f2f", fontSize: 15, paddingVertical: 6 },
+  remove: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, paddingVertical: 6 },
   secondary: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 10 },
-  error: { color: "#a12f2f", fontSize: 15, lineHeight: 21 },
+  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, minHeight: 48, justifyContent: "center", padding: 12 },
-  saveText: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
+  disabled: { opacity: 0.55 },
+  saveText: { color: "#ffffff", fontFamily: sansFont, fontSize: 17, fontWeight: "700" },
 });

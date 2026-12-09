@@ -20,7 +20,8 @@
           "cameraPermission": "Pantry uses the camera to import recipes and pantry items.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

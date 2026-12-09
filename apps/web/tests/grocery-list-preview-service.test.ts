@@ -50,6 +50,27 @@ beforeEach(() => {
 });
 
 describe("grocery list preview", () => {
+  it("shows how matching pantry stock reduces a recipe requirement", () => {
+    const result = buildGroceryListPreview({ items: [] }, [soup], [
+      { id: "pantry-carrot", name: "Carrot", quantity: "1/2", unit: "cup" },
+      { id: "pantry-salt", name: "Salt", quantity: "1", unit: "tsp" },
+    ], input);
+
+    expect(result.pantryCoverage).toEqual([expect.objectContaining({
+      name: "Carrot", needed: "1 cup", covered: "1/2 cup", toBuy: "1/2 cup", review: false,
+    })]);
+  });
+
+  it("asks for review when matching pantry stock has no comparable quantity", () => {
+    const result = buildGroceryListPreview({ items: [] }, [soup], [
+      { id: "pantry-carrot", name: "Carrot", quantity: null, unit: "cup" },
+    ], input);
+
+    expect(result.pantryCoverage).toEqual([expect.objectContaining({
+      name: "Carrot", needed: "1 cup", covered: "Review", toBuy: "1 cup", review: true,
+    })]);
+  });
+
   it("uses the web calculator for repeated recipe preparations and keeps manual items", () => {
     const result = buildGroceryListPreview({ items: [manual] }, [soup, salad], [], {
       ...input,
@@ -76,7 +97,7 @@ describe("grocery list preview", () => {
     expect(result.snapshot.items[0].baseQuantity).toBe("1");
   });
 
-  it("preserves a stable line's overrides and resets checkoff when its base changes", () => {
+  it("preserves a stable line's overrides and removal while resetting checkoff when its base changes", () => {
     const initial = buildGroceryListPreview({ items: [] }, [soup], [], input);
     const existing = {
       ...initial.snapshot.items[0], quantityOverride: "3", checked: true, dismissed: true,
@@ -88,7 +109,7 @@ describe("grocery list preview", () => {
       ...input, recipes: [input.recipes[0], input.recipes[0]],
     });
     expect(changed.snapshot.items[0]).toMatchObject({
-      baseQuantity: "2", quantityOverride: "3", checked: false, dismissed: false,
+      baseQuantity: "2", quantityOverride: "3", checked: false, dismissed: true,
     });
   });
 
