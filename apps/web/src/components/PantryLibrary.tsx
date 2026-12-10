@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+
 import { useEffect, useMemo, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
@@ -84,7 +86,7 @@ export default function PantryLibrary({
   onPantryItemCreated,
   refreshSignal = 0,
 }: PantryLibraryProps) {
-  const [items, setItems] = useState<PantryItemSummary[] | null>(null);
+  const [items, setItems] = useState<PantryItemSummary[] | null>(() => peekClientCache("/api/pantry-items", isPantryLibraryResponse)?.items ?? null);
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -158,7 +160,7 @@ export default function PantryLibrary({
 
     async function loadPantryItems() {
       try {
-        const response = await fetch("/api/pantry-items", {
+        const response = await clientFetch("/api/pantry-items", {
           signal: controller.signal,
         });
         const payload: unknown = await response.json().catch(() => null);
@@ -177,7 +179,6 @@ export default function PantryLibrary({
           return;
         }
 
-        setItems(null);
         setError("Unable to load your pantry. Please try again.");
       }
     }
@@ -190,6 +191,7 @@ export default function PantryLibrary({
   function retry() {
     setItems(null);
     setError(null);
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 
@@ -207,7 +209,7 @@ export default function PantryLibrary({
     setDeleteError(null);
 
     try {
-      const response = await fetch(`/api/pantry-items/${item.id}`, {
+      const response = await clientFetch(`/api/pantry-items/${item.id}`, {
         method: "DELETE",
       });
 

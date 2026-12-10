@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
@@ -133,12 +135,12 @@ export function filterRecipes(recipes: RecipeSummary[], searchQuery: string, mea
 }
 
 export default function RecipeLibrary() {
-  const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
+  const [recipes, setRecipes] = useState<RecipeSummary[] | null>(() => peekClientCache("/api/recipes", isLibraryResponse)?.recipes ?? null);
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [pantryItems, setPantryItems] = useState<
     PantryItemForGroceryList[] | null
-  >(null);
+  >(() => peekClientCache("/api/pantry-items", isPantryResponse)?.items ?? null);
   const [pantryError, setPantryError] = useState(false);
   const [pantryRequestNumber, setPantryRequestNumber] = useState(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -154,7 +156,7 @@ export default function RecipeLibrary() {
 
     async function loadRecipes() {
       try {
-        const response = await fetch("/api/recipes", {
+        const response = await clientFetch("/api/recipes", {
           signal: controller.signal,
         });
         const payload: unknown = await response.json().catch(() => null);
@@ -173,7 +175,6 @@ export default function RecipeLibrary() {
           return;
         }
 
-        setRecipes(null);
         setError("Unable to load your recipes. Please try again.");
       }
     }
@@ -188,7 +189,7 @@ export default function RecipeLibrary() {
 
     async function loadPantryItems() {
       try {
-        const response = await fetch("/api/pantry-items", {
+        const response = await clientFetch("/api/pantry-items", {
           signal: controller.signal,
         });
         const payload: unknown = await response.json().catch(() => null);
@@ -207,7 +208,6 @@ export default function RecipeLibrary() {
           return;
         }
 
-        setPantryItems(null);
         setPantryError(true);
       }
     }
@@ -220,12 +220,14 @@ export default function RecipeLibrary() {
   function retry() {
     setRecipes(null);
     setError(null);
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 
   function retryPantry() {
     setPantryItems(null);
     setPantryError(false);
+    clearClientCache();
     setPantryRequestNumber((current) => current + 1);
   }
 
@@ -245,7 +247,7 @@ export default function RecipeLibrary() {
     setDeleteError(null);
 
     try {
-      const response = await fetch(`/api/recipes/${recipe.id}`, {
+      const response = await clientFetch(`/api/recipes/${recipe.id}`, {
         method: "DELETE",
       });
 
@@ -287,7 +289,7 @@ export default function RecipeLibrary() {
     setFavoriteError(null);
     setRecipes((current) => current?.map((item) => item.id === recipe.id ? { ...item, isFavorite: !recipe.isFavorite } : item) ?? null);
     try {
-      const response = await fetch(`/api/recipes/${recipe.id}`, {
+      const response = await clientFetch(`/api/recipes/${recipe.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isFavorite: !recipe.isFavorite }),

@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, deleteJson, getJson, patchJson, postJson, putJson } from "@/api/client";
+import { ApiError, deleteJson, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { getActiveGroceryListId } from "@/components/GroceryListScreen";
 import RecipeCover from "@/components/RecipeCover";
@@ -15,11 +15,13 @@ import { sansFont, serifFont } from "@/theme/typography";
 export default function RecipeDetailScreen({ id, session }: { id: string; session: Session }) {
   const navigation = useRouter();
   const { clearSession } = useAuth();
-  const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const recipePath = `/api/recipes/${encodeURIComponent(id)}` as const;
+  const [recipe, setRecipe] = useState<RecipeDetail | null>(() => peekJson(recipePath, isRecipeDetail, session.token));
+  const [loading, setLoading] = useState(() => !peekJson(recipePath, isRecipeDetail, session.token));
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const lastRetryRef = useRef(0);
   const [favoritePending, setFavoritePending] = useState(false);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const favoritePendingRef = useRef(false);
@@ -46,21 +48,23 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   useFocusEffect(useCallback(() => {
     if (invalidId) return;
     // Changing retryCount starts a new request while this screen stays focused.
-    void retryCount;
+    const force = lastRetryRef.current !== retryCount;
+    lastRetryRef.current = retryCount;
     let active = true;
-    setLoading(true);
-    getJson(`/api/recipes/${encodeURIComponent(id)}`, isRecipeDetail, session.token).then(
+    const cached = peekJson(recipePath, isRecipeDetail, session.token);
+    setLoading(!cached);
+    getJson(recipePath, isRecipeDetail, session.token, force).then(
       (result) => {
         if (!active) return;
         setRecipe(result);
-        setCoverVersion((current) => current + 1);
+        if (!cached || force) setCoverVersion((current) => current + 1);
         setError(null);
         setMissing(false);
         setLoading(false);
       },
       (caught: unknown) => {
         if (!active) return;
-        setRecipe(null);
+        if (caught instanceof ApiError && caught.status === 404) setRecipe(null);
         if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
         const notFound = caught instanceof ApiError && caught.status === 404;
         setError(notFound ? "Recipe not found." : caught instanceof Error ? caught.message : "Unable to load this recipe.");
@@ -69,7 +73,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       },
     );
     return () => { active = false; };
-  }, [clearSession, id, invalidId, retryCount, session.token]));
+  }, [clearSession, invalidId, recipePath, retryCount, session.token]));
 
   function retry() {
     setRecipe(null);

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import * as SecureStore from "expo-secure-store";
 import { Alert, AppState, Platform } from "react-native";
 
-import { ApiError, postJson, postNoContent } from "@/api/client";
+import { ApiError, clearApiCache, postJson, postNoContent } from "@/api/client";
 
 export type PublicUser = { id: string; email: string };
 export type Session = { user: PublicUser; token: string; expiresAt: string };
@@ -67,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signOutNotice, setSignOutNotice] = useState<SignOutNotice | null>(null);
 
   const clearSession = useCallback(() => {
+    clearApiCache();
     setSession(null);
     setSignOutNotice({ kind: "confirmed", message: "Your session ended. Sign in again." });
     void writeStoredSession(null).catch(() => {
@@ -80,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (Date.parse(session.expiresAt) > Date.now()) return;
       setSignOutNotice({ kind: "confirmed", message: "Your session expired. Sign in again." });
       setSession(null);
+      clearApiCache();
       void writeStoredSession(null).catch(() => {
         setSignOutNotice({ kind: "unconfirmed", message: "Your session expired, but the saved sign-in could not be removed from this device." });
       });
@@ -104,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   async function signIn(email: string, password: string) {
+    clearApiCache();
     const result = await postJson(
       "/api/mobile/auth/sign-in",
       { email, password },
@@ -119,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signUp(email: string, password: string, inviteToken: string) {
+    clearApiCache();
     const result = await postJson(
       "/api/mobile/auth/sign-up",
       { email, password, inviteToken },
@@ -135,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut() {
     if (!session) return;
+    clearApiCache();
     const token = session.token;
     let notice: SignOutNotice = {
       kind: "confirmed",

@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import { useRouter } from "next/navigation";
 import { useRef, useState, type SubmitEvent } from "react";
 
@@ -66,7 +68,7 @@ export default function SignInForm() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/auth/sign-in", {
+      const response = await clientFetch("/api/auth/sign-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmedEmail, password }),

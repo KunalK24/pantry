@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
 import { z } from "zod";
 
@@ -127,7 +129,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
     try {
       const data = await readImage(image);
       if (!isCurrent()) {return;}
-      const response = await fetch("/api/pantry-extractions", {
+      const response = await clientFetch("/api/pantry-extractions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "image", image: { mimeType: image.type, data } }),
@@ -217,7 +219,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
     try {
       for (const { id, item } of validItems) {
         try {
-          const response = await fetch("/api/pantry-items", {
+          const response = await clientFetch("/api/pantry-items", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(item),

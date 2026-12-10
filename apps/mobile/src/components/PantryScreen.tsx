@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, deleteJson, getJson } from "@/api/client";
+import { ApiError, deleteJson, getJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import AddPantryItemForm from "@/components/AddPantryItemForm";
 import EditPantryItemForm from "@/components/EditPantryItemForm";
@@ -18,8 +19,8 @@ function expirationLabel(expiresOn: string) {
 
 export default function PantryScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
-  const [items, setItems] = useState<PantryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<PantryItem[]>(() => peekJson("/api/pantry-items", isPantryResponse, session.token)?.items ?? []);
+  const [loading, setLoading] = useState(() => !peekJson("/api/pantry-items", isPantryResponse, session.token));
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string | null>(null);
@@ -32,8 +33,9 @@ export default function PantryScreen({ session }: { session: Session }) {
   const deletingRef = useRef<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
+    setLoading(!peekJson("/api/pantry-items", isPantryResponse, session.token));
     getJson("/api/pantry-items", isPantryResponse, session.token).then(
       (result) => {
         if (!active) return;
@@ -52,14 +54,14 @@ export default function PantryScreen({ session }: { session: Session }) {
       },
     );
     return () => { active = false; };
-  }, [clearSession, session.token]);
+  }, [clearSession, session.token]));
 
   async function refresh() {
     if (loading) return;
     setLoading(true);
     setError(null);
     try {
-      const result = await getJson("/api/pantry-items", isPantryResponse, session.token);
+      const result = await getJson("/api/pantry-items", isPantryResponse, session.token, true);
       setItems(result.items);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {

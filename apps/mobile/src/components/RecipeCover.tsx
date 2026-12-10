@@ -29,7 +29,7 @@ export default function RecipeCover({ recipe, token, large = false, refreshKey =
   const source = useMemo(() => validImage ? {
     uri: `${getApiBaseUrl()}${recipe.imageUrl}?v=${refreshKey}`,
     headers: { Authorization: `Bearer ${token}` },
-    cache: "reload" as const,
+    cache: "default" as const,
   } : null, [recipe.imageUrl, token, validImage, refreshKey]);
   if (!validImage || failed) {
     return (

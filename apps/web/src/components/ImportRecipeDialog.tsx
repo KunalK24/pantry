@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import {
   useEffect,
   useRef,
@@ -334,7 +336,7 @@ export default function ImportRecipeDialog({
         return;
       }
 
-      const response = await fetch("/api/recipe-imports", {
+      const response = await clientFetch("/api/recipe-imports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),

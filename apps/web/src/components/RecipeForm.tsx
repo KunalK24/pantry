@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
@@ -211,7 +213,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       return;
     }
     if (imageChoice === "omit") {
-      const response = await fetch(endpoint, { method: "DELETE" });
+      const response = await clientFetch(endpoint, { method: "DELETE" });
       if (!response.ok) {
         throw new Error(responseErrorMessage(await response.json().catch(() => null)));
       }
@@ -219,7 +221,7 @@ export default function RecipeForm(props: RecipeFormProps) {
     }
     const candidate = props.imageCandidate;
     if (imageChoice === "suggested" && candidate?.kind === "source_url") {
-      const response = await fetch(endpoint, {
+      const response = await clientFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ importJobId: candidate.importJobId }),
@@ -235,7 +237,7 @@ export default function RecipeForm(props: RecipeFormProps) {
     }
     const body = new FormData();
     body.set("file", file);
-    const response = await fetch(endpoint, { method: "POST", body });
+    const response = await clientFetch(endpoint, { method: "POST", body });
     if (!response.ok) {
       throw new Error(responseErrorMessage(await response.json().catch(() => null)));
     }
@@ -479,7 +481,7 @@ export default function RecipeForm(props: RecipeFormProps) {
     try {
       const endpoint =
         mode === "edit" || savedRecipeId ? `/api/recipes/${mode === "edit" ? props.recipeId : savedRecipeId}` : "/api/recipes";
-      const response = await fetch(endpoint, {
+      const response = await clientFetch(endpoint, {
         method: mode === "edit" || savedRecipeId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(recipe),

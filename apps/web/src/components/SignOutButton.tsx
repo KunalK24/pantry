@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -17,7 +19,7 @@ export default function SignOutButton() {
     setIsSubmitting(true);
 
     try {
-      await fetch("/api/auth/sign-out", { method: "POST" });
+      await clientFetch("/api/auth/sign-out", { method: "POST" });
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);

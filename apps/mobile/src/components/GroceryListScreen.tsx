@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { useFocusEffect } from "expo-router";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { SymbolView } from "expo-symbols";
 import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, getJson, patchJson, postJson, putJson } from "@/api/client";
+import { ApiError, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import GroceryBuildRow from "@/components/GroceryBuildRow";
 import GroceryShopRow from "@/components/GroceryShopRow";
@@ -61,9 +63,13 @@ function LoadingEllipsis({ light = false }: { light?: boolean }) {
 
 export default function GroceryListScreen({ session, initialWeekStart, initialRecipeId, initialListId }: { session: Session; initialWeekStart?: string; initialRecipeId?: string; initialListId?: string }) {
   const { clearSession } = useAuth();
-  const [lists, setLists] = useState<GroceryListSummary[]>([]);
-  const [list, setList] = useState<GroceryList | null>(null);
-  const [loadingLists, setLoadingLists] = useState(true);
+  const cachedLists = peekJson("/api/grocery-lists", isGroceryListsResponse, session.token)?.lists;
+  const preferredList = cachedLists?.find((entry) => entry.id === initialListId) ??
+    cachedLists?.find((entry) => entry.id === activeGroceryListId) ?? cachedLists?.[0];
+  const cachedList = preferredList ? peekJson(listPath(preferredList.id), isGroceryListResponse, session.token)?.list ?? null : null;
+  const [lists, setLists] = useState<GroceryListSummary[]>(() => cachedLists ?? []);
+  const [list, setList] = useState<GroceryList | null>(() => cachedList);
+  const [loadingLists, setLoadingLists] = useState(() => !cachedLists);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -90,8 +96,8 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [editUnit, setEditUnit] = useState("");
-  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
-  const [sourcesLoading, setSourcesLoading] = useState(true);
+  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson("/api/recipes", isRecipeList, session.token)?.recipes ?? []);
+  const [sourcesLoading, setSourcesLoading] = useState(() => !peekJson("/api/recipes", isRecipeList, session.token));
   const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [recipeQuery, setRecipeQuery] = useState("");
   const [weekStart, setWeekStart] = useState(initialWeekStart && isMonday(initialWeekStart) ? initialWeekStart : currentWeekStart);
@@ -110,6 +116,37 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const appliedRecipeHandoff = useRef(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const currentListRef = useRef<GroceryList | null>(null);
+
+  async function exportChecklistFile(current: GroceryList) {
+    const items = current.items.filter((item) => !item.dismissed);
+    const markdown = [`# ${current.name.replace(/\s+/g, " ").trim()}`, "", ...items.map((item) => {
+      const amount = [shownQuantity(item), shownUnit(item)].filter(Boolean).join(" ");
+      return `- [${item.checked ? "x" : " "}] ${[amount, item.name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim()}`;
+    }), ""].join("\n");
+    try {
+      if (!await Sharing.isAvailableAsync()) {
+        Alert.alert("Sharing unavailable", "This device cannot share files to Notes.");
+        return;
+      }
+      const file = new File(Paths.cache, `pantry-grocery-list-${Date.now()}.md`);
+      file.create();
+      file.write(markdown);
+      await Sharing.shareAsync(file.uri);
+    } catch {
+      Alert.alert("Unable to export checklist", "Please try again.");
+    }
+  }
+
+  function confirmChecklistExport(current: GroceryList) {
+    Alert.alert(
+      "Import checklist into Notes",
+      "In the share sheet, choose Save to Files (scroll down if needed). Then open Files, touch and hold the saved file, and choose Share → Notes. Markdown checklist import requires iOS 26 or later.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open share sheet", onPress: () => void exportChecklistFile(current) },
+      ],
+    );
+  }
 
   useEffect(() => {
     currentListRef.current = list;
@@ -178,7 +215,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
   const loadSources = useCallback(async () => {
     const request = ++sourceRequest.current;
-    setSourcesLoading(true);
+    setSourcesLoading(!peekJson("/api/recipes", isRecipeList, session.token));
     try {
       const recipeResult = await getJson("/api/recipes", isRecipeList, session.token);
       if (request !== sourceRequest.current) return;
@@ -247,7 +284,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
         const preferredList = result.lists.find((entry) => entry.id === initialListId) ??
           result.lists.find((entry) => entry.id === activeGroceryListId) ?? result.lists[0];
         if (!preferredList) return;
-        setLoadingDetail(true);
+        setLoadingDetail(!peekJson(listPath(preferredList.id), isGroceryListResponse, session.token));
         getJson(listPath(preferredList.id), isGroceryListResponse, session.token).then(
           (detail) => {
             if (!active) return;
@@ -275,7 +312,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   async function recoverConflict(id: string) {
     setLoadingDetail(true);
     try {
-      const result = await getJson(listPath(id), isGroceryListResponse, session.token);
+      const result = await getJson(listPath(id), isGroceryListResponse, session.token, true);
       setList(result.list);
       setRecentlyAddedKeys([]);
       setRenameName(result.list.name);
@@ -630,7 +667,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     setUndoSaving(true);
     setError(null);
     try {
-      const { list: latest } = await getJson(listPath(pending.listId), isGroceryListResponse, session.token);
+      const { list: latest } = await getJson(listPath(pending.listId), isGroceryListResponse, session.token, true);
       if (currentListRef.current?.id !== pending.listId) {
         setPendingUndo(null);
         return;
@@ -752,6 +789,10 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
           {list ? <Pressable accessibilityRole="button" accessibilityLabel="Rename list" disabled={busy || conflict}
             onPress={() => { setRenameName(list.name); setNameDialogError(null); setShowRename(true); setShowLists(false); }} style={styles.optionsButton}>
             <SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} tintColor="#35644f" size={22} />
+          </Pressable> : null}
+          {list && Platform.OS === "ios" ? <Pressable accessibilityRole="button" accessibilityLabel="Export checklist file for Notes" disabled={busy || conflict || loadingDetail || activeItems.length === 0}
+            onPress={() => confirmChecklistExport(list)} style={[styles.optionsButton, (busy || conflict || loadingDetail || activeItems.length === 0) && styles.disabled]}>
+            <SymbolView name="square.and.arrow.up" tintColor="#35644f" size={22} />
           </Pressable> : null}
         </View>
         {loadingLists ? <ActivityIndicator accessibilityLabel="Loading grocery lists" color="#35644f" /> : null}

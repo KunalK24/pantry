@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -88,7 +90,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       ? `/grocery-list?listId=${encodeURIComponent(searchParams.get("listId") ?? "")}`
       : "/recipes";
   const backLabel = backToPlanner ? "meal planner" : backToGroceryList ? "grocery list" : "recipe book";
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
+  const [recipe, setRecipe] = useState<Recipe | null>(() => peekClientCache(`/api/recipes/${recipeId}`, isRecipe));
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [favoritePending, setFavoritePending] = useState(false);
@@ -107,7 +109,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
 
     async function loadRecipe() {
       try {
-        const response = await fetch(`/api/recipes/${recipeId}`, { signal: controller.signal });
+        const response = await clientFetch(`/api/recipes/${recipeId}`, { signal: controller.signal });
         const payload: unknown = await response.json().catch(() => null);
 
         if (response.status === 404) {
@@ -126,7 +128,6 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         if (requestError instanceof DOMException && requestError.name === "AbortError") {
           return;
         }
-        setRecipe(null);
         setError("Unable to load this recipe. Please try again.");
       }
     }
@@ -138,6 +139,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   function retry() {
     setRecipe(null);
     setError(null);
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 
@@ -150,7 +152,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
     setFavoriteError(null);
     setRecipe((current) => current ? { ...current, isFavorite: !recipe.isFavorite } : null);
     try {
-      const response = await fetch(`/api/recipes/${recipe.id}`, {
+      const response = await clientFetch(`/api/recipes/${recipe.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isFavorite: !recipe.isFavorite }),

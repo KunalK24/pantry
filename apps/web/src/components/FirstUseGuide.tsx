@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -146,7 +148,7 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
 
   async function saveCompletion() {
     try {
-      const response = await fetch("/api/auth/me", { cache: "no-store" });
+      const response = await clientFetch("/api/auth/me", { cache: "no-store" });
       if (!response.ok) {
         return;
       }

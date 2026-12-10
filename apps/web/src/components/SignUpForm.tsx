@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type SubmitEvent } from "react";
@@ -79,7 +81,7 @@ export default function SignUpForm({ inviteToken }: { inviteToken: string | null
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/auth/sign-up", {
+      const response = await clientFetch("/api/auth/sign-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmedEmail, password, inviteToken }),

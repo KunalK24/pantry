@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import RecipeForm, { type RecipeFormValues } from "@/components/RecipeForm";
@@ -85,7 +87,7 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch(`/api/recipes/${recipeId}`, { signal: controller.signal })
+    clientFetch(`/api/recipes/${recipeId}`, { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
@@ -138,6 +140,7 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
   function retry() {
     setRecipe(null);
     setError(null);
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch } from "@/lib/client-cache";
+
 import { useEffect, useRef, useState } from "react";
 
 export type PantryPickerOption = {
@@ -92,7 +94,7 @@ export default function PantryPickerDialog({
 
     onLoadStateChange({ status: "loading" });
 
-    fetch("/api/pantry-items", { signal: controller.signal })
+    clientFetch("/api/pantry-items", { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
@@ -169,6 +171,7 @@ export default function PantryPickerDialog({
     setItems(null);
     setError(null);
     onLoadStateChange({ status: "loading" });
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 

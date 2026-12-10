@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import { useRouter } from "next/navigation";
 import { useState, type SubmitEvent } from "react";
 
@@ -155,7 +157,7 @@ export default function PantryItemForm(
         mode === "edit"
           ? `/api/pantry-items/${props.pantryItemId}`
           : "/api/pantry-items";
-      const response = await fetch(endpoint, {
+      const response = await clientFetch(endpoint, {
         method: mode === "edit" ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(pantryItem),

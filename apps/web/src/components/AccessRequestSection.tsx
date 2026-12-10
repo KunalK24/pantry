@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import { useRef, useState, type SubmitEvent } from "react";
 
 type RequestStatus =
@@ -69,7 +71,7 @@ export default function AccessRequestSection() {
     setStatus(null);
 
     try {
-      const response = await fetch("/api/access-requests", {
+      const response = await clientFetch("/api/access-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

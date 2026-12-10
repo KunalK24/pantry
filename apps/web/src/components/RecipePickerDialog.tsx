@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch } from "@/lib/client-cache";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -121,7 +123,7 @@ export default function RecipePickerDialog({
 
     onLoadStateChange({ status: "loading" });
 
-    fetch("/api/recipes", { signal: controller.signal })
+    clientFetch("/api/recipes", { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
@@ -212,6 +214,7 @@ export default function RecipePickerDialog({
     setRecipes(null);
     setError(null);
     onLoadStateChange({ status: "loading" });
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 

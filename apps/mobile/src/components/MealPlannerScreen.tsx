@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, getJson, putJson } from "@/api/client";
+import { ApiError, getJson, peekJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
 import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, mealSlots, shiftCalendarDate, type MealSlot, type WeeklyPlan } from "@/meal-planner/plan";
@@ -42,13 +42,14 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   const navigation = useRouter();
   const { clearSession } = useAuth();
   const [weekStart, setWeekStart] = useState(currentWeekStart);
-  const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
-  const [revision, setRevision] = useState<number | null>(null);
-  const [meals, setMeals] = useState<DraftMeal[]>([]);
+  const initialPlan = peekJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token);
+  const [loadedWeek, setLoadedWeek] = useState<string | null>(() => initialPlan ? weekStart : null);
+  const [revision, setRevision] = useState<number | null>(() => initialPlan?.plan?.revision ?? null);
+  const [meals, setMeals] = useState<DraftMeal[]>(() => toDraft(initialPlan?.plan ?? null));
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   const forceReloadRef = useRef(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialPlan);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const nextKey = useRef(0);
@@ -56,8 +57,8 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   const [planError, setPlanError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
-  const [recipesLoading, setRecipesLoading] = useState(true);
+  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson("/api/recipes", isRecipeList, session.token)?.recipes ?? []);
+  const [recipesLoading, setRecipesLoading] = useState(() => !peekJson("/api/recipes", isRecipeList, session.token));
   const [recipesError, setRecipesError] = useState<string | null>(null);
   const [recipeAttempt, setRecipeAttempt] = useState(0);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
@@ -96,13 +97,17 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   }
 
   useFocusEffect(useCallback(() => {
+    void loadAttempt;
     if (dirtyRef.current && !forceReloadRef.current) return;
+    const forceReload = forceReloadRef.current;
     forceReloadRef.current = false;
     let active = true;
-    setLoading(true);
-    getJson(`/api/weekly-plans/${weekStart}?refresh=${loadAttempt}`, isWeeklyPlanResponse, session.token).then(
+    const cached = peekJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token);
+    setLoading(forceReload || !cached);
+    getJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token, forceReload).then(
       ({ plan }) => {
         if (!active) return;
+        if (dirtyRef.current && !forceReload) return;
         setMeals(toDraft(plan));
         setRevision(plan?.revision ?? null);
         setLoadedWeek(weekStart);
@@ -127,7 +132,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
 
   useEffect(() => {
     let active = true;
-    getJson("/api/recipes", isRecipeList, session.token).then(
+    getJson("/api/recipes", isRecipeList, session.token, recipeAttempt > 0).then(
       ({ recipes: loaded }) => {
         if (!active) return;
         setRecipes(loaded);

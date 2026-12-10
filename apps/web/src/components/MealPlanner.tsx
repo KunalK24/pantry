@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -188,14 +190,16 @@ export default function MealPlanner() {
     [requestedWeek],
   );
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart]);
-  const [recipes, setRecipes] = useState<MealPlannerRecipe[]>([]);
+  const cachedRecipes = peekClientCache("/api/recipes", isRecipeResponse)?.recipes;
+  const cachedPlan = peekClientCache(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse);
+  const [recipes, setRecipes] = useState<MealPlannerRecipe[]>(() => cachedRecipes ?? []);
   const [recipeLoadState, setRecipeLoadState] =
-    useState<RecipeLoadState>("loading");
+    useState<RecipeLoadState>(() => cachedRecipes ? "ready" : "loading");
   const [recipeRequestNumber, setRecipeRequestNumber] = useState(0);
-  const [draftMeals, setDraftMeals] = useState<DraftMeal[]>([]);
-  const [planLoadState, setPlanLoadState] = useState<PlanLoadState>("loading");
-  const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
-  const [planRevision, setPlanRevision] = useState<number | null>(null);
+  const [draftMeals, setDraftMeals] = useState<DraftMeal[]>(() => toDraftMeals(cachedPlan?.plan ?? null));
+  const [planLoadState, setPlanLoadState] = useState<PlanLoadState>(() => cachedPlan ? "ready" : "loading");
+  const [loadedWeek, setLoadedWeek] = useState<string | null>(() => cachedPlan ? weekStart : null);
+  const [planRevision, setPlanRevision] = useState<number | null>(() => cachedPlan?.plan?.revision ?? null);
   const [planRequestNumber, setPlanRequestNumber] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -205,9 +209,10 @@ export default function MealPlanner() {
     dayOffset: number;
     mealSlot: MealSlot;
   } | null>(null);
-  const recipesRef = useRef<MealPlannerRecipe[]>([]);
-  const recipesReadyRef = useRef(false);
-  const planReadyRef = useRef(false);
+  const recipesRef = useRef<MealPlannerRecipe[]>(cachedRecipes ?? []);
+  const recipesReadyRef = useRef(Boolean(cachedRecipes));
+  const planReadyRef = useRef(Boolean(cachedPlan));
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
     if (requestedWeek !== weekStart) {
@@ -218,7 +223,7 @@ export default function MealPlanner() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch("/api/recipes", { signal: controller.signal })
+    clientFetch("/api/recipes", { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
@@ -240,7 +245,8 @@ export default function MealPlanner() {
             );
 
             if (available.length !== current.length) {
-              setDirty(true);
+              dirtyRef.current = true;
+    setDirty(true);
             }
             return available;
           });
@@ -260,7 +266,7 @@ export default function MealPlanner() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch(`/api/weekly-plans/${weekStart}`, { signal: controller.signal })
+    clientFetch(`/api/weekly-plans/${weekStart}`, { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
@@ -276,10 +282,14 @@ export default function MealPlanner() {
           ? loadedMeals.filter((meal) => recipeIds.has(meal.recipeId))
           : loadedMeals;
 
+        if (dirtyRef.current) {
+          return;
+        }
         planReadyRef.current = true;
         setDraftMeals(availableMeals);
         setPlanRevision(payload.plan?.revision ?? null);
-        setDirty(availableMeals.length !== loadedMeals.length);
+        dirtyRef.current = availableMeals.length !== loadedMeals.length;
+        setDirty(dirtyRef.current);
         setSaveError(null);
         setPickerTarget(null);
         setLoadedWeek(weekStart);
@@ -323,7 +333,7 @@ export default function MealPlanner() {
     setSaveError(null);
 
     try {
-      const response = await fetch(`/api/weekly-plans/${weekStart}`, {
+      const response = await clientFetch(`/api/weekly-plans/${weekStart}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ meals: toPlanInput(draftMeals), expectedRevision: planRevision }),
@@ -340,7 +350,8 @@ export default function MealPlanner() {
 
       setDraftMeals(toDraftMeals(payload.plan));
       setPlanRevision(payload.plan.revision);
-      setDirty(false);
+      dirtyRef.current = false;
+    setDirty(false);
       return true;
     } catch {
       setSaveError("Unable to save plan. Your changes are still here.");
@@ -364,6 +375,7 @@ export default function MealPlanner() {
     setLoadedWeek(null);
     setPlanRevision(null);
     setDraftMeals([]);
+    dirtyRef.current = false;
     setDirty(false);
     setSaveError(null);
     setPickerTarget(null);
@@ -388,6 +400,7 @@ export default function MealPlanner() {
         mealSlot: pickerTarget.mealSlot,
       },
     ]);
+    dirtyRef.current = true;
     setDirty(true);
     setSaveError(null);
     setPickerTarget(null);
@@ -400,6 +413,7 @@ export default function MealPlanner() {
     setDraftMeals((current) => [...current, {
       key: crypto.randomUUID(), recipeId: quickRecipe.id, dayOffset, mealSlot,
     }]);
+    dirtyRef.current = true;
     setDirty(true);
     setSaveError(null);
     setPlacementNotice(`${quickRecipe.name} added to ${mealSlotLabel(mealSlot)} on ${dayFormatter.format(weekDates[dayOffset])}. Save your plan to keep it.`);
@@ -414,6 +428,7 @@ export default function MealPlanner() {
     setDraftMeals((current) => current.map((meal) =>
       meal.key === key ? { ...meal, mealSlot } : meal,
     ));
+    dirtyRef.current = true;
     setDirty(true);
     setSaveError(null);
     requestAnimationFrame(() => {
@@ -443,6 +458,7 @@ export default function MealPlanner() {
     const removedIndex = dayMeals.findIndex((meal) => meal.key === key);
 
     setDraftMeals((current) => current.filter((meal) => meal.key !== key));
+    dirtyRef.current = true;
     setDirty(true);
     setSaveError(null);
     requestAnimationFrame(() => {
@@ -601,6 +617,7 @@ export default function MealPlanner() {
             onClick={() => {
               recipesReadyRef.current = false;
               setRecipeLoadState("loading");
+              clearClientCache();
               setRecipeRequestNumber((current) => current + 1);
             }}
             type="button"
@@ -628,6 +645,7 @@ export default function MealPlanner() {
               planReadyRef.current = false;
               setPlanLoadState("loading");
               setLoadedWeek(null);
+              clearClientCache();
               setPlanRequestNumber((current) => current + 1);
             }}
             type="button"

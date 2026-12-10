@@ -22,6 +22,43 @@ type RequestOptions = {
 };
 
 const REQUEST_TIMEOUT_MS = 15_000;
+const CACHE_FRESH_MS = 2 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 50;
+type CacheEntry = { value: unknown; savedAt: number };
+const cache = new Map<string, CacheEntry>();
+let cacheToken: string | undefined;
+let cacheGeneration = 0;
+
+function invalidateApiCache() {
+  cacheGeneration += 1;
+  cache.clear();
+}
+
+export function clearApiCache() {
+  invalidateApiCache();
+  cacheToken = undefined;
+}
+
+function setCacheToken(token?: string) {
+  if (cacheToken !== token) {
+    clearApiCache();
+    cacheToken = token;
+  }
+}
+
+function copyCached<T>(value: T, isResponse: (value: unknown) => value is T): T {
+  const copy: unknown = JSON.parse(JSON.stringify(value));
+  if (!isResponse(copy)) {
+    throw new ApiError("invalid-response", "Cached Pantry data is invalid.");
+  }
+  return copy;
+}
+
+export function peekJson<T>(path: `/${string}`, isResponse: (value: unknown) => value is T, token?: string): T | null {
+  setCacheToken(token);
+  const entry = cache.get(path);
+  return entry && isResponse(entry.value) ? copyCached(entry.value, isResponse) : null;
+}
 
 async function request<T>(
   path: `/${string}`,
@@ -66,6 +103,8 @@ async function request<T>(
     }
 
     if (!response.ok) {
+      if (response.status === 401) clearApiCache();
+      else if (response.status === 404) cache.delete(path);
       const payload: unknown = await response.json().catch(() => null);
       const message =
         typeof payload === "object" && payload !== null && "error" in payload &&
@@ -75,7 +114,9 @@ async function request<T>(
       throw new ApiError("http", message, response.status);
     }
 
-    return readResponse(response);
+    const result = await readResponse(response);
+    if ((options.method ?? "GET") !== "GET") invalidateApiCache();
+    return result;
   };
 
   try {
@@ -102,8 +143,27 @@ export async function getJson<T>(
   path: `/${string}`,
   isResponse: (value: unknown) => value is T,
   token?: string,
+  force = false,
 ): Promise<T> {
-  return request(path, { token }, (response) => parseJson(response, isResponse));
+  setCacheToken(token);
+  const entry = cache.get(path);
+  if (!force && entry && Date.now() - entry.savedAt < CACHE_FRESH_MS && isResponse(entry.value)) {
+    return copyCached(entry.value, isResponse);
+  }
+  const requestGeneration = cacheGeneration;
+  const result = await request(path, { token }, (response) => parseJson(response, isResponse));
+  if (requestGeneration !== cacheGeneration) {
+    if (cacheToken !== token) {
+      throw new ApiError("http", "Your session changed. Sign in again.", 401);
+    }
+    return getJson(path, isResponse, token, true);
+  }
+  cache.delete(path);
+  cache.set(path, { value: copyCached(result, isResponse), savedAt: Date.now() });
+  if (cache.size > MAX_CACHE_ENTRIES) {
+    cache.delete(cache.keys().next().value!);
+  }
+  return result;
 }
 
 export async function postJson<T>(

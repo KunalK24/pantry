@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, getJson } from "@/api/client";
+import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { isGroceryListsResponse, type GroceryListSummary } from "@/grocery/list";
 import { currentWeekStart, isWeeklyPlanResponse } from "@/meal-planner/plan";
@@ -38,13 +38,14 @@ async function saveGuideStep(userId: string, step: number) {
 
 export default function HomeScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
-  const [discovery, setDiscovery] = useState<Discovery | null>(null);
-  const [plannedMeals, setPlannedMeals] = useState<number | null>(null);
-  const [recentList, setRecentList] = useState<GroceryListSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [discovery, setDiscovery] = useState<Discovery | null>(() => peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token));
+  const [plannedMeals, setPlannedMeals] = useState<number | null>(() => peekJson(`/api/weekly-plans/${currentWeekStart()}`, isWeeklyPlanResponse, session.token)?.plan?.meals.length ?? null);
+  const [recentList, setRecentList] = useState<GroceryListSummary | null>(() => peekJson("/api/grocery-lists", isGroceryListsResponse, session.token)?.lists[0] ?? null);
+  const [loading, setLoading] = useState(() => !peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token));
   const [error, setError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const lastReloadRef = useRef(0);
   const [guideStep, setGuideStep] = useState<number | null>(null);
   const guideStepRef = useRef<number | null>(null);
   const guideActionStepRef = useRef<number | null>(null);
@@ -76,16 +77,17 @@ export default function HomeScreen({ session }: { session: Session }) {
   }, [session.user.id]);
 
   useFocusEffect(useCallback(() => {
-    void reload;
+    const force = lastReloadRef.current !== reload;
+    lastReloadRef.current = reload;
     let active = true;
-    setLoading(true);
+    setLoading(!peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token));
     setError(null);
     setSummaryError(null);
     const week = currentWeekStart();
     void Promise.allSettled([
-      getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token),
-      getJson(`/api/weekly-plans/${week}`, isWeeklyPlanResponse, session.token),
-      getJson("/api/grocery-lists", isGroceryListsResponse, session.token),
+      getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token, force),
+      getJson(`/api/weekly-plans/${week}`, isWeeklyPlanResponse, session.token, force),
+      getJson("/api/grocery-lists", isGroceryListsResponse, session.token, force),
     ]).then(([discoveryResult, planResult, listsResult]) => {
       if (!active) return;
       const failures = [discoveryResult, planResult, listsResult].filter((result) => result.status === "rejected");
@@ -95,11 +97,10 @@ export default function HomeScreen({ session }: { session: Session }) {
       }
       if (discoveryResult.status === "fulfilled") setDiscovery(discoveryResult.value);
       else {
-        setDiscovery(null);
         setError(discoveryResult.reason instanceof Error ? discoveryResult.reason.message : "Unable to find recipe matches.");
       }
-      setPlannedMeals(planResult.status === "fulfilled" ? planResult.value.plan?.meals.length ?? 0 : null);
-      setRecentList(listsResult.status === "fulfilled" ? listsResult.value.lists[0] ?? null : null);
+      if (planResult.status === "fulfilled") setPlannedMeals(planResult.value.plan?.meals.length ?? 0);
+      if (listsResult.status === "fulfilled") setRecentList(listsResult.value.lists[0] ?? null);
       const activeStep = guideStepRef.current;
       if (discoveryResult.status === "fulfilled" && activeStep !== null && guideActionStepRef.current === activeStep) {
         const completed = [

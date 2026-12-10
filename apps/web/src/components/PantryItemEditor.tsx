@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import PantryItemForm, {
@@ -67,7 +69,7 @@ export default function PantryItemEditor({
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch(`/api/pantry-items/${pantryItemId}`, {
+    clientFetch(`/api/pantry-items/${pantryItemId}`, {
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -112,6 +114,7 @@ export default function PantryItemEditor({
   function retry() {
     setItem(null);
     setError(null);
+    clearClientCache();
     setRequestNumber((current) => current + 1);
   }
 

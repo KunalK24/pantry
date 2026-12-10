@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, getJson, patchJson } from "@/api/client";
+import { ApiError, getJson, patchJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
 import { isPantryRecipeRecommendationsResponse, type PantryRecipeRecommendation } from "@/recipes/recommendations";
@@ -15,11 +15,11 @@ const mealFilters = [null, "breakfast", "lunch", "dinner", "snack", "dessert"] a
 
 export default function RecipesScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
-  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
+  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson("/api/recipes", isRecipeList, session.token)?.recipes ?? []);
   const [query, setQuery] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [mealType, setMealType] = useState<RecipeSummary["mealType"]>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !peekJson("/api/recipes", isRecipeList, session.token));
   const [error, setError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
@@ -29,8 +29,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    setLoading(true);
-    setAvailability(null);
+    setLoading(!peekJson("/api/recipes", isRecipeList, session.token));
     setAvailabilityError(false);
     void getJson("/api/recipes", isRecipeList, session.token).then(
       (result) => {
@@ -58,7 +57,6 @@ export default function RecipesScreen({ session }: { session: Session }) {
       (caught: unknown) => {
         if (!active) return;
         if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-        setAvailability(null);
         setAvailabilityError(true);
       },
     );
@@ -71,7 +69,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
     setError(null);
     setAvailability(null);
     setAvailabilityError(false);
-    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token).then(
+    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token, true).then(
       (result) => { setAvailability(result.recommendations); setAvailabilityError(false); },
       (caught: unknown) => {
         if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
@@ -80,7 +78,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
       },
     );
     try {
-      const result = await getJson("/api/recipes", isRecipeList, session.token);
+      const result = await getJson("/api/recipes", isRecipeList, session.token, true);
       setRecipes(result.recipes);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {

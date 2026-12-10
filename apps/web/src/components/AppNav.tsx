@@ -1,5 +1,7 @@
 "use client";
 
+import { clientFetch } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -36,7 +38,7 @@ export default function AppNav() {
 
     async function loadSession() {
       try {
-        const response = await fetch("/api/auth/me", {
+        const response = await clientFetch("/api/auth/me", {
           cache: "no-store",
           signal: controller.signal,
         });

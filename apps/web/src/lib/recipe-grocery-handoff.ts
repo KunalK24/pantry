@@ -1,3 +1,4 @@
+import { clientFetch } from "@/lib/client-cache";
 import { groceryListInputSchema } from "@/schemas/grocery-list";
 
 type RecipeSource = { recipeId: string; source: "MANUAL" | "WEEKLY_PLAN" };
@@ -44,7 +45,7 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 export async function listGroceryChoices(): Promise<GroceryListChoice[]> {
-  const response = await fetch("/api/grocery-lists", { cache: "no-store" });
+  const response = await clientFetch("/api/grocery-lists", { cache: "no-store" });
   const payload = record(await readJson(response));
   const choices = payload?.lists;
   if (!response.ok || !Array.isArray(choices) || !choices.every((entry: unknown) => {
@@ -60,7 +61,7 @@ export async function listGroceryChoices(): Promise<GroceryListChoice[]> {
 }
 
 export async function addRecipeToGroceryList(recipeId: string, listId: string): Promise<GroceryListChoice> {
-  const listResponse = await fetch(`/api/grocery-lists/${encodeURIComponent(listId)}`, { cache: "no-store" });
+  const listResponse = await clientFetch(`/api/grocery-lists/${encodeURIComponent(listId)}`, { cache: "no-store" });
   const listPayload = record(await readJson(listResponse));
   if (!listResponse.ok || !isGroceryList(listPayload?.list)) {
     throw new GroceryHandoffError("Unable to load this grocery list. Please try again.", "unavailable");
@@ -73,7 +74,7 @@ export async function addRecipeToGroceryList(recipeId: string, listId: string): 
     throw new GroceryHandoffError("This grocery list already has 200 recipe selections.", "limit");
   }
 
-  const previewResponse = await fetch(`/api/grocery-lists/${encodeURIComponent(listId)}/preview`, {
+  const previewResponse = await clientFetch(`/api/grocery-lists/${encodeURIComponent(listId)}/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -88,7 +89,7 @@ export async function addRecipeToGroceryList(recipeId: string, listId: string): 
     throw new GroceryHandoffError("Unable to calculate this grocery list. Please try again.", "unavailable");
   }
 
-  const saveResponse = await fetch(`/api/grocery-lists/${encodeURIComponent(listId)}`, {
+  const saveResponse = await clientFetch(`/api/grocery-lists/${encodeURIComponent(listId)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...snapshot.data, expectedRevision: list.revision }),

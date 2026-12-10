@@ -1,5 +1,7 @@
 "use client";
 
+import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -442,15 +444,18 @@ export default function GroceryList() {
   const searchParams = useSearchParams();
   const requestedImportWeek = searchParams.get("importWeek");
   const requestedListId = searchParams.get("listId");
+  const cachedLists = peekClientCache("/api/grocery-lists", isGroceryListsResponse)?.lists;
+  const cachedSelectedId = cachedLists?.find((list) => list.id === requestedListId)?.id ?? cachedLists?.[0]?.id ?? null;
+  const cachedDetail = cachedSelectedId ? peekClientCache(`/api/grocery-lists/${cachedSelectedId}`, isGroceryListResponse)?.list ?? null : null;
   const [allRecipes, setAllRecipes] = useState<RecipePickerOption[]>([]);
   const [recipeLoadState, setRecipeLoadState] =
     useState<RecipePickerLoadState["status"]>("loading");
   const [pantryItems, setPantryItems] = useState<PantryPickerOption[]>([]);
   const [pantryLoadState, setPantryLoadState] =
     useState<PantryPickerLoadState["status"]>("loading");
-  const [listLoadState, setListLoadState] = useState<LoadState>("loading");
-  const [lists, setLists] = useState<GroceryListSummary[]>([]);
-  const [selectedListId, setSelectedListId] = useState<string | null>(null);
+  const [listLoadState, setListLoadState] = useState<LoadState>(() => cachedLists && (!cachedSelectedId || cachedDetail) ? "ready" : "loading");
+  const [lists, setLists] = useState<GroceryListSummary[]>(() => cachedLists ?? []);
+  const [selectedListId, setSelectedListId] = useState<string | null>(() => cachedSelectedId);
   const [listName, setListName] = useState("");
   const [listActionError, setListActionError] = useState<string | null>(null);
   const [listActionBusy, setListActionBusy] = useState(false);
@@ -461,9 +466,7 @@ export default function GroceryList() {
   const [manualQuantity, setManualQuantity] = useState("");
   const [manualUnit, setManualUnit] = useState("");
   const [manualError, setManualError] = useState<string | null>(null);
-  const [loadedList, setLoadedList] = useState<PersistedGroceryList | null>(
-    null,
-  );
+  const [loadedList, setLoadedList] = useState<PersistedGroceryList | null>(() => cachedDetail);
   const [listRequestNumber, setListRequestNumber] = useState(0);
   const [initialized, setInitialized] = useState(false);
   const [recipeOccurrences, setRecipeOccurrences] = useState<
@@ -479,6 +482,7 @@ export default function GroceryList() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importAttempt, setImportAttempt] = useState(0);
@@ -499,13 +503,13 @@ export default function GroceryList() {
   const importedWeeklyPlanIdRef = useRef(importedWeeklyPlanId);
   const dirtyRef = useRef(dirty);
   const manualItemsRef = useRef(manualItems);
-  const revisionRef = useRef<number | null>(null);
+  const revisionRef = useRef<number | null>(cachedDetail?.revision ?? null);
 
   useEffect(() => {
     const controller = new AbortController();
     const requestedListChanged = requestedListId !== lastRequestedListIdRef.current;
     lastRequestedListIdRef.current = requestedListId;
-    fetch("/api/grocery-lists", { signal: controller.signal })
+    clientFetch("/api/grocery-lists", { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
         if (!response.ok || !isGroceryListsResponse(payload)) {
@@ -532,7 +536,7 @@ export default function GroceryList() {
     if (!selectedListId) {return;}
     const controller = new AbortController();
 
-    fetch(`/api/grocery-lists/${selectedListId}`, { signal: controller.signal })
+    clientFetch(`/api/grocery-lists/${selectedListId}`, { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
@@ -548,8 +552,6 @@ export default function GroceryList() {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
-        setLoadedList(null);
-        revisionRef.current = null;
         setListLoadState("error");
       });
 
@@ -565,7 +567,7 @@ export default function GroceryList() {
 
     attemptedListCreationRef.current = requestedImportWeek;
     setListActionBusy(true);
-    fetch("/api/grocery-lists", {
+    clientFetch("/api/grocery-lists", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: `Week of ${requestedImportWeek}` }),
@@ -803,7 +805,7 @@ export default function GroceryList() {
       setImportError(null);
 
       try {
-        const planResponse = await fetch(`/api/weekly-plans/${importWeek}`, {
+        const planResponse = await clientFetch(`/api/weekly-plans/${importWeek}`, {
           signal: controller.signal,
         });
         const planPayload: unknown = await planResponse
@@ -875,7 +877,7 @@ export default function GroceryList() {
         setLineStates(nextLineStates);
         setDirty(true);
 
-        const saveResponse = await fetch(`/api/grocery-lists/${selectedListId}`, {
+        const saveResponse = await clientFetch(`/api/grocery-lists/${selectedListId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1207,7 +1209,7 @@ export default function GroceryList() {
 
     try {
       const reconciledStates = reconciledLineStates;
-      const response = await fetch(`/api/grocery-lists/${selectedListId}`, {
+      const response = await clientFetch(`/api/grocery-lists/${selectedListId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1251,6 +1253,7 @@ export default function GroceryList() {
     setListLoadState("loading");
     setLoadedList(null);
     setInitialized(false);
+    clearClientCache();
     setListRequestNumber((current) => current + 1);
   }
 
@@ -1284,7 +1287,7 @@ export default function GroceryList() {
     setListActionBusy(true);
     setListActionError(null);
     try {
-      const response = await fetch("/api/grocery-lists", {
+      const response = await clientFetch("/api/grocery-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -1317,7 +1320,7 @@ export default function GroceryList() {
     setListActionBusy(true);
     setListActionError(null);
     try {
-      const response = await fetch(`/api/grocery-lists/${selectedListId}`, {
+      const response = await clientFetch(`/api/grocery-lists/${selectedListId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, expectedRevision: revisionRef.current }),
@@ -1344,7 +1347,7 @@ export default function GroceryList() {
     setListActionBusy(true);
     setListActionError(null);
     try {
-      const response = await fetch(`/api/grocery-lists/${selectedListId}`, { method: "DELETE" });
+      const response = await clientFetch(`/api/grocery-lists/${selectedListId}`, { method: "DELETE" });
       if (!response.ok) {throw new Error("Unable to delete list");}
       const remaining = lists.filter((list) => list.id !== selectedListId);
       setLists(remaining);
@@ -1409,6 +1412,37 @@ export default function GroceryList() {
   const purchasedCount = visibleLines.filter(
     (line) => (reconciledLineStates[line.id] ?? defaultLineState(line)).checked,
   ).length;
+
+  async function exportToNotes() {
+    const name = loadedList?.name ?? lists.find((entry) => entry.id === selectedListId)?.name ?? "Grocery list";
+    const markdown = [`# ${name.replace(/\s+/g, " ").trim()}`, "", ...visibleLines.map((line) => {
+      const state = reconciledLineStates[line.id] ?? defaultLineState(line);
+      const amount = [state.quantity, state.unit].filter(Boolean).join(" ");
+      return `- [${state.checked ? "x" : " "}] ${[amount, line.name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim()}`;
+    }), ""].join("\n");
+    const file = new File([markdown], "Pantry Grocery List.md", { type: "text/plain" });
+    setExportMessage(null);
+    try {
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+      } else {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        setExportMessage(/iPhone/i.test(navigator.userAgent)
+          ? "Checklist downloaded. In Files, touch and hold the Markdown file, then choose Share → Notes."
+          : /Macintosh/i.test(navigator.userAgent)
+            ? "Checklist downloaded. In Notes, choose File → Import Markdown and select this file."
+            : "Checklist downloaded. Import the Markdown file into Notes on an Apple device.");
+      }
+    } catch (caught) {
+      if (caught instanceof DOMException && caught.name === "AbortError") {return;}
+      setExportMessage("Could not export this checklist. Please try again.");
+    }
+  }
   const recommendationEmptyMessage =
     allRecipes.length === 0
       ? "Create a recipe to receive recommendations."
@@ -1473,11 +1507,12 @@ export default function GroceryList() {
                   const manualCount = manualRecipes.filter((entry) => entry.id === recipe.id).length;
                   return (
                     <li className="rounded-xl bg-[#f5f7f1] px-3 py-2.5" key={recipe.id}>
-                      <div className="flex items-start justify-between gap-2">
-                        <Link className="min-w-0 break-words rounded-sm text-sm font-semibold text-[#294e3e] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}?from=grocery-list&listId=${encodeURIComponent(selectedListId)}`}>
-                          {recipe.name}{count > 1 ? ` ×${count}` : ""}
-                        </Link>
-                        <div className="flex shrink-0 items-center gap-1">
+                      <Link className="block break-words rounded-sm text-sm font-semibold leading-5 text-[#294e3e] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}?from=grocery-list&listId=${encodeURIComponent(selectedListId)}`}>
+                        {recipe.name}
+                      </Link>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#69766c]">Portions</span>
+                        <div className="flex items-center gap-1">
                           <button aria-label={`Remove one portion of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || manualCount === 0} onClick={() => changeSelectedRecipeCount(recipe, -1)} type="button">−</button>
                           <span aria-label={`${count} portions`} className="min-w-6 text-center text-sm font-bold text-[#24342b]">{count}</span>
                           <button aria-label={`Add another portion of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || recipeOccurrences.length >= MAX_GROCERY_RECIPES} onClick={() => changeSelectedRecipeCount(recipe, 1)} type="button">+</button>
@@ -1667,6 +1702,14 @@ export default function GroceryList() {
           </div>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <button
+              className="min-h-10 rounded-xl border border-[#35644f] px-4 text-sm font-bold text-[#35644f] hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
+              disabled={listLoadState !== "ready" || !initialized || mutating || visibleLines.length === 0}
+              onClick={() => void exportToNotes()}
+              type="button"
+            >
+              Export List
+            </button>
+            <button
               aria-haspopup="dialog"
               className="min-h-10 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
               disabled={listLoadState !== "ready" || mutating}
@@ -1692,6 +1735,7 @@ export default function GroceryList() {
               </span>
             ) : null}
           </div>
+          {exportMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{exportMessage}</p> : null}
           {visibleLines.length ? (
             <p className="mb-4 text-sm text-[#6f7a71]">
               Adjust quantities, check off what you buy, then save your changes.
