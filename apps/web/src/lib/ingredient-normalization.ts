@@ -303,6 +303,11 @@ export function parseIngredientDetails(
   input: IngredientDetailsInput = {},
 ): ParsedIngredientDetails {
   const originalName = normalizeWhitespace(name).replace(purposeQualifier, "").trim();
+  const leadingRange = originalName.match(/^(\d+(?:\.\d+)?|\d+\/\d+|\d+\s+\d+\/\d+)\s*[-–]\s*(\d+(?:\.\d+)?|\d+\/\d+|\d+\s+\d+\/\d+)\s+(.+)$/u);
+  const rangeQuantity = leadingRange ? `${leadingRange[1]}-${leadingRange[2]}` : null;
+  const rangeMatches = rangeQuantity &&
+    (input.quantity == null || input.quantity.replace(/\s*[-–]\s*/u, "-") === rangeQuantity);
+  const nameWithoutRange = rangeMatches ? leadingRange![3] : originalName;
   const hasAmountInFields =
     (input.quantity != null && !/^(?:\d+(?:\.\d+)?|\d+\/\d+|\d+\s+\d+\/\d+|\d+\s*[-–]\s*\d+|to taste|as needed)$/iu.test(input.quantity.trim())) ||
     /\d/u.test(input.unit ?? "");
@@ -328,10 +333,10 @@ export function parseIngredientDetails(
     }
   }
 
-  const parsed = parseIngredient(originalName, { normalizeUOM: true })[0];
-  const hasLeadingAmount = /^\d+(?:[./]\d+)?(?:\s+\d+\/\d+)?\s+/u.test(originalName);
+  const parsed = parseIngredient(nameWithoutRange, { normalizeUOM: true })[0];
+  const hasLeadingAmount = /^\d+(?:[./]\d+)?(?:\s+\d+\/\d+)?\s+/u.test(nameWithoutRange);
   const hasCompactMeasuredAmount =
-    /^\d+(?:\.\d+)?(?:kg|g|oz|lb|ml|l)\s+\S/iu.test(originalName) &&
+    /^\d+(?:\.\d+)?(?:kg|g|oz|lb|ml|l)\s+\S/iu.test(nameWithoutRange) &&
     parsed?.unitOfMeasureID != null &&
     !PACKAGE_NOUN_AT_START.test(parsed.description);
   const hasAmountInName = hasLeadingAmount || hasCompactMeasuredAmount;
@@ -344,8 +349,8 @@ export function parseIngredientDetails(
     parsed?.quantity != null &&
     hasAmountInName &&
     Number(input.quantity) === parsed.quantity;
-  const quantity = input.quantity ?? (canInferAmount ? String(parsed?.quantity) : null);
-  const sourceName = canInferAmount || hasMatchingAmount ? (parsed?.description ?? originalName) : originalName;
+  const quantity = input.quantity ?? rangeQuantity ?? (canInferAmount ? String(parsed?.quantity) : null);
+  const sourceName = canInferAmount || hasMatchingAmount ? (parsed?.description ?? nameWithoutRange) : nameWithoutRange;
   const inferredUnit = input.unit ?? (canInferAmount || hasMatchingAmount ? parsed?.unitOfMeasureID ?? null : null);
   const packageDetails = extractPackage(sourceName, inferredUnit);
   const branded = extractBrand(packageDetails.name, input.brand);
@@ -454,6 +459,6 @@ export function normalizeGroceryIngredientName(
 
   return {
     normalizedName,
-    displayName,
+    displayName: titleCaseIngredientName(displayName),
   };
 }

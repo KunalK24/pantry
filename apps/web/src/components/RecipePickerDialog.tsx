@@ -7,10 +7,14 @@ import {
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
 } from "@/lib/grocery-list";
+import RecipeThumbnail from "@/components/RecipeThumbnail";
 
 export type RecipePickerOption = RecipeForGroceryList & {
   description: string | null;
   updatedAt: string;
+  imageUrl: string | null;
+  mealType: string | null;
+  timeMinutes: number | null;
 };
 
 export type RecipePickerLoadState =
@@ -22,6 +26,7 @@ type RecipeLibraryResponse = { recipes: RecipePickerOption[] };
 
 type RecipePickerDialogProps = {
   disabled?: boolean;
+  maxSelections: number;
   selectedRecipes: RecipePickerOption[];
   onCommit: (recipes: RecipePickerOption[]) => void;
   onLoadStateChange: (state: RecipePickerLoadState) => void;
@@ -63,6 +68,9 @@ function isRecipeOption(value: unknown): value is RecipePickerOption {
     (typeof value.description === "string" || value.description === null) &&
     "updatedAt" in value &&
     typeof value.updatedAt === "string" &&
+    "imageUrl" in value && isNullableString(value.imageUrl) &&
+    "mealType" in value && isNullableString(value.mealType) &&
+    "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
     "ingredients" in value &&
     Array.isArray(value.ingredients) &&
     value.ingredients.every(isIngredient)
@@ -81,8 +89,15 @@ function isRecipeLibraryResponse(
   );
 }
 
+function countSelections(recipes: RecipePickerOption[]) {
+  const counts = new Map<string, number>();
+  for (const recipe of recipes) {counts.set(recipe.id, (counts.get(recipe.id) ?? 0) + 1);}
+  return counts;
+}
+
 export default function RecipePickerDialog({
   disabled = false,
+  maxSelections,
   selectedRecipes,
   onCommit,
   onLoadStateChange,
@@ -91,12 +106,14 @@ export default function RecipePickerDialog({
 }: RecipePickerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const firstOptionRef = useRef<HTMLInputElement>(null);
+  const firstOptionRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [recipes, setRecipes] = useState<RecipePickerOption[] | null>(null);
-  const [draftIds, setDraftIds] = useState<Set<string>>(new Set());
+  const [draftCounts, setDraftCounts] = useState<Map<string, number>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -153,12 +170,17 @@ export default function RecipePickerDialog({
       ),
     [pantryItems, recipes],
   );
+  const filteredRecipes = useMemo(() => (recipes ?? []).filter((recipe) =>
+    recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+  ), [recipes, search]);
+  const totalSelections = [...draftCounts.values()].reduce((total, count) => total + count, 0);
 
   function openDialog() {
-    setDraftIds(new Set(selectedRecipes.map((recipe) => recipe.id)));
+    setDraftCounts(countSelections(selectedRecipes));
+    setSearch("");
     dialogRef.current?.showModal();
     requestAnimationFrame(() => {
-      (firstOptionRef.current ?? closeRef.current)?.focus();
+      (searchRef.current ?? firstOptionRef.current ?? closeRef.current)?.focus();
     });
   }
 
@@ -167,24 +189,22 @@ export default function RecipePickerDialog({
   }
 
   function handleClose() {
-    setDraftIds(new Set(selectedRecipes.map((recipe) => recipe.id)));
+    setDraftCounts(countSelections(selectedRecipes));
     triggerRef.current?.focus();
   }
 
-  function toggleRecipe(id: string) {
-    setDraftIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+  function changeCount(id: string, amount: number) {
+    setDraftCounts((current) => {
+      const next = new Map(current);
+      const count = Math.max(0, (next.get(id) ?? 0) + amount);
+      if (count === 0) {next.delete(id);}
+      else {next.set(id, count);}
       return next;
     });
   }
 
   function commitSelection() {
-    onCommit((recipes ?? []).filter((recipe) => draftIds.has(recipe.id)));
+    onCommit((recipes ?? []).flatMap((recipe) => Array.from({ length: draftCounts.get(recipe.id) ?? 0 }, () => recipe)));
     closeDialog();
   }
 
@@ -233,7 +253,7 @@ export default function RecipePickerDialog({
                 className="mt-1 text-sm leading-6 text-[#6f7a71]"
                 id="recipe-picker-description"
               >
-                Select recipes to calculate the ingredients you still need.
+                Choose how many times you plan to make each recipe to calculate the ingredients you still need.
               </p>
             </div>
             <button
@@ -248,6 +268,8 @@ export default function RecipePickerDialog({
           </div>
 
           <div className="min-h-28 flex-1 overflow-y-auto px-5 py-4">
+            <label className="block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]" htmlFor="grocery-recipe-search">Search recipes</label>
+            <input className="mt-2 mb-4 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]" id="grocery-recipe-search" onChange={(event) => setSearch(event.target.value)} placeholder="Find a recipe by name" ref={searchRef} type="search" value={search} />
             {error ? (
               <div className="space-y-3" role="alert">
                 <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
@@ -269,29 +291,21 @@ export default function RecipePickerDialog({
               <p className="text-sm font-semibold text-[#6f7a71]">
                 You have not created any recipes yet.
               </p>
+            ) : filteredRecipes.length === 0 ? (
+              <p className="text-sm text-[#6f7a71]" role="status">No recipes match your search.</p>
             ) : (
-              <fieldset>
-                <legend className="sr-only">Recipes</legend>
-                <ul className="divide-y divide-[#e5e1d8] border-y border-[#e5e1d8]">
-                  {recipes.map((recipe, index) => (
+              <ul className="space-y-3">
+                  {filteredRecipes.map((recipe, index) => {
+                    const count = draftCounts.get(recipe.id) ?? 0;
+                    return (
                     <li key={recipe.id}>
-                      <label className="flex cursor-pointer items-start gap-3 py-4 transition-colors hover:bg-[#f4f1e8]">
-                        <input
-                          checked={draftIds.has(recipe.id)}
-                          className="mt-1 size-5 accent-[#35644f]"
-                          onChange={() => toggleRecipe(recipe.id)}
-                          ref={index === 0 ? firstOptionRef : undefined}
-                          type="checkbox"
-                        />
-                        <span className="min-w-0">
+                      <div className={`flex items-center gap-3 rounded-2xl border bg-white p-3 ${count > 0 ? "border-[#35644f] ring-1 ring-[#35644f]" : "border-[#e5e1d8]"}`}>
+                        <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
+                        <span className="min-w-0 flex-1">
                           <span className="block text-sm font-bold text-[#24342b]">
                             {recipe.name}
                           </span>
-                          {recipe.description ? (
-                            <span className="mt-1 line-clamp-2 block text-sm text-[#6f7a71]">
-                              {recipe.description}
-                            </span>
-                          ) : null}
+                          <span className="mt-1 block text-xs font-semibold text-[#78837b]">{[recipe.mealType ? recipe.mealType.charAt(0).toUpperCase() + recipe.mealType.slice(1) : null, recipe.timeMinutes ? `${recipe.timeMinutes} min` : null, `${recipe.ingredients.length} ingredients`].filter(Boolean).join(" · ")}</span>
                           {pantryStatus === "ready" ? (
                             <>
                               <span className="mt-1 block text-xs font-bold text-[#35644f]">
@@ -313,11 +327,17 @@ export default function RecipePickerDialog({
                             </span>
                           )}
                         </span>
-                      </label>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {count > 0 ? <>
+                            <button aria-label={`Remove one portion of ${recipe.name}`} className="flex size-10 items-center justify-center rounded-lg border border-[#d8d3c8] text-xl font-bold text-[#35644f] hover:bg-[#edf3ed]" onClick={() => changeCount(recipe.id, -1)} type="button">−</button>
+                            <span aria-label={`${count} portions`} className="min-w-7 text-center text-sm font-bold text-[#24342b]">{count}</span>
+                          </> : null}
+                          <button aria-label={count > 0 ? `Add another portion of ${recipe.name}` : `Add ${recipe.name}`} className="flex size-10 items-center justify-center rounded-lg border border-[#d8d3c8] text-xl font-bold text-[#35644f] hover:bg-[#edf3ed] disabled:opacity-50" disabled={totalSelections >= maxSelections} onClick={() => changeCount(recipe.id, 1)} ref={index === 0 ? firstOptionRef : undefined} type="button">+</button>
+                        </span>
+                      </div>
                     </li>
-                  ))}
+                  );})}
                 </ul>
-              </fieldset>
             )}
           </div>
 
@@ -335,7 +355,7 @@ export default function RecipePickerDialog({
               onClick={commitSelection}
               type="button"
             >
-              Add selected
+              Apply recipes
             </button>
           </div>
         </div>

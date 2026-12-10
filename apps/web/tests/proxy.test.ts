@@ -84,6 +84,6 @@ describe("proxy page auth redirects", () => {
     );
 
     expect(response.status).toBe(307);
-    expect(locationPath(response)).toBe("/recipes");
+    expect(locationPath(response)).toBe("/");
   });
 });

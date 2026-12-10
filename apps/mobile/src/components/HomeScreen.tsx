@@ -1,7 +1,8 @@
 import { Link, useFocusEffect } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import { SymbolView } from "expo-symbols";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson } from "@/api/client";
@@ -13,6 +14,28 @@ import { sansFont, serifFont } from "@/theme/typography";
 
 type Discovery = { pantryCount: number; recipeCount: number; recommendations: PantryRecipeRecommendation[] };
 
+const guideSteps = [
+  { title: "Import a recipe", detail: "Start with a link, photo, or text. Review the recipe before saving it.", action: "Import recipe", href: "/recipes/import" },
+  { title: "Add what you have", detail: "Add pantry items one by one, or import a grocery photo and review the suggested items.", action: "Open pantry", href: "/pantry" },
+  { title: "Plan a meal", detail: "Choose a day and meal, pick a recipe, then save your week.", action: "Open meal plan", href: "/meal-planner" },
+  { title: "Make a grocery list", detail: "Create a list, add ingredients from recipes or your pantry, and check items off as you shop.", action: "Open grocery list", href: "/grocery-list" },
+] as const;
+
+function guideKey(userId: string) { return `pantry.mobile.first-use-guide.v1.${userId}`; }
+
+async function readGuideStep(userId: string): Promise<number> {
+  const value = Platform.OS === "web"
+    ? window.localStorage.getItem(guideKey(userId))
+    : await SecureStore.getItemAsync(guideKey(userId));
+  const step = Number(value);
+  return value !== null && Number.isInteger(step) && step >= 0 && step <= guideSteps.length ? step : 0;
+}
+
+async function saveGuideStep(userId: string, step: number) {
+  if (Platform.OS === "web") window.localStorage.setItem(guideKey(userId), String(step));
+  else await SecureStore.setItemAsync(guideKey(userId), String(step));
+}
+
 export default function HomeScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
@@ -22,6 +45,35 @@ export default function HomeScreen({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [guideStep, setGuideStep] = useState<number | null>(null);
+  const guideStepRef = useRef<number | null>(null);
+  const guideActionStepRef = useRef<number | null>(null);
+  const [guideError, setGuideError] = useState<string | null>(null);
+  const guideBusyRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void readGuideStep(session.user.id).then(
+      (step) => { if (active) { guideStepRef.current = step; setGuideStep(step); } },
+      () => { if (active) { setGuideStep(0); setGuideError("Guide progress could not be loaded on this device."); } },
+    );
+    return () => { active = false; };
+  }, [session.user.id]);
+
+  const changeGuideStep = useCallback(async (step: number) => {
+    if (guideBusyRef.current) return;
+    guideBusyRef.current = true;
+    guideStepRef.current = step;
+    setGuideStep(step);
+    setGuideError(null);
+    try {
+      await saveGuideStep(session.user.id, step);
+    } catch {
+      setGuideError("Guide progress could not be saved on this device.");
+    } finally {
+      guideBusyRef.current = false;
+    }
+  }, [session.user.id]);
 
   useFocusEffect(useCallback(() => {
     void reload;
@@ -48,13 +100,26 @@ export default function HomeScreen({ session }: { session: Session }) {
       }
       setPlannedMeals(planResult.status === "fulfilled" ? planResult.value.plan?.meals.length ?? 0 : null);
       setRecentList(listsResult.status === "fulfilled" ? listsResult.value.lists[0] ?? null : null);
+      const activeStep = guideStepRef.current;
+      if (discoveryResult.status === "fulfilled" && activeStep !== null && guideActionStepRef.current === activeStep) {
+        const completed = [
+          discoveryResult.value.recipeCount > 0,
+          discoveryResult.value.pantryCount > 0,
+          planResult.status === "fulfilled" && (planResult.value.plan?.meals.length ?? 0) > 0,
+          listsResult.status === "fulfilled" && listsResult.value.lists.length > 0,
+        ];
+        if (completed[activeStep]) {
+          guideActionStepRef.current = null;
+          void changeGuideStep(activeStep + 1);
+        }
+      }
       if (planResult.status === "rejected" || listsResult.status === "rejected") {
         setSummaryError("Some plan or grocery details could not load.");
       }
       setLoading(false);
     });
     return () => { active = false; };
-  }, [clearSession, reload, session.token]));
+  }, [changeGuideStep, clearSession, reload, session.token]));
 
   const matches = discovery?.recommendations.slice(0, 3) ?? [];
   const featured = matches[0];
@@ -72,6 +137,24 @@ export default function HomeScreen({ session }: { session: Session }) {
         <Link href="/settings" asChild><Pressable accessibilityRole="button" accessibilityLabel="Settings" style={styles.settings}><SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} tintColor="#35644f" size={22} /></Pressable></Link>
       </View>
 
+      {guideStep !== null && guideStep < guideSteps.length ? <View style={styles.guideCard}>
+        <Text style={styles.guideKicker}>GETTING STARTED · STEP {guideStep + 1} OF {guideSteps.length}</Text>
+        <Text style={styles.guideTitle}>{guideSteps[guideStep].title}</Text>
+        <Text style={styles.body}>{guideSteps[guideStep].detail}</Text>
+        <Link href={guideSteps[guideStep].href} asChild><Pressable accessibilityRole="button" onPress={() => { guideActionStepRef.current = guideStep; }} style={styles.primary}>
+          <Text style={styles.primaryText}>{guideSteps[guideStep].action}</Text><Text style={styles.primaryArrow}>→</Text>
+        </Pressable></Link>
+        <View style={styles.guideControls}>
+          {guideStep > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Previous guide step" onPress={() => { guideActionStepRef.current = null; void changeGuideStep(guideStep - 1); }} style={styles.textAction}><Text style={styles.actionText}>← Back</Text></Pressable> : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={guideStep === guideSteps.length - 1 ? "Finish guide" : "Next guide step"}
+            onPress={() => { guideActionStepRef.current = null; void changeGuideStep(guideStep + 1); }} style={styles.textAction}><Text style={styles.actionText}>{guideStep === guideSteps.length - 1 ? "Finish" : "Next step"} →</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Skip guide" onPress={() => { guideActionStepRef.current = null; void changeGuideStep(guideSteps.length); }} style={styles.textAction}><Text style={styles.guideSkip}>Skip</Text></Pressable>
+        </View>
+      </View> : guideStep === guideSteps.length ? <Pressable accessibilityRole="button" onPress={() => void changeGuideStep(0)} style={styles.textAction}>
+        <Text style={styles.actionText}>Review getting started</Text>
+      </Pressable> : null}
+      {guideError ? <Text accessibilityRole="alert" style={styles.error}>{guideError}</Text> : null}
+
       {loading ? <ActivityIndicator accessibilityLabel="Loading your kitchen" color="#35644f" style={styles.loader} /> : null}
       {error ? <View style={styles.card}>
         <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
@@ -82,7 +165,7 @@ export default function HomeScreen({ session }: { session: Session }) {
         <Pressable accessibilityRole="button" onPress={() => setReload((value) => value + 1)} style={styles.textAction}><Text style={styles.actionText}>Try again</Text></Pressable>
       </View> : null}
 
-      {discovery && pantryCount === 0 ? <View style={styles.setupCard}>
+      {guideStep === guideSteps.length && discovery && pantryCount === 0 ? <View style={styles.setupCard}>
         <View style={styles.setupHeading}>
           <View style={styles.setupIcon}><SymbolView name={{ ios: "tray.full", android: "kitchen", web: "kitchen" }} tintColor="#35644f" size={23} /></View>
           <View style={styles.setupHeadingCopy}>
@@ -95,7 +178,7 @@ export default function HomeScreen({ session }: { session: Session }) {
         <Text style={styles.hint}>Add items or import a photo.</Text>
       </View> : null}
 
-      {discovery && pantryCount > 0 && recipeCount === 0 ? <View style={styles.setupCard}>
+      {guideStep === guideSteps.length && discovery && pantryCount > 0 && recipeCount === 0 ? <View style={styles.setupCard}>
         <View style={styles.setupHeading}>
           <View style={styles.setupIcon}><SymbolView name={{ ios: "book.closed", android: "menu_book", web: "menu_book" }} tintColor="#35644f" size={23} /></View>
           <View style={styles.setupHeadingCopy}>
@@ -176,6 +259,11 @@ const styles = StyleSheet.create({
   settings: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 24, borderWidth: 1, justifyContent: "center", minHeight: 44, minWidth: 44 },
   loader: { marginVertical: 20 },
   setupCard: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 18, borderWidth: 1, gap: 14, padding: 18 },
+  guideCard: { backgroundColor: "#edf3e9", borderColor: "#c7d9c7", borderRadius: 18, borderWidth: 1, gap: 12, padding: 18 },
+  guideKicker: { color: "#526354", fontFamily: sansFont, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  guideTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 24, fontWeight: "700" },
+  guideControls: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  guideSkip: { color: "#526354", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   setupHeading: { alignItems: "center", flexDirection: "row", gap: 12 },
   setupIcon: { alignItems: "center", backgroundColor: "#edf3e9", borderRadius: 13, height: 48, justifyContent: "center", width: 48 },
   setupHeadingCopy: { flex: 1, gap: 3 },

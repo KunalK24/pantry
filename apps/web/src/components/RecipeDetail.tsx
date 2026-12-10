@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
 import FavoriteHeart from "@/components/FavoriteHeart";
+import { addRecipeToGroceryList, listGroceryChoices, type GroceryListChoice } from "@/lib/recipe-grocery-handoff";
+import { formatLocalDate, getLocalWeekStart } from "@/lib/week";
 
 type Recipe = {
   id: string;
@@ -75,12 +78,29 @@ function isRecipe(value: unknown): value is Recipe {
 }
 
 export default function RecipeDetail({ recipeId }: { recipeId: string }) {
+  const searchParams = useSearchParams();
+  const source = searchParams.get("from");
+  const backToPlanner = source === "meal-planner";
+  const backToGroceryList = source === "grocery-list";
+  const backHref = backToPlanner
+    ? `/meal-planner?week=${encodeURIComponent(searchParams.get("week") ?? formatLocalDate(getLocalWeekStart()))}`
+    : backToGroceryList
+      ? `/grocery-list?listId=${encodeURIComponent(searchParams.get("listId") ?? "")}`
+      : "/recipes";
+  const backLabel = backToPlanner ? "meal planner" : backToGroceryList ? "grocery list" : "recipe book";
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [favoritePending, setFavoritePending] = useState(false);
   const favoritePendingRef = useRef(false);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const [groceryPending, setGroceryPending] = useState(false);
+  const groceryPendingRef = useRef(false);
+  const [groceryChoices, setGroceryChoices] = useState<GroceryListChoice[] | null>(null);
+  const [selectedGroceryListId, setSelectedGroceryListId] = useState("");
+  const [groceryMessage, setGroceryMessage] = useState<string | null>(null);
+  const [groceryError, setGroceryError] = useState<string | null>(null);
+  const [savedGroceryListId, setSavedGroceryListId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -149,10 +169,55 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
     }
   }
 
+  async function saveToGroceryList(listId: string) {
+    if (!recipe || groceryPendingRef.current) { return; }
+    groceryPendingRef.current = true;
+    setGroceryPending(true);
+    setGroceryError(null);
+    setGroceryMessage(null);
+    try {
+      const saved = await addRecipeToGroceryList(recipe.id, listId);
+      setGroceryChoices(null);
+      setSavedGroceryListId(saved.id);
+      setGroceryMessage(`${recipe.name} was added to ${saved.name}.`);
+    } catch (caught) {
+      setGroceryError(caught instanceof Error ? caught.message : "Unable to add this recipe. Please try again.");
+    } finally {
+      groceryPendingRef.current = false;
+      setGroceryPending(false);
+    }
+  }
+
+  async function handleAddToGroceryList() {
+    if (!recipe || groceryPendingRef.current) { return; }
+    groceryPendingRef.current = true;
+    setGroceryPending(true);
+    setGroceryError(null);
+    setGroceryMessage(null);
+    try {
+      const choices = await listGroceryChoices();
+      if (choices.length === 0) {
+        setGroceryChoices([]);
+      } else if (choices.length === 1) {
+        groceryPendingRef.current = false;
+        setGroceryPending(false);
+        await saveToGroceryList(choices[0].id);
+      } else {
+        setGroceryChoices(choices);
+        setSelectedGroceryListId(choices[0].id);
+      }
+    } catch (caught) {
+      setGroceryError(caught instanceof Error ? caught.message : "Unable to load grocery lists. Please try again.");
+    } finally {
+      groceryPendingRef.current = false;
+      setGroceryPending(false);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-5xl">
-      <Link className="inline-flex rounded-lg text-sm font-bold text-[#35644f] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href="/recipes">
-        ← Back to recipe book
+      <Link className="inline-flex rounded-lg text-sm font-bold text-[#35644f] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={backHref}>
+        ← Back to {backLabel}
       </Link>
 
       {error ? (
@@ -178,6 +243,27 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           </header>
           {recipe.mealType || recipe.timeMinutes !== null ? <p className="mt-4 flex flex-wrap gap-3 text-sm font-semibold text-[#69736b]">{recipe.mealType ? <span className="capitalize text-[#c5745a]">{recipe.mealType}</span> : null}{recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}</p> : null}
           {favoriteError ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{favoriteError}</p> : null}
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/meal-planner?week=${formatLocalDate(getLocalWeekStart())}&recipeId=${encodeURIComponent(recipe.id)}`}>Plan this recipe</Link>
+            <button className="min-h-11 rounded-xl border border-[#35644f] bg-white px-5 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" disabled={groceryPending} onClick={() => void handleAddToGroceryList()} type="button">{groceryPending ? "Adding..." : "Add ingredients to Grocery List"}</button>
+          </div>
+          {groceryChoices?.length === 0 ? <p className="mt-3 text-sm text-[#6f7a71]">Create a <Link className="font-bold text-[#35644f] underline" href="/grocery-list">grocery list</Link> first, then add this recipe.</p> : null}
+          {groceryChoices && groceryChoices.length > 1 ? <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-[#e2e4da] bg-white p-4"><label className="min-w-48 flex-1 text-sm font-bold text-[#344b3a]" htmlFor="recipe-grocery-list-choice">Choose a grocery list<select className="mt-2 block h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-normal" disabled={groceryPending} id="recipe-grocery-list-choice" onChange={(event) => setSelectedGroceryListId(event.target.value)} value={selectedGroceryListId}>{groceryChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></label><button className="min-h-11 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white disabled:opacity-50" disabled={groceryPending || !selectedGroceryListId} onClick={() => void saveToGroceryList(selectedGroceryListId)} type="button">Add to list</button><button className="min-h-11 px-2 text-sm font-bold text-[#69766c]" onClick={() => setGroceryChoices(null)} type="button">Cancel</button></div> : null}
+          {groceryError ? <p className="mt-3 text-sm font-semibold text-red-800" role="alert">{groceryError}</p> : null}
+          {groceryMessage ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#e2e4da] bg-white p-4" role="status">
+              <div className="flex min-w-0 items-center gap-3">
+                <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e8f0e8] font-bold text-[#35644f]">✓</span>
+                <p className="text-sm font-semibold text-[#344b3a]">{groceryMessage}</p>
+              </div>
+              {savedGroceryListId ? (
+                <Link className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/grocery-list?listId=${encodeURIComponent(savedGroceryListId)}`}>
+                  View list →
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
 
           {recipe.imageUrl ? (
             <Image alt={recipe.name} className="mt-8 aspect-[16/9] max-h-[32rem] w-full rounded-2xl object-cover" height={675} src={recipe.imageUrl} unoptimized width={1200} />

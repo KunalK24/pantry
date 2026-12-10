@@ -54,7 +54,7 @@ async function handlePageAuth(
 
   if (user && isPublicPath(pathname)) {
     const url = request.nextUrl.clone();
-    url.pathname = "/recipes";
+    url.pathname = "/";
     url.search = "";
 
     return NextResponse.redirect(url);

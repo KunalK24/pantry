@@ -59,7 +59,7 @@ function LoadingEllipsis({ light = false }: { light?: boolean }) {
   return <Animated.Text accessibilityLabel="Saving" style={[styles.loadingEllipsis, light && styles.loadingEllipsisLight, { opacity }]}>•••</Animated.Text>;
 }
 
-export default function GroceryListScreen({ session, initialWeekStart, initialRecipeId }: { session: Session; initialWeekStart?: string; initialRecipeId?: string }) {
+export default function GroceryListScreen({ session, initialWeekStart, initialRecipeId, initialListId }: { session: Session; initialWeekStart?: string; initialRecipeId?: string; initialListId?: string }) {
   const { clearSession } = useAuth();
   const [lists, setLists] = useState<GroceryListSummary[]>([]);
   const [list, setList] = useState<GroceryList | null>(null);
@@ -107,6 +107,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const undoId = useRef(0);
   const previewRequest = useRef(0);
   const sourceRequest = useRef(0);
+  const appliedRecipeHandoff = useRef(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const currentListRef = useRef<GroceryList | null>(null);
 
@@ -182,6 +183,13 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
       const recipeResult = await getJson("/api/recipes", isRecipeList, session.token);
       if (request !== sourceRequest.current) return;
       setRecipes(recipeResult.recipes);
+      if (initialRecipeId && !appliedRecipeHandoff.current) {
+        const selectedRecipe = recipeResult.recipes.find((entry) => entry.id === initialRecipeId);
+        if (selectedRecipe) {
+          setRecipeQuery(selectedRecipe.name);
+          appliedRecipeHandoff.current = true;
+        }
+      }
       setSourcesError(null);
       if (currentListRef.current) void refreshPreview(currentListRef.current);
     } catch (caught) {
@@ -191,7 +199,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     } finally {
       if (request === sourceRequest.current) setSourcesLoading(false);
     }
-  }, [clearSession, refreshPreview, session.token]);
+  }, [clearSession, initialRecipeId, refreshPreview, session.token]);
 
   useFocusEffect(useCallback(() => {
     void loadSources();
@@ -236,7 +244,8 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
         setLists(result.lists);
         setError(null);
         setLoadingLists(false);
-        const preferredList = result.lists.find((entry) => entry.id === activeGroceryListId) ?? result.lists[0];
+        const preferredList = result.lists.find((entry) => entry.id === initialListId) ??
+          result.lists.find((entry) => entry.id === activeGroceryListId) ?? result.lists[0];
         if (!preferredList) return;
         setLoadingDetail(true);
         getJson(listPath(preferredList.id), isGroceryListResponse, session.token).then(
@@ -261,7 +270,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
       },
     );
     return () => { active = false; };
-  }, [clearSession, refreshPreview, session.token]);
+  }, [clearSession, initialListId, refreshPreview, session.token]);
 
   async function recoverConflict(id: string) {
     setLoadingDetail(true);
@@ -960,7 +969,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
           </> : null}
           {buildSection === "recipes" ? <>
           <TextInput accessibilityLabel="Search recipes to add" editable={!sourcesLoading} onChangeText={setRecipeQuery}
-            placeholder="Search recipes to add" style={styles.input} value={recipeQuery} />
+            placeholder="Search recipes to add" style={styles.searchInput} value={recipeQuery} />
           {!sourcesLoading && !sourcesError && visibleRecipes.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
           {!sourcesLoading && !sourcesError ? visibleRecipes.map((recipe) => {
             const count = list.recipes.filter((entry) => entry.recipeId === recipe.id).length;
@@ -1144,6 +1153,7 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 8 },
   flex: { flex: 1 },
   input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
+  searchInput: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
   action: { alignItems: "center", alignSelf: "flex-start", backgroundColor: "#35644f", borderRadius: 9, justifyContent: "center", minHeight: 46, paddingHorizontal: 14 },
   actionText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   secondary: { alignItems: "center", alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },

@@ -28,6 +28,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const deletingRef = useRef(false);
   const [coverVersion, setCoverVersion] = useState(0);
   const [addingToGrocery, setAddingToGrocery] = useState(false);
+  const [groceryChoices, setGroceryChoices] = useState<{ id: string; name: string }[] | null>(null);
   const addingToGroceryRef = useRef(false);
   const planningRef = useRef(false);
   const [planning, setPlanning] = useState(false);
@@ -133,21 +134,11 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     ]);
   }
 
-  async function addToGroceryList() {
+  async function saveToGroceryList(listId: string) {
     if (!recipe || addingToGroceryRef.current || deletingRef.current) return;
     addingToGroceryRef.current = true;
     setAddingToGrocery(true);
     try {
-      const { lists } = await getJson("/api/grocery-lists", isGroceryListsResponse, session.token);
-      const activeId = getActiveGroceryListId();
-      const listId = lists.find((entry) => entry.id === activeId)?.id ?? lists[0]?.id;
-      if (!listId) {
-        Alert.alert("No grocery list yet", "Create a grocery list before adding this recipe.", [
-          { text: "OK" },
-          { text: "Open Grocery List", onPress: () => router.push("/grocery-list") },
-        ]);
-        return;
-      }
       const { list } = await getJson(`/api/grocery-lists/${encodeURIComponent(listId)}`, isGroceryListResponse, session.token);
       if (list.recipes.some((entry) => entry.recipeId === recipe.id)) {
         Alert.alert("Already on this list", `${recipe.name} is already included in ${list.name}.`);
@@ -161,15 +152,46 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       const saved = await putJson(`/api/grocery-lists/${encodeURIComponent(list.id)}`, {
         ...preview.snapshot, expectedRevision: list.revision,
       }, isGroceryListResponse, session.token);
+      setGroceryChoices(null);
       Alert.alert("Added to grocery list", `${recipe.name} was added to ${saved.list.name}.`, [
         { text: "OK" },
-        { text: "View list", onPress: () => router.push("/grocery-list") },
+        { text: "View list", onPress: () => router.push({ pathname: "/grocery-list", params: { listId: saved.list.id } }) },
       ]);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) clearSession();
       else Alert.alert("Could not add recipe", caught instanceof ApiError && caught.status === 409
         ? "The grocery list changed. Try again to add this recipe to the latest version."
         : caught instanceof Error ? caught.message : "Try again in a moment.");
+    } finally {
+      addingToGroceryRef.current = false;
+      setAddingToGrocery(false);
+    }
+  }
+
+  async function addToGroceryList() {
+    if (!recipe || addingToGroceryRef.current || deletingRef.current) return;
+    addingToGroceryRef.current = true;
+    setAddingToGrocery(true);
+    try {
+      const { lists } = await getJson("/api/grocery-lists", isGroceryListsResponse, session.token);
+      if (lists.length === 0) {
+        Alert.alert("No grocery list yet", "Create a grocery list before adding this recipe.", [
+          { text: "OK" },
+          { text: "Open Grocery List", onPress: () => router.push({ pathname: "/grocery-list", params: { recipeId: recipe.id } }) },
+        ]);
+      } else if (lists.length === 1) {
+        setGroceryChoices(null);
+        addingToGroceryRef.current = false;
+        setAddingToGrocery(false);
+        await saveToGroceryList(lists[0].id);
+      } else {
+        const activeId = getActiveGroceryListId();
+        setGroceryChoices([...lists].sort((first, second) =>
+          first.id === activeId ? -1 : second.id === activeId ? 1 : 0));
+      }
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else Alert.alert("Could not load grocery lists", caught instanceof Error ? caught.message : "Try again in a moment.");
     } finally {
       addingToGroceryRef.current = false;
       setAddingToGrocery(false);
@@ -226,6 +248,16 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
             {addingToGrocery ? <ActivityIndicator color="#35644f" /> : <Text style={styles.groceryActionText}>Add ingredients to Grocery List</Text>}
           </Pressable>
         </View>
+        {groceryChoices ? <View style={styles.groceryChoices}>
+          <Text style={styles.groceryChoicesTitle}>Choose a grocery list</Text>
+          {groceryChoices.map((choice) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: addingToGrocery }}
+            disabled={addingToGrocery} key={choice.id} onPress={() => void saveToGroceryList(choice.id)} style={styles.groceryChoice}>
+            <Text style={styles.groceryChoiceText}>{choice.name}</Text>
+          </Pressable>)}
+          <Pressable accessibilityRole="button" disabled={addingToGrocery} onPress={() => setGroceryChoices(null)} style={styles.groceryCancel}>
+            <Text style={styles.groceryCancelText}>Cancel</Text>
+          </Pressable>
+        </View> : null}
         <RecipeCover recipe={recipe} token={session.token} large refreshKey={coverVersion} />
         {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
         <Text style={styles.heading}>Ingredients</Text>
@@ -259,6 +291,12 @@ const styles = StyleSheet.create({
   planActionText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   groceryAction: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#35644f", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 48, paddingHorizontal: 14 },
   groceryActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  groceryChoices: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, gap: 8, padding: 14 },
+  groceryChoicesTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  groceryChoice: { borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
+  groceryChoiceText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  groceryCancel: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: 8 },
+  groceryCancelText: { color: "#526354", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   disabledAction: { opacity: 0.5 },
   meta: { color: "#3e5b48", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
   description: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },

@@ -7,6 +7,7 @@ import ActionIcon from "@/components/ActionIcon";
 import CreateRecipeDialog from "@/components/CreateRecipeDialog";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import ImportRecipeDialog from "@/components/ImportRecipeDialog";
+import RecipeThumbnail from "@/components/RecipeThumbnail";
 import {
   calculateRecipeAvailability,
   type PantryItemForGroceryList,
@@ -316,31 +317,6 @@ export default function RecipeLibrary() {
     setSearchQuery(event.target.value);
   }
 
-  function thumbnailTone(recipe: RecipeSummary) {
-    const tones = [
-      "from-[#f3e1d6] to-[#d6e7db] text-[#9b5f4c]",
-      "from-[#e6efe5] to-[#f7eadc] text-[#35644f]",
-      "from-[#efe8d8] to-[#dde8ef] text-[#6c7558]",
-      "from-[#f5e6df] to-[#e4eadf] text-[#b66f54]",
-    ];
-    const index =
-      [...recipe.id].reduce(
-        (sum, character) => sum + character.charCodeAt(0),
-        0,
-      ) % tones.length;
-
-    return tones[index];
-  }
-
-  function recipeInitials(recipeName: string) {
-    return recipeName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word) => word[0]?.toUpperCase())
-      .join("");
-  }
-
   let libraryContent;
 
   if (error) {
@@ -408,21 +384,7 @@ export default function RecipeLibrary() {
           return (
             <li key={recipe.id}>
               <article className="grid gap-4 rounded-2xl border border-[#e5e1d8] bg-white px-5 py-5 shadow-[0_4px_16px_rgba(36,52,43,0.03)] md:grid-cols-[7.5rem_minmax(0,1fr)_auto] md:items-center">
-                {recipe.imageUrl ? (
-                  <img
-                    alt={`${recipe.name} cover`}
-                    className="aspect-[4/3] w-full max-w-36 rounded-xl object-cover shadow-inner md:w-32"
-                    src={recipe.imageUrl}
-                  />
-                ) : (
-                  <div
-                    className={`flex aspect-[4/3] w-full max-w-36 items-center justify-center rounded-xl bg-gradient-to-br ${thumbnailTone(recipe)} shadow-inner md:w-32`}
-                  >
-                    <span className="[font-family:Georgia,serif] text-3xl font-bold">
-                      {recipeInitials(recipe.name) || "R"}
-                    </span>
-                  </div>
-                )}
+                <RecipeThumbnail className="aspect-[4/3] w-full max-w-36 md:w-32" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
 
                 <div className="min-w-0">
                   <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
@@ -538,7 +500,7 @@ export default function RecipeLibrary() {
             Search your recipes
           </label>
           <input
-            className="h-11 w-full border-0 border-b border-[#d8d3c8] bg-transparent px-1 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f] focus:ring-0"
+            className="h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
             id="recipe-search"
             onChange={handleSearchChange}
             placeholder="Search your recipes"

@@ -1,4 +1,4 @@
-import { Link, useFocusEffect } from "expo-router";
+import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -39,6 +39,7 @@ function toInput(meals: DraftMeal[]) {
 }
 
 export default function MealPlannerScreen({ session, selectedRecipeId, planHandoff }: { session: Session; selectedRecipeId?: string; planHandoff?: string }) {
+  const navigation = useRouter();
   const { clearSession } = useAuth();
   const [weekStart, setWeekStart] = useState(currentWeekStart);
   const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
@@ -221,8 +222,8 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
     setJustSaved(false);
   }
 
-  async function save() {
-    if (!dirty || loadedWeek !== weekStart || loading || savingRef.current || conflict) return;
+  async function save(): Promise<boolean> {
+    if (!dirty || loadedWeek !== weekStart || loading || savingRef.current || conflict) return false;
     savingRef.current = true;
     setSaving(true);
     setSaveError(null);
@@ -238,6 +239,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
       setConflict(false);
       setPlacementNotice(null);
       setJustSaved(true);
+      return true;
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         clearSession();
@@ -249,10 +251,34 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
       } else {
         setSaveError(caught instanceof Error ? caught.message : "Unable to save this week.");
       }
+      return false;
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
+  }
+
+  function confirmLeavePlanner(openDestination: () => void) {
+    if (savingRef.current) return;
+    if (!dirtyRef.current) {
+      openDestination();
+      return;
+    }
+    Alert.alert("Unsaved meal plan", "Save this week's changes before leaving?", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Discard and leave", style: "destructive", onPress: () => {
+        dirtyRef.current = false;
+        setDirty(false);
+        openDestination();
+      } },
+      { text: "Save and leave", onPress: () => { void (async () => {
+        if (await save()) openDestination();
+      })(); } },
+    ]);
+  }
+
+  function openRecipe(recipeId: string) {
+    confirmLeavePlanner(() => navigation.push({ pathname: "/recipes/[id]", params: { id: recipeId } }));
   }
 
   const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
@@ -299,7 +325,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
         {(planError || conflict) ? <Pressable accessibilityRole="button" onPress={reloadPlan} style={styles.smallButton}><Text style={styles.buttonText}>Reload latest plan</Text></Pressable> : null}
         {loadedWeek === weekStart && meals.length === 0 && !quickRecipe ? <View style={styles.emptyPanel}>
           <Text style={styles.emptyWeek}>Nothing planned yet. Choose a day, then add a recipe to a meal.</Text>
-          <Link href="/recipes" asChild><Pressable accessibilityRole="button" style={styles.smallButton}><Text style={styles.buttonText}>Browse recipes</Text></Pressable></Link>
+          <Pressable accessibilityRole="button" onPress={() => confirmLeavePlanner(() => navigation.push("/recipes"))} style={styles.smallButton}><Text style={styles.buttonText}>Browse recipes</Text></Pressable>
         </View> : null}
         {placementNotice && dirty ? <Text accessibilityRole="alert" style={styles.placementNotice}>{placementNotice}</Text> : null}
         {loadedWeek === weekStart ? <View style={styles.day}>
@@ -316,7 +342,10 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
               {meals.filter((meal) => meal.dayOffset === selectedDay && meal.mealSlot === slot).map((meal) => (
                 <View key={meal.key} style={styles.mealRow}>
                   {recipesById.get(meal.recipeId) ? <RecipeCover recipe={recipesById.get(meal.recipeId)!} token={session.token} /> : null}
-                  <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name ?? "Recipe no longer available"}</Text>
+                  {recipesById.get(meal.recipeId) ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${recipesById.get(meal.recipeId)?.name}`}
+                    onPress={() => openRecipe(meal.recipeId)} style={styles.mealNameLink}>
+                    <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name}</Text>
+                  </Pressable> : <Text style={[styles.mealName, styles.mealNameLink]}>Recipe no longer available</Text>}
                   <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${recipesById.get(meal.recipeId)?.name ?? "recipe"} from ${slot} on ${selectedDayLabel}`}
                     disabled={!canEdit} onPress={() => removeMeal(meal.key)} style={styles.removeButton}><Text style={styles.removeText}>−</Text></Pressable>
                 </View>
@@ -326,7 +355,10 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
           {meals.filter((meal) => meal.dayOffset === selectedDay && meal.mealSlot === null).map((meal) => (
             <View key={meal.key} style={styles.mealRow}>
               {recipesById.get(meal.recipeId) ? <RecipeCover recipe={recipesById.get(meal.recipeId)!} token={session.token} /> : null}
-              <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name ?? "Recipe no longer available"} · Unassigned</Text>
+              {recipesById.get(meal.recipeId) ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${recipesById.get(meal.recipeId)?.name}`}
+                onPress={() => openRecipe(meal.recipeId)} style={styles.mealNameLink}>
+                <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name} · Unassigned</Text>
+              </Pressable> : <Text style={[styles.mealName, styles.mealNameLink]}>Recipe no longer available · Unassigned</Text>}
               <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${recipesById.get(meal.recipeId)?.name ?? "recipe"} from ${selectedDayLabel}`}
                 disabled={!canEdit} onPress={() => removeMeal(meal.key)} style={styles.removeButton}><Text style={styles.removeText}>−</Text></Pressable>
             </View>
@@ -423,7 +455,8 @@ const styles = StyleSheet.create({
   slotActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   addText: { color: "#35644f", fontFamily: sansFont, fontSize: 27, lineHeight: 31 },
   mealRow: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, justifyContent: "space-between", padding: 12 },
-  mealName: { color: "#244c38", flex: 1, fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
+  mealNameLink: { flex: 1, justifyContent: "center", minHeight: 44 },
+  mealName: { color: "#244c38", fontFamily: serifFont, fontSize: 19, fontWeight: "700", textDecorationLine: "underline" },
   removeButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
   removeText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 27, lineHeight: 31 },
   pickerScreen: { backgroundColor: "#f7f6f1", flex: 1, gap: 12, padding: 20 },
@@ -432,7 +465,7 @@ const styles = StyleSheet.create({
   pickerTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 24, fontWeight: "700" },
   pickerContext: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   closeButton: { justifyContent: "center", minHeight: 44, paddingHorizontal: 10 },
-  search: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 48, paddingHorizontal: 12 },
+  search: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
   recipeResults: { gap: 10, paddingBottom: 40 },
   recipeChoice: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, minHeight: 96, padding: 12 },
   muted: { color: "#526354", fontFamily: sansFont, fontSize: 14 },

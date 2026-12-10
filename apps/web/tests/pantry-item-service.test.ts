@@ -137,6 +137,14 @@ describe("pantry item validation and normalization", () => {
 });
 
 describe("listPantryItems", () => {
+  it("displays existing lowercase names and decimal amounts consistently", async () => {
+    findManyPantryItemsMock.mockResolvedValue([{ ...pantryItem, name: "OLIVE OIL", quantity: "1.25" }]);
+
+    await expect(listPantryItems(userId)).resolves.toMatchObject([
+      { name: "Olive Oil", quantity: "1 1/4" },
+    ]);
+  });
+
   it("returns date-only expiration values", async () => {
     findManyPantryItemsMock.mockResolvedValue([{
       ...pantryItem,
@@ -166,6 +174,16 @@ describe("listPantryItems", () => {
 });
 
 describe("createPantryItem", () => {
+  it("stores title case names and fractional amounts", async () => {
+    createPantryItemMock.mockResolvedValue({ ...pantryItem, name: "OLIVE OIL", quantity: "0.5" });
+
+    await expect(createPantryItem(userId, { name: "olive oil", quantity: "0.5" }))
+      .resolves.toMatchObject({ name: "Olive Oil", quantity: "1/2" });
+    expect(createPantryItemMock).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ name: "Olive Oil", quantity: "1/2" }),
+    }));
+  });
+
   it("stores a date without a timezone shift and returns a date-only string", async () => {
     createPantryItemMock.mockResolvedValue({
       ...pantryItem,
@@ -247,7 +265,7 @@ describe("createPantryItem", () => {
     });
   });
 
-  it("preserves the entered display name while storing the canonical match", async () => {
+  it("capitalizes the display name while storing the canonical match", async () => {
     createPantryItemMock.mockResolvedValue({
       ...pantryItem,
       name: "scallions",
@@ -263,7 +281,7 @@ describe("createPantryItem", () => {
       expect.objectContaining({
         data: {
           userId,
-          name: "scallions",
+          name: "Scallions",
           normalizedName: "green onion",
           quantity: "2",
           unit: "bunches",

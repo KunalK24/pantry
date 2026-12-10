@@ -8,6 +8,15 @@ import {
 } from "@/lib/ingredient-normalization";
 
 describe("parseIngredientDetails", () => {
+  it("removes a leading range from the ingredient identity", () => {
+    expect(parseIngredientDetails("6-8 tortillas", { quantity: "6-8" })).toMatchObject({
+      normalizedName: "tortillas", quantity: "6-8",
+    });
+    expect(parseIngredientDetails("6–8 tortillas")).toMatchObject({
+      normalizedName: "tortillas", quantity: "6-8",
+    });
+  });
+
   it("treats parenthetical use notes as qualifiers rather than ingredient identity", () => {
     expect(parseIngredientDetails("Neutral Oil (for Beef Marinade)").normalizedName).toBe("neutral oil");
     expect(parseIngredientDetails("Oyster Sauce (for Sauce)").normalizedName).toBe("oyster sauce");
@@ -211,7 +220,7 @@ describe("normalizeGroceryIngredientName", () => {
       normalizeGroceryIngredientName("garlic, thinly sliced", "cloves"),
     ).toEqual({
       normalizedName: "garlic",
-      displayName: "garlic cloves",
+      displayName: "Garlic Cloves",
     });
   });
 
@@ -224,7 +233,7 @@ describe("normalizeGroceryIngredientName", () => {
     (name, expected) => {
       expect(normalizeGroceryIngredientName(name)).toEqual({
         normalizedName: expected,
-        displayName: expected,
+        displayName: titleCaseIngredientName(expected),
       });
     },
   );
@@ -232,7 +241,7 @@ describe("normalizeGroceryIngredientName", () => {
   it("applies ingredient aliases after stripping prep descriptors", () => {
     expect(normalizeGroceryIngredientName("scallions, chopped")).toEqual({
       normalizedName: "green onion",
-      displayName: "green onion",
+      displayName: "Green Onion",
     });
   });
 
@@ -242,14 +251,14 @@ describe("normalizeGroceryIngredientName", () => {
   ])("removes leading prep phrase from %j", (name, expected) => {
     expect(normalizeGroceryIngredientName(name)).toEqual({
       normalizedName: expected,
-      displayName: expected,
+      displayName: titleCaseIngredientName(expected),
     });
   });
 
   it("preserves meaningful descriptors that identify the grocery item", () => {
     expect(normalizeGroceryIngredientName("extra virgin olive oil")).toEqual({
       normalizedName: "extra virgin olive oil",
-      displayName: "extra virgin olive oil",
+      displayName: "Extra Virgin Olive Oil",
     });
     expect(normalizeGroceryIngredientName("Red Onion")).toEqual({
       normalizedName: "red onion",
@@ -262,7 +271,7 @@ describe("normalizeGroceryIngredientName", () => {
     (name) => {
       expect(normalizeGroceryIngredientName(name)).toEqual({
         normalizedName: name.toLowerCase(),
-        displayName: name,
+        displayName: titleCaseIngredientName(name),
       });
     },
   );
@@ -270,22 +279,22 @@ describe("normalizeGroceryIngredientName", () => {
   it("does not append volume or weight units to the grocery display name", () => {
     expect(normalizeGroceryIngredientName("flour", "cup")).toEqual({
       normalizedName: "flour",
-      displayName: "flour",
+      displayName: "Flour",
     });
     expect(normalizeGroceryIngredientName("gochujang", "Tbsp")).toEqual({
       normalizedName: "gochujang",
-      displayName: "gochujang",
+      displayName: "Gochujang",
     });
   });
 
   it("does not strip spice names that end with a count-unit word", () => {
     expect(normalizeGroceryIngredientName("ground cloves", "tsp")).toEqual({
       normalizedName: "ground cloves",
-      displayName: "ground cloves",
+      displayName: "Ground Cloves",
     });
     expect(normalizeGroceryIngredientName("whole cloves", "tsp")).toEqual({
       normalizedName: "whole cloves",
-      displayName: "whole cloves",
+      displayName: "Whole Cloves",
     });
   });
 });

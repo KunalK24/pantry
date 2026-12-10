@@ -22,7 +22,7 @@ export function postAuthDestination(payload: unknown, forceGuide = false) {
 
   try {
     if (window.localStorage.getItem(`${GUIDE_COMPLETE_PREFIX}${userId}`) === "true") {
-      return "/recipes";
+      return "/";
     }
   } catch {
     // The guide remains available when browser storage is disabled.

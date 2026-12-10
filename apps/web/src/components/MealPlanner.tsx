@@ -8,6 +8,7 @@ import MealRecipeDialog, {
   type MealPlannerRecipe,
 } from "@/components/MealRecipeDialog";
 import RemoveIcon from "@/components/RemoveIcon";
+import RecipeThumbnail from "@/components/RecipeThumbnail";
 import { isMealSlot, MEAL_SLOTS, mealSlotLabel, type MealSlot } from "@/lib/meal-slots";
 import {
   formatLocalDate,
@@ -68,6 +69,9 @@ function isRecipe(value: unknown): value is MealPlannerRecipe {
     isNullableString(value.description) &&
     "updatedAt" in value &&
     typeof value.updatedAt === "string" &&
+    "imageUrl" in value && isNullableString(value.imageUrl) &&
+    "mealType" in value && isNullableString(value.mealType) &&
+    "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
     "ingredients" in value &&
     Array.isArray(value.ingredients) &&
     value.ingredients.every(
@@ -177,6 +181,7 @@ export default function MealPlanner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedWeek = searchParams.get("week");
+  const requestedRecipeId = searchParams.get("recipeId");
   const guideQuery = searchParams.get("guide") === "1" ? "&guide=1" : "";
   const weekStart = useMemo(
     () => resolveWeekStart(requestedWeek),
@@ -195,6 +200,7 @@ export default function MealPlanner() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [placementNotice, setPlacementNotice] = useState<string | null>(null);
   const [pickerTarget, setPickerTarget] = useState<{
     dayOffset: number;
     mealSlot: MealSlot;
@@ -205,9 +211,9 @@ export default function MealPlanner() {
 
   useEffect(() => {
     if (requestedWeek !== weekStart) {
-      router.replace(`/meal-planner?week=${weekStart}${guideQuery}`);
+      router.replace(`/meal-planner?week=${weekStart}${requestedRecipeId ? `&recipeId=${encodeURIComponent(requestedRecipeId)}` : ""}${guideQuery}`);
     }
-  }, [guideQuery, requestedWeek, router, weekStart]);
+  }, [guideQuery, requestedRecipeId, requestedWeek, router, weekStart]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -297,6 +303,11 @@ export default function MealPlanner() {
     () => new Map(recipes.map((recipe) => [recipe.id, recipe])),
     [recipes],
   );
+  const quickRecipe = requestedRecipeId ? recipeById.get(requestedRecipeId) : null;
+
+  function clearQuickRecipe() {
+    router.replace(`/meal-planner?week=${weekStart}${guideQuery}`);
+  }
 
   const savePlan = useCallback(async () => {
     if (planLoadState !== "ready" || loadedWeek !== weekStart || saving) {
@@ -356,7 +367,7 @@ export default function MealPlanner() {
     setDirty(false);
     setSaveError(null);
     setPickerTarget(null);
-    router.push(`/meal-planner?week=${nextWeek}${guideQuery}`);
+    router.push(`/meal-planner?week=${nextWeek}${requestedRecipeId ? `&recipeId=${encodeURIComponent(requestedRecipeId)}` : ""}${guideQuery}`);
   }
 
   function addMeal(recipeId: string) {
@@ -380,6 +391,19 @@ export default function MealPlanner() {
     setDirty(true);
     setSaveError(null);
     setPickerTarget(null);
+  }
+
+  function placeQuickRecipe(dayOffset: number, mealSlot: MealSlot) {
+    if (!quickRecipe || saving || planLoadState !== "ready" || loadedWeek !== weekStart || draftMeals.length >= MAX_MEALS_PER_WEEK) {
+      return;
+    }
+    setDraftMeals((current) => [...current, {
+      key: crypto.randomUUID(), recipeId: quickRecipe.id, dayOffset, mealSlot,
+    }]);
+    setDirty(true);
+    setSaveError(null);
+    setPlacementNotice(`${quickRecipe.name} added to ${mealSlotLabel(mealSlot)} on ${dayFormatter.format(weekDates[dayOffset])}. Save your plan to keep it.`);
+    clearQuickRecipe();
   }
 
   function assignMealSlot(key: string, mealSlot: MealSlot) {
@@ -477,6 +501,8 @@ export default function MealPlanner() {
 
   return (
     <div className="space-y-7">
+      {quickRecipe ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b8d3bd] bg-[#e8f0e8] p-4"><div><p className="font-bold text-[#24342b]">Plan {quickRecipe.name}</p><p className="mt-1 text-sm text-[#526354]">Choose a day and meal below, then select Plan here. Save your plan when you finish.</p></div><button className="min-h-10 rounded-lg px-3 text-sm font-bold text-[#35644f] hover:bg-white/60" onClick={clearQuickRecipe} type="button">Cancel</button></div> : requestedRecipeId && recipeLoadState === "ready" ? <div className="flex flex-wrap items-center gap-3" role="alert"><p className="text-sm text-red-800">That recipe is no longer available.</p><button className="text-sm font-bold text-[#35644f] underline" onClick={clearQuickRecipe} type="button">Choose another recipe</button></div> : null}
+      {placementNotice && dirty ? <p className="text-sm font-semibold text-[#35644f]" role="status">{placementNotice}</p> : null}
       <section
         aria-label="Choose planning week"
         className="rounded-[1.5rem] border border-[#e2e4da] bg-white px-4 py-5 shadow-[0_12px_32px_rgba(36,52,43,0.04)] sm:px-6"
@@ -651,10 +677,10 @@ export default function MealPlanner() {
                             data-add-meal-slot={slot}
                             data-first-use-target="meal-planner"
                             disabled={addMealDisabled}
-                            onClick={() => setPickerTarget({ dayOffset, mealSlot: slot })}
+                            onClick={() => quickRecipe ? placeQuickRecipe(dayOffset, slot) : setPickerTarget({ dayOffset, mealSlot: slot })}
                             type="button"
                           >
-                            + Add
+                            {quickRecipe ? "Plan here" : "+ Add"}
                           </button>
                         </div>
                         {slotMeals.length === 0 ? (
@@ -663,9 +689,10 @@ export default function MealPlanner() {
                           <ol className="mt-3 space-y-2">
                             {slotMeals.map((meal) => (
                               <li className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-3 py-2" key={meal.key}>
-                                <p className="min-w-0 flex-1 break-words [font-family:Georgia,serif] text-base font-bold leading-snug text-[#24342b]">
+                                <RecipeThumbnail className="h-14 w-14" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
+                                <Link className="min-w-0 flex-1 break-words rounded-sm [font-family:Georgia,serif] text-base font-bold leading-snug text-[#24342b] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${meal.recipeId}?from=meal-planner&week=${weekStart}`}>
                                   {recipeById.get(meal.recipeId)?.name ?? "Recipe details unavailable"}
-                                </p>
+                                </Link>
                                 <button
                                   aria-label={`Remove ${recipeById.get(meal.recipeId)?.name ?? "meal"} from ${slotLabel.toLowerCase()} on ${dayName}`}
                                   className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[#9b4f40] transition-colors hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] disabled:cursor-not-allowed disabled:opacity-50"
@@ -693,9 +720,10 @@ export default function MealPlanner() {
                     <ul className="mt-3 space-y-2">
                       {dayMeals.filter((meal) => meal.mealSlot === null).map((meal) => (
                         <li className="flex flex-wrap items-center gap-2 rounded-lg bg-white p-2" key={meal.key}>
-                          <span className="min-w-0 flex-1 break-words text-sm font-bold text-[#24342b]">
+                          <RecipeThumbnail className="h-12 w-12" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
+                          <Link className="min-w-0 flex-1 break-words rounded-sm text-sm font-bold text-[#24342b] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${meal.recipeId}?from=meal-planner&week=${weekStart}`}>
                             {recipeById.get(meal.recipeId)?.name ?? "Recipe details unavailable"}
-                          </span>
+                          </Link>
                           <select
                             aria-label={`Meal type for ${recipeById.get(meal.recipeId)?.name ?? "meal"} on ${dayName}`}
                             className="min-h-9 rounded-lg border border-[#ded9cf] bg-white px-2 text-sm text-[#24342b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"

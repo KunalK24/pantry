@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, getJson, patchJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
+import { isPantryRecipeRecommendationsResponse, type PantryRecipeRecommendation } from "@/recipes/recommendations";
 import { filterRecipes, formatMealType, isRecipeDetail, isRecipeList, type RecipeSummary } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -22,12 +23,16 @@ export default function RecipesScreen({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
+  const [availability, setAvailability] = useState<PantryRecipeRecommendation[] | null>(null);
+  const [availabilityError, setAvailabilityError] = useState(false);
   const favoritePendingRef = useRef<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
-    getJson("/api/recipes", isRecipeList, session.token).then(
+    setAvailability(null);
+    setAvailabilityError(false);
+    void getJson("/api/recipes", isRecipeList, session.token).then(
       (result) => {
         if (!active) return;
         setRecipes(result.recipes);
@@ -44,6 +49,19 @@ export default function RecipesScreen({ session }: { session: Session }) {
         setLoading(false);
       },
     );
+    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token).then(
+      (result) => {
+        if (!active) return;
+        setAvailability(result.recommendations);
+        setAvailabilityError(false);
+      },
+      (caught: unknown) => {
+        if (!active) return;
+        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+        setAvailability(null);
+        setAvailabilityError(true);
+      },
+    );
     return () => { active = false; };
   }, [clearSession, session.token]));
 
@@ -51,6 +69,16 @@ export default function RecipesScreen({ session }: { session: Session }) {
     if (loading || favoritePendingRef.current !== null) return;
     setLoading(true);
     setError(null);
+    setAvailability(null);
+    setAvailabilityError(false);
+    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token).then(
+      (result) => { setAvailability(result.recommendations); setAvailabilityError(false); },
+      (caught: unknown) => {
+        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+        setAvailability(null);
+        setAvailabilityError(true);
+      },
+    );
     try {
       const result = await getJson("/api/recipes", isRecipeList, session.token);
       setRecipes(result.recipes);
@@ -97,6 +125,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
 
   const visible = filterRecipes(recipes, query).filter((recipe) =>
     (!favoritesOnly || recipe.isFavorite) && (!mealType || recipe.mealType === mealType));
+  const availabilityByRecipe = new Map(availability?.map((item) => [item.recipeId, item]) ?? []);
 
   return (
     <SafeAreaView edges={["left", "right"]} style={styles.screen}>
@@ -152,7 +181,9 @@ export default function RecipesScreen({ session }: { session: Session }) {
               ))}
             </ScrollView>
             {loading ? <ActivityIndicator accessibilityLabel="Loading recipes" color="#35644f" /> : null}
+            {availability === null && !availabilityError && recipes.length > 0 ? <Text style={styles.meta}>Checking pantry availability…</Text> : null}
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+            {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded. Pull down to try again.</Text> : null}
             {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
           </View>
         }
@@ -170,6 +201,12 @@ export default function RecipesScreen({ session }: { session: Session }) {
                     formatMealType(item.mealType),
                     item.timeMinutes ? `${item.timeMinutes} min` : null,
                   ].filter(Boolean).join(" · ")}</Text> : null}
+                  {item.description ? <Text numberOfLines={2} style={styles.description}>{item.description}</Text> : null}
+                  <Text style={styles.meta}>{item.ingredients.length} {item.ingredients.length === 1 ? "ingredient" : "ingredients"}</Text>
+                  {availability ? <Text style={styles.availability}>
+                    {availabilityByRecipe.get(item.id)?.pantryCoveredNames.length ?? 0}
+                    {availabilityByRecipe.get(item.id) ? `/${availabilityByRecipe.get(item.id)?.total}` : ""} ingredients available
+                  </Text> : null}
                 </View>
               </Pressable>
             </Link>
@@ -218,4 +255,6 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, gap: 4 },
   name: { color: "#244c38", fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
   meta: { color: "#526354", fontFamily: sansFont, fontSize: 15 },
+  description: { color: "#526354", fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
+  availability: { color: "#35644f", fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
 });

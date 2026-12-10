@@ -58,14 +58,6 @@ function isPantryLibraryResponse(
   );
 }
 
-function pantryAmount(item: PantryItemSummary) {
-  const amount = [item.quantity, item.unit].filter(Boolean).join(" ");
-  const packageSize = item.packageQuantity && item.packageUnit
-    ? `${item.packageQuantity} ${item.packageUnit} each`
-    : "";
-  return [amount, packageSize].filter(Boolean).join(" · ");
-}
-
 function localDateKey(date: Date) {
   return [
     date.getFullYear(),
@@ -131,6 +123,18 @@ export default function PantryLibrary({
       return true;
     }) ?? [];
   }, [items, searchQuery, selectedLocation, selectedExpiration, todayKey, expiringSoonEndKey]);
+  const groupedVisibleItems = useMemo(() => {
+    const groups = new Map<string, PantryItemSummary[]>();
+    for (const item of visibleItems) {
+      const location = item.location || "No location";
+      groups.set(location, [...(groups.get(location) ?? []), item]);
+    }
+    return [...groups].sort(([left], [right]) => {
+      const leftIndex = PANTRY_LOCATIONS.indexOf(left as typeof PANTRY_LOCATIONS[number]);
+      const rightIndex = PANTRY_LOCATIONS.indexOf(right as typeof PANTRY_LOCATIONS[number]);
+      return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex) || left.localeCompare(right);
+    });
+  }, [visibleItems]);
   const locationCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of items ?? []) {
@@ -352,9 +356,14 @@ export default function PantryLibrary({
               <button className="mt-3 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setSelectedLocation(""); setSelectedExpiration(null); }} type="button">Clear filters</button>
             </div>
           ) : (
-            <ul className="space-y-3">
-              {visibleItems.map((item) => {
-                const amount = pantryAmount(item);
+            <div className="space-y-7">
+              {groupedVisibleItems.map(([location, groupItems]) => <section key={location}>
+                <div className="mb-3 flex items-baseline justify-between border-b border-[#e5e1d8] pb-2">
+                  <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">{location}</h2>
+                  <span className="text-xs font-semibold text-[#78837b]">{groupItems.length} {groupItems.length === 1 ? "item" : "items"}</span>
+                </div>
+                <ul className="space-y-3">
+              {groupItems.map((item) => {
                 const isExpired = item.expiresOn !== null && item.expiresOn < todayKey;
                 const isExpiringSoon = item.expiresOn !== null &&
                   item.expiresOn >= todayKey &&
@@ -362,16 +371,21 @@ export default function PantryLibrary({
 
                 return (
                   <li className="min-w-0 overflow-hidden rounded-2xl border border-[#e5e1d8] bg-white shadow-[0_4px_16px_rgba(36,52,43,0.03)]" key={item.id}>
-                    <div className="flex items-center justify-between gap-3 px-5 py-2">
-                      <h2 className="min-w-0 [font-family:Georgia,serif] text-[1.5rem] font-bold leading-tight text-[#24342b]">
+                    <div className="flex items-center justify-between gap-3 px-4 py-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <h2 className="min-w-0 flex-1 [font-family:Georgia,serif] text-lg font-bold leading-tight text-[#24342b]">
                         <button
                           className="block max-w-full rounded-md text-left [overflow-wrap:anywhere] transition-colors hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f]"
                           onClick={() => setEditingItem(item)}
                           type="button"
                         >
-                          {item.name}
+                          {item.quantity ? <span className="text-[#35644f]">{[item.quantity, item.unit].filter(Boolean).join(" ")} </span> : null}{item.name}
                         </button>
                       </h2>
+                      {item.expiresOn ? <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${isExpired ? "bg-[#f8ebe5] text-[#9b4f40]" : isExpiringSoon ? "bg-[#fff1d8] text-[#946326]" : "bg-[#f1f3ed] text-[#69766c]"}`}>
+                        {isExpired ? "Expired" : "Expires"} {expirationLabel(item.expiresOn)}
+                      </span> : null}
+                      </div>
                       <div className="flex shrink-0 gap-1" role="group" aria-label={`Actions for ${item.name}`}>
                         <button
                           aria-label={`Edit ${item.name}`}
@@ -398,28 +412,15 @@ export default function PantryLibrary({
                         </button>
                       </div>
                     </div>
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[#ebe9e1] bg-[#fbfaf6] px-5 py-4 sm:grid-cols-3">
-                      <div className="min-w-0">
-                        <dt className="text-xs font-bold uppercase tracking-[0.12em] text-[#7b857d]">Quantity</dt>
-                        <dd className="mt-1 break-words text-[0.9375rem] font-semibold text-[#35483b]">{amount || "Not set"}</dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-xs font-bold uppercase tracking-[0.12em] text-[#7b857d]">Location</dt>
-                        <dd className="mt-1 break-words text-[0.9375rem] font-semibold text-[#35483b]">{item.location || "Not set"}</dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className={`text-xs font-bold uppercase tracking-[0.12em] ${isExpired ? "text-[#9b4f40]" : isExpiringSoon ? "text-[#946326]" : "text-[#7b857d]"}`}>
-                          {isExpired ? "Expired" : isExpiringSoon ? "Expiring soon" : "Expires"}
-                        </dt>
-                        <dd className={`mt-1 break-words text-[0.9375rem] font-semibold ${isExpired ? "text-[#9b4f40]" : isExpiringSoon ? "text-[#946326]" : "text-[#35483b]"}`}>
-                          {item.expiresOn ? expirationLabel(item.expiresOn) : "Not set"}
-                        </dd>
-                      </div>
-                    </dl>
+                    {item.packageQuantity && item.packageUnit ? <dl className="border-t border-[#ebe9e1] bg-[#fbfaf6] px-4 py-2">
+                      {item.packageQuantity && item.packageUnit ? <div className="min-w-0"><dt className="text-xs font-bold uppercase tracking-[0.12em] text-[#7b857d]">Package size</dt><dd className="mt-1 text-sm font-semibold text-[#35483b]">{item.packageQuantity} {item.packageUnit} each</dd></div> : null}
+                    </dl> : null}
                   </li>
                 );
               })}
-            </ul>
+                </ul>
+              </section>)}
+            </div>
           )}
         </div>
       </div>

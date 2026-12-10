@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
+import { formatIngredientQuantity } from "@/lib/grocery-list";
+import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
 import type { NamedGroceryListSaveInput } from "@/schemas/grocery-list";
 
@@ -75,10 +77,19 @@ export async function createGroceryList(userId: string, name: string) {
 }
 
 export async function getGroceryList(userId: string, id: string) {
-  return prisma.groceryList.findFirst({
+  const list = await prisma.groceryList.findFirst({
     where: { userId, id },
     select: listSelect,
   });
+  return list && {
+    ...list,
+    items: list.items.map((item) => ({
+      ...item,
+      name: titleCaseIngredientName(item.name),
+      baseQuantity: formatIngredientQuantity(item.baseQuantity) ?? "",
+      quantityOverride: formatIngredientQuantity(item.quantityOverride),
+    })),
+  };
 }
 
 export async function renameGroceryList(userId: string, id: string, name: string, expectedRevision: number) {

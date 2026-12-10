@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import RecipeDetail from "@/components/RecipeDetail";
 import SignedInShell from "@/components/SignedInShell";
 
@@ -10,7 +12,9 @@ export default async function RecipePage({
 
   return (
     <SignedInShell activeSection="recipes">
-      <RecipeDetail recipeId={id} />
+      <Suspense fallback={<p className="mt-8 text-sm font-semibold text-[#69736b]" role="status">Loading recipe...</p>}>
+        <RecipeDetail recipeId={id} />
+      </Suspense>
     </SignedInShell>
   );
 }

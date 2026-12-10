@@ -128,6 +128,33 @@ beforeEach(() => {
 });
 
 describe("createRecipe", () => {
+  it("stores ingredient names in title case and decimal quantities as fractions", async () => {
+    createRecipeMock.mockResolvedValue({
+      ...completeRecipe,
+      ingredients: [{
+        ...completeRecipe.ingredients[0],
+        quantity: "0.75",
+        ingredient: { ...completeRecipe.ingredients[0].ingredient, name: "OLIVE OIL" },
+      }],
+    });
+
+    await expect(createRecipe(userId, {
+      name: "Soup",
+      instructions: ["Cook."],
+      ingredients: [{ name: "olive oil", quantity: "0.75", unit: "cup" }],
+    })).resolves.toMatchObject({
+      ingredients: [{ name: "Olive Oil", quantity: "3/4" }],
+    });
+    expect(createRecipeMock).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        ingredients: { create: [expect.objectContaining({
+          quantity: "3/4",
+          ingredient: { create: { name: "Olive Oil", normalizedName: "olive oil" } },
+        })] },
+      }),
+    }));
+  });
+
   it("creates and flattens a recipe with ingredients", async () => {
     const createdAt = new Date("2026-09-24T12:00:00.000Z");
     const updatedAt = new Date("2026-09-24T12:00:00.000Z");
@@ -235,7 +262,7 @@ describe("createRecipe", () => {
       ingredients: [
         { name: "Tomatoes", normalizedName: "tomatoes", quantity: "2", unit: "cans", brand: null, modifiers: [], packageQuantity: null, packageUnit: null },
         { name: "Stock", normalizedName: "stock", quantity: "1/2", unit: "cup", brand: null, modifiers: [], packageQuantity: null, packageUnit: null },
-        { name: "Simmer time", normalizedName: "simmer time", quantity: "1-2", unit: "minutes", brand: null, modifiers: [], packageQuantity: null, packageUnit: null },
+        { name: "Simmer Time", normalizedName: "simmer time", quantity: "1-2", unit: "minutes", brand: null, modifiers: [], packageQuantity: null, packageUnit: null },
         { name: "Salt", normalizedName: "salt", quantity: "to taste", unit: null, brand: null, modifiers: [], packageQuantity: null, packageUnit: null },
       ],
     });
@@ -287,7 +314,7 @@ describe("createRecipe", () => {
               packageUnit: null,
               ingredient: {
                 create: {
-                  name: "Simmer time",
+                  name: "Simmer Time",
                   normalizedName: "simmer time",
                 },
               },

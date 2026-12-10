@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
-import { parseIngredientDetails } from "@/lib/ingredient-normalization";
+import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
+import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { prisma } from "@/lib/prisma";
 import { type PantryItemInput } from "@/schemas/pantry-item";
 
@@ -36,9 +37,9 @@ export class PantryItemNotFoundError extends Error {
 function pantryItemData(input: PantryItemInput) {
   const parsed = parseIngredientDetails(input.name, input);
   return {
-    name: input.name,
+    name: titleCaseIngredientName(input.name),
     normalizedName: parsed.normalizedName,
-    quantity: parsed.quantity,
+    quantity: formatIngredientQuantity(parsed.quantity),
     unit: parsed.unit,
     brand: parsed.brand,
     modifiers: parsed.modifiers,
@@ -70,6 +71,8 @@ type PantryItemRecord = {
 function serializePantryItem(item: PantryItemRecord) {
   return {
     ...item,
+    name: titleCaseIngredientName(item.name),
+    quantity: formatIngredientQuantity(item.quantity),
     expiresOn: item.expiresOn?.toISOString().slice(0, 10) ?? null,
   };
 }

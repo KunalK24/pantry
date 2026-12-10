@@ -4,6 +4,7 @@ import {
   calculateGroceryLines,
   calculateRecipeAvailability,
   calculateRecipeRecommendations,
+  formatIngredientQuantity,
   normalizeGroceryText,
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
@@ -78,7 +79,6 @@ describe("calculateGroceryLines quantity arithmetic", () => {
     "-1/2",
     "1/0",
     "1 1/0",
-    "1-2",
     "1 cup",
     "about 3",
     "one",
@@ -97,6 +97,83 @@ describe("calculateGroceryLines quantity arithmetic", () => {
       calculation: "unresolved",
       warning: "This amount could not be compared with pantry stock.",
     });
+  });
+
+  it.each([
+    ["6-8", "8", "2", "6"],
+    ["1/2–3/4", "3/4", "1/2", "1/4"],
+    ["1 1/2 - 2", "2", "1 1/2", "1/2"],
+  ])("uses the maximum of recipe range %s for stock comparison", (quantity, maximum, stock, shortage) => {
+    const [line] = calculateGroceryLines(
+      [recipe("recipe-a", [{ name: "Tortillas", quantity, unit: null }])],
+      [pantryItem("pantry-tortillas", "Tortillas", stock, null)],
+      new Set(),
+    );
+    expect(line).toMatchObject({ quantity: shortage, calculation: "computed" });
+    expect(calculateGroceryLines(
+      [recipe("recipe-a", [{ name: "Tortillas", quantity, unit: null }])],
+      [],
+      new Set(),
+    )[0].quantity).toBe(maximum);
+  });
+
+  it("keeps reversed and malformed recipe ranges unresolved", () => {
+    for (const quantity of ["8-6", "6-", "6-unknown"]) {
+      expect(calculateGroceryLines(
+        [recipe("recipe-a", [{ name: "Tortillas", quantity, unit: null }])],
+        [], new Set(),
+      )[0]).toMatchObject({ quantity, calculation: "unresolved" });
+    }
+  });
+
+  it("checks recipe availability against the upper end of a range", () => {
+    const tortillaRecipe = recipe("tortillas", [
+      { name: "Tortillas", quantity: "6-8", unit: null },
+    ]);
+    expect(calculateRecipeAvailability(tortillaRecipe, [
+      pantryItem("pantry-tortillas", "Tortillas", "6", null),
+    ]).available).toBe(0);
+    expect(calculateRecipeAvailability(tortillaRecipe, [
+      pantryItem("pantry-tortillas", "Tortillas", "8", null),
+    ]).available).toBe(1);
+  });
+
+  it("formats decimal ingredient quantities as exact fractions", () => {
+    expect(formatIngredientQuantity("1.5")).toBe("1 1/2");
+    expect(formatIngredientQuantity("0.125")).toBe("1/8");
+    expect(formatIngredientQuantity("6-8")).toBe("6-8");
+    expect(formatIngredientQuantity("to taste")).toBe("to taste");
+    expect(formatIngredientQuantity(null)).toBeNull();
+  });
+
+  it("omits recipe water except sparkling and distilled water", () => {
+    const lines = calculateGroceryLines([
+      recipe("recipe-a", [
+        { name: "Water", quantity: "2", unit: "cup" },
+        { name: "Filtered Water", quantity: "1", unit: "cup" },
+        { name: "Water, divided", quantity: "2", unit: "cup" },
+        { name: "Water for boiling", quantity: "3", unit: "cup" },
+        { name: "Water (divided)", quantity: "2", unit: "cup" },
+        { name: "Water, plus more as needed", quantity: "2", unit: "cup" },
+        { name: "Water Chestnuts", quantity: "1", unit: "can" },
+        { name: "Sparkling Water", quantity: "1", unit: "bottle" },
+        { name: "Distilled Water", quantity: "2", unit: "bottle" },
+        { name: "Coconut Water", quantity: "1", unit: "bottle" },
+      ]),
+    ], [], new Set());
+    expect(lines.map((line) => line.name)).toEqual(["Coconut Water", "Distilled Water", "Sparkling Water", "Water Chestnuts"]);
+  });
+
+  it("uses the stored pantry form when a recipe ingredient has preparation and brand text", () => {
+    const [line] = calculateGroceryLines([
+      recipe("recipe-a", [{
+        name: "Aldi's Black Beans, roughly chopped",
+        normalizedName: "black beans",
+        quantity: "2",
+        unit: "can",
+      }]),
+    ], [], new Set());
+    expect(line).toMatchObject({ name: "Black Beans", quantity: "2" });
   });
 
   it("treats a null recipe quantity as unresolved", () => {
@@ -291,7 +368,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "garlic cloves",
+      name: "Garlic Cloves",
       quantity: "5",
       unit: "cloves",
       calculation: "computed",
@@ -314,7 +391,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "black pepper",
+      name: "Black Pepper",
       quantity: "to taste",
       unit: "",
       calculation: "unresolved",
@@ -336,7 +413,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "garlic cloves",
+      name: "Garlic Cloves",
       quantity: "5",
       unit: "cloves",
       recipeIds: ["recipe-a", "recipe-b"],
@@ -356,7 +433,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "garlic cloves",
+      name: "Garlic Cloves",
       quantity: "3",
       unit: "cloves",
       calculation: "computed",
@@ -375,7 +452,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "garlic cloves",
+      name: "Garlic Cloves",
       quantity: "3",
       unit: "cloves",
       calculation: "computed",
@@ -434,9 +511,9 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(lines.map(({ name, quantity }) => ({ name, quantity }))).toEqual([
-      { name: "fresh scallions", quantity: "2" },
+      { name: "Fresh Scallions", quantity: "2" },
       { name: "Scallion", quantity: "1" },
-      { name: "green-onion", quantity: "3" },
+      { name: "Green-Onion", quantity: "3" },
     ]);
   });
 
@@ -508,7 +585,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
     );
 
     expect(line).toMatchObject({
-      name: "garlic cloves",
+      name: "Garlic Cloves",
       quantity: "3",
       unit: "cloves",
       pantryItemId: "pantry-garlic",
@@ -543,7 +620,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
 
     expect(line).toEqual({
       id: expect.any(String),
-      name: "garlic, thinly sliced",
+      name: "Garlic Cloves",
       quantity: "",
       unit: "cloves",
       recipeIds: [],
@@ -560,7 +637,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
     );
 
     expect(line).toMatchObject({
-      name: "garlic cloves",
+      name: "Garlic Cloves",
       quantity: "",
       unit: "cloves",
       pantryItemId: "pantry-garlic",
@@ -639,7 +716,7 @@ describe("calculateGroceryLines stability", () => {
     expect(second).toEqual(first);
     expect(new Set(first.map((line) => line.id)).size).toBe(first.length);
     expect(first.map((line) => [line.name, line.calculation])).toEqual([
-      ["apple", "computed"],
+      ["Apple", "computed"],
       ["Apple", "unresolved"],
       ["Beans", "computed"],
       ["Carrot", "manual"],
@@ -724,7 +801,7 @@ describe("calculateRecipeAvailability", () => {
     ).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["Scallion"],
+      availableNames: ["Green Onions"],
     });
   });
 
@@ -753,7 +830,7 @@ describe("calculateRecipeAvailability", () => {
     ).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["garlic cloves"],
+      availableNames: ["Garlic Cloves"],
     });
   });
 
@@ -769,7 +846,7 @@ describe("calculateRecipeAvailability", () => {
     ).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["garlic cloves"],
+      availableNames: ["Garlic Cloves"],
     });
   });
 });
@@ -890,7 +967,7 @@ describe("calculateRecipeRecommendations", () => {
     );
 
     expect(recommendation).toMatchObject({
-      groceryOverlapNames: ["garlic cloves"],
+      groceryOverlapNames: ["Garlic Cloves"],
       missingNames: ["Pasta"],
       total: 2,
     });
@@ -1000,12 +1077,12 @@ describe("structured ingredient coverage", () => {
     expect(calculateRecipeAvailability(recipeWithCan, pantry)).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["Aldi's Black Beans, rinsed"],
-      tentativeNames: ["Aldi's Black Beans, rinsed"],
+      availableNames: ["Black Beans"],
+      tentativeNames: ["Black Beans"],
     });
     expect(calculateGroceryLines([recipeWithCan], pantry, new Set())).toMatchObject([
       {
-        name: "Aldi's Black Beans, rinsed",
+        name: "Black Beans",
         quantity: "1",
         unit: "can",
         calculation: "unresolved",
@@ -1066,7 +1143,7 @@ describe("structured ingredient coverage", () => {
     expect(calculateRecipeAvailability(recipeWithCan, pantry)).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["Aldi's Black Beans, rinsed"],
+      availableNames: ["Black Beans"],
     });
     expect(calculateGroceryLines([recipeWithCan], pantry, new Set())).toEqual([]);
   });

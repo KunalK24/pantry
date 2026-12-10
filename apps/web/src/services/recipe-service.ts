@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { parseIngredientDetails } from "@/lib/ingredient-normalization";
+import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
+import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { RecipeInput } from "@/schemas/recipe";
 import { Prisma } from "@/generated/prisma/client";
 
@@ -29,9 +30,9 @@ function flattenRecipe(recipe: CompleteRecipe) {
     updatedAt: recipe.updatedAt,
     imageUrl: recipe.image ? `/api/recipes/${recipe.id}/image` : null,
     ingredients: recipe.ingredients.map((recipeIngredient) => ({
-      name: recipeIngredient.ingredient.name,
+      name: titleCaseIngredientName(recipeIngredient.ingredient.name),
       normalizedName: recipeIngredient.ingredient.normalizedName,
-      quantity: recipeIngredient.quantity,
+      quantity: formatIngredientQuantity(recipeIngredient.quantity),
       unit: recipeIngredient.unit,
       brand: recipeIngredient.brand,
       modifiers: recipeIngredient.modifiers,
@@ -45,7 +46,7 @@ function ingredientCreates(input: RecipeInput) {
   return input.ingredients.map((ingredient) => {
     const parsed = parseIngredientDetails(ingredient.name, ingredient);
     return {
-      quantity: parsed.quantity,
+      quantity: formatIngredientQuantity(parsed.quantity),
       unit: parsed.unit,
       brand: parsed.brand,
       modifiers: parsed.modifiers,
@@ -53,7 +54,7 @@ function ingredientCreates(input: RecipeInput) {
       packageUnit: parsed.packageUnit,
       ingredient: {
         create: {
-          name: ingredient.name,
+          name: titleCaseIngredientName(ingredient.name),
           normalizedName: parsed.normalizedName,
         },
       },
@@ -133,9 +134,9 @@ export async function listRecipes(userId: string) {
     ...recipe,
     imageUrl: image ? `/api/recipes/${recipe.id}/image` : null,
     ingredients: ingredients.map((recipeIngredient) => ({
-      name: recipeIngredient.ingredient.name,
+      name: titleCaseIngredientName(recipeIngredient.ingredient.name),
       normalizedName: recipeIngredient.ingredient.normalizedName,
-      quantity: recipeIngredient.quantity,
+      quantity: formatIngredientQuantity(recipeIngredient.quantity),
       unit: recipeIngredient.unit,
       brand: recipeIngredient.brand,
       modifiers: recipeIngredient.modifiers,

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -17,9 +18,10 @@ import RecipePickerDialog, {
 import {
   calculateGroceryLines,
   calculateRecipeRecommendations,
+  formatIngredientQuantity,
   type GroceryLineCalculation,
 } from "@/lib/grocery-list";
-import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
+import { normalizeGroceryIngredientName, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { parseLocalDate } from "@/lib/week";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
 
@@ -439,6 +441,7 @@ export default function GroceryList() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedImportWeek = searchParams.get("importWeek");
+  const requestedListId = searchParams.get("listId");
   const [allRecipes, setAllRecipes] = useState<RecipePickerOption[]>([]);
   const [recipeLoadState, setRecipeLoadState] =
     useState<RecipePickerLoadState["status"]>("loading");
@@ -484,6 +487,7 @@ export default function GroceryList() {
   );
   const attemptedImportRef = useRef<string | null>(null);
   const attemptedListCreationRef = useRef<string | null>(null);
+  const lastRequestedListIdRef = useRef(requestedListId);
   const addItemDialogRef = useRef<HTMLDialogElement>(null);
   const addItemTriggerRef = useRef<HTMLButtonElement>(null);
   const manualNameRef = useRef<HTMLInputElement>(null);
@@ -499,6 +503,8 @@ export default function GroceryList() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const requestedListChanged = requestedListId !== lastRequestedListIdRef.current;
+    lastRequestedListIdRef.current = requestedListId;
     fetch("/api/grocery-lists", { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
@@ -506,8 +512,11 @@ export default function GroceryList() {
           throw new Error("Unable to load grocery lists");
         }
         setLists(payload.lists);
-        setSelectedListId((current) => current && payload.lists.some((list) => list.id === current)
-          ? current : payload.lists[0]?.id ?? null);
+        const requestedList = payload.lists.find((list) => list.id === requestedListId);
+        setSelectedListId((current) => requestedListChanged && requestedList
+          ? requestedList.id
+          : current && payload.lists.some((list) => list.id === current)
+            ? current : requestedList?.id ?? payload.lists[0]?.id ?? null);
         if (payload.lists.length === 0) {
           setListLoadState("ready");
         }
@@ -517,7 +526,7 @@ export default function GroceryList() {
         setListLoadState("error");
       });
     return () => controller.abort();
-  }, [listRequestNumber]);
+  }, [listRequestNumber, requestedListId]);
 
   useEffect(() => {
     if (!selectedListId) {return;}
@@ -700,14 +709,12 @@ export default function GroceryList() {
         .filter((recipe): recipe is RecipePickerOption => Boolean(recipe)),
     [recipeById, recipeCounts],
   );
-  const manualRecipes = useMemo(() => {
-    const manualIds = new Set(
-      recipeOccurrences
-        .filter((occurrence) => occurrence.source === "MANUAL")
-        .map((occurrence) => occurrence.recipeId),
-    );
-    return allRecipes.filter((recipe) => manualIds.has(recipe.id));
-  }, [allRecipes, recipeOccurrences]);
+  const manualRecipes = useMemo(() => recipeOccurrences
+    .filter((occurrence) => occurrence.source === "MANUAL")
+    .flatMap((occurrence) => {
+      const recipe = recipeById.get(occurrence.recipeId);
+      return recipe ? [recipe] : [];
+    }), [recipeById, recipeOccurrences]);
   const sourcesReady =
     initialized &&
     selectedListId !== null &&
@@ -984,15 +991,11 @@ export default function GroceryList() {
   }
 
   function commitRecipes(recipes: RecipePickerOption[]) {
-    const currentManualIds = new Set(
-      recipeOccurrences
-        .filter((occurrence) => occurrence.source === "MANUAL")
-        .map((occurrence) => occurrence.recipeId),
-    );
-    const nextManualIds = new Set(recipes.map((recipe) => recipe.id));
+    const currentManualCounts = countRecipeOccurrences(recipeOccurrences.filter((occurrence) => occurrence.source === "MANUAL"));
+    const nextManualCounts = countRecipeOccurrences(recipes.map((recipe) => ({ recipeId: recipe.id, source: "MANUAL" as const })));
     if (
-      currentManualIds.size === nextManualIds.size &&
-      [...nextManualIds].every((id) => currentManualIds.has(id))
+      currentManualCounts.size === nextManualCounts.size &&
+      [...nextManualCounts].every(([id, count]) => currentManualCounts.get(id) === count)
     ) {
       return;
     }
@@ -1025,34 +1028,15 @@ export default function GroceryList() {
     markDirty();
   }
 
-  function removeRecipe(id: string) {
-    if (mutating) {
+  function changeSelectedRecipeCount(recipe: RecipePickerOption, amount: number) {
+    if (mutating || !sourcesReady) {return;}
+    if (amount > 0) {
+      commitRecipes([...manualRecipes, recipe]);
       return;
     }
-
-    const nextOccurrences = recipeOccurrences.filter(
-      (occurrence) => occurrence.recipeId !== id,
-    );
-    const nextLines = calculateLinesForDraft(
-      nextOccurrences,
-      selectedPantryItems,
-      allRecipes,
-      pantryItems,
-    );
-    setRecipeOccurrences(nextOccurrences);
-    setLineStates(
-      reconcileLineStates(
-        [...nextLines, ...manualLinesFromItems(manualItems)],
-        reconciledLineStates,
-      ),
-    );
-    markDirty();
-    requestAnimationFrame(() => {
-      const nextRemoveButton = document.querySelector<HTMLButtonElement>(
-        "[data-recipe-source-remove]",
-      );
-      (nextRemoveButton ?? addItemTriggerRef.current)?.focus();
-    });
+    const index = manualRecipes.findIndex((entry) => entry.id === recipe.id);
+    if (index < 0) {return;}
+    commitRecipes(manualRecipes.filter((_, entryIndex) => entryIndex !== index));
   }
 
   function commitPantryItems(items: PantryPickerOption[]) {
@@ -1289,6 +1273,7 @@ export default function GroceryList() {
     setSelectedListId(id);
     setSaveError(null);
     setListActionError(null);
+    router.replace(`/grocery-list?listId=${encodeURIComponent(id)}`);
   }
 
   async function createList(event: React.FormEvent<HTMLFormElement>) {
@@ -1317,6 +1302,7 @@ export default function GroceryList() {
       setLoadedList(null);
       setListLoadState("loading");
       setSelectedListId(list.id);
+      router.replace(`/grocery-list?listId=${encodeURIComponent(list.id)}${requestedImportWeek ? `&importWeek=${encodeURIComponent(requestedImportWeek)}` : ""}`);
     } catch {
       setListActionError("Could not create the list. Please try again.");
     } finally {
@@ -1368,6 +1354,7 @@ export default function GroceryList() {
       setListLoadState("ready");
       setSelectedListId(remaining[0]?.id ?? null);
       if (remaining.length) {setListLoadState("loading");}
+      router.replace(remaining[0] ? `/grocery-list?listId=${encodeURIComponent(remaining[0].id)}` : "/grocery-list");
     } catch {
       setListActionError("Could not delete the list. Please try again.");
     } finally {
@@ -1384,8 +1371,8 @@ export default function GroceryList() {
     }
     const item: PersistedGroceryItem = {
       lineKey: `custom:${crypto.randomUUID()}`,
-      name,
-      baseQuantity: manualQuantity.trim(),
+      name: titleCaseIngredientName(name),
+      baseQuantity: formatIngredientQuantity(manualQuantity.trim()) ?? "",
       baseUnit: manualUnit.trim(),
       quantityOverride: null,
       unitOverride: null,
@@ -1483,23 +1470,18 @@ export default function GroceryList() {
               <ul className="mt-3 space-y-2">
                 {effectiveRecipes.map((recipe) => {
                   const count = recipeCounts.get(recipe.id) ?? 1;
+                  const manualCount = manualRecipes.filter((entry) => entry.id === recipe.id).length;
                   return (
                     <li className="rounded-xl bg-[#f5f7f1] px-3 py-2.5" key={recipe.id}>
                       <div className="flex items-start justify-between gap-2">
-                        <span className="min-w-0 break-words text-sm font-semibold text-[#294e3e]">
+                        <Link className="min-w-0 break-words rounded-sm text-sm font-semibold text-[#294e3e] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}?from=grocery-list&listId=${encodeURIComponent(selectedListId)}`}>
                           {recipe.name}{count > 1 ? ` ×${count}` : ""}
-                        </span>
-                        <button
-                          aria-label={`Remove every ${recipe.name} preparation from grocery list`}
-                          className="flex size-6 shrink-0 items-center justify-center rounded-md text-[#69766c] hover:bg-[#f8ebe5] hover:text-[#9b4f40] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] disabled:opacity-50"
-                          data-recipe-source-remove
-                          disabled={mutating || !sourcesReady}
-                          onClick={() => removeRecipe(recipe.id)}
-                          title="Remove recipe"
-                          type="button"
-                        >
-                          <RemoveIcon className="h-4 w-4" />
-                        </button>
+                        </Link>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button aria-label={`Remove one portion of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || manualCount === 0} onClick={() => changeSelectedRecipeCount(recipe, -1)} type="button">−</button>
+                          <span aria-label={`${count} portions`} className="min-w-6 text-center text-sm font-bold text-[#24342b]">{count}</span>
+                          <button aria-label={`Add another portion of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || recipeOccurrences.length >= MAX_GROCERY_RECIPES} onClick={() => changeSelectedRecipeCount(recipe, 1)} type="button">+</button>
+                        </div>
                       </div>
                     </li>
                   );
@@ -1607,6 +1589,7 @@ export default function GroceryList() {
             <div className="mt-3 flex flex-wrap items-center gap-3">
             <RecipePickerDialog
               disabled={!selectedListId || mutating || (!initialized && recipeLoadState !== "error")}
+              maxSelections={MAX_GROCERY_RECIPES - recipeOccurrences.filter((occurrence) => occurrence.source === "WEEKLY_PLAN").length}
               onCommit={(recipes) => {
                 commitRecipes(recipes);
                 requestAnimationFrame(closeAddItemDialog);
@@ -1804,6 +1787,10 @@ export default function GroceryList() {
                             unit: state.unit,
                           })
                         }
+                        onBlur={(event) => updateLine(line, {
+                          quantity: formatIngredientQuantity(event.target.value) ?? "",
+                          unit: state.unit,
+                        })}
                         type="text"
                         value={state.quantity}
                       />

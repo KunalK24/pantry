@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import RecipeThumbnail from "@/components/RecipeThumbnail";
 
 export type MealPlannerRecipe = {
   id: string;
   name: string;
   description: string | null;
   updatedAt: string;
+  imageUrl: string | null;
+  mealType: string | null;
+  timeMinutes: number | null;
   ingredients: Array<{
     name: string;
     quantity: string | null;
@@ -117,7 +121,7 @@ export default function MealRecipeDialog({
             Search recipes
           </label>
           <input
-            className="mt-2 h-10 w-full rounded-xl border border-[#ded9cf] bg-white px-3 text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15"
+            className="mt-2 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
             id="meal-recipe-search"
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Find a recipe by name"
@@ -132,13 +136,14 @@ export default function MealRecipeDialog({
                 : "No recipes match your search."}
             </p>
           ) : (
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
               {filteredRecipes.map((recipe) => (
                 <li
-                  className="flex items-center justify-between gap-4 rounded-xl border border-[#e5e1d8] bg-white p-3"
+                  className="flex flex-col gap-3 rounded-xl border border-[#e5e1d8] bg-white p-3"
                   key={recipe.id}
                 >
-                  <div className="min-w-0">
+                  <RecipeThumbnail className="aspect-[4/3] w-full" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-[#24342b]">
                       {recipe.name}
                     </p>
@@ -147,9 +152,10 @@ export default function MealRecipeDialog({
                         {recipe.description}
                       </p>
                     ) : null}
+                    <p className="mt-1 text-xs font-semibold text-[#78837b]">{[recipe.mealType, recipe.timeMinutes ? `${recipe.timeMinutes} min` : null, `${recipe.ingredients.length} ingredients`].filter(Boolean).join(" · ")}</p>
                   </div>
                   <button
-                    className="min-h-10 shrink-0 rounded-xl bg-[#e8f0e8] px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#dcebdd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                    className="min-h-10 rounded-xl bg-[#e8f0e8] px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#dcebdd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
                     onClick={() => onAdd(recipe.id)}
                     type="button"
                   >

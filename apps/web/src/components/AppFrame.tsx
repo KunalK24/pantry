@@ -13,6 +13,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
       ? pathname.slice(0, -1)
       : pathname;
   const hideHeader =
+    normalizedPathname === "/" ||
     normalizedPathname === "/recipes" ||
     normalizedPathname.startsWith("/recipes/") ||
     normalizedPathname === "/pantry" ||

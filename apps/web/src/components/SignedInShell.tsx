@@ -4,9 +4,10 @@ import { Suspense, type ReactNode } from "react";
 import FirstUseGuide from "@/components/FirstUseGuide";
 import SignOutButton from "@/components/SignOutButton";
 
-type Section = "recipes" | "pantry" | "grocery-list" | "meal-planner";
+type Section = "home" | "recipes" | "pantry" | "grocery-list" | "meal-planner";
 
 const sections: { href: string; label: string; key: Section }[] = [
+  { href: "/", label: "Home", key: "home" },
   { href: "/recipes", label: "Recipe book", key: "recipes" },
   { href: "/pantry", label: "Pantry", key: "pantry" },
   { href: "/grocery-list", label: "Grocery list", key: "grocery-list" },
@@ -47,7 +48,7 @@ export default function SignedInShell({
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 sm:px-8 lg:flex-nowrap lg:px-10 xl:px-12">
           <Link
             className="flex w-full items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f] lg:w-auto lg:shrink-0"
-            href="/recipes"
+            href="/"
           >
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#35644f] text-white">
               <CookingPotMark />
@@ -93,9 +94,9 @@ export default function SignedInShell({
       </header>
 
       <main className="min-w-0 px-5 py-7 sm:px-8 lg:px-10 lg:py-10 xl:px-12">
-        <Suspense fallback={null}>
+        {activeSection === "home" ? null : <Suspense fallback={null}>
           <FirstUseGuide section={`/${activeSection}`} />
-        </Suspense>
+        </Suspense>}
         {children}
       </main>
     </div>

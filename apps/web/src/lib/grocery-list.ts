@@ -83,6 +83,7 @@ const unresolvedQuantityWarning =
   "This amount could not be compared with pantry stock.";
 const unverifiedPackageWarning =
   "Pantry package size is unknown; confirm this amount before shopping.";
+const ordinaryRecipeWater = /^(?:(?:tap|filtered|cold|hot|warm|boiling|ice|lukewarm|room[- ]temperature)\s+)*water(?:$|\s*[,()]|\s+(?:for|to|as|plus)\b)/u;
 
 type IngredientAmount = {
   quantity: Rational;
@@ -227,6 +228,21 @@ function parseQuantity(value: string | null): Rational | null {
   return null;
 }
 
+function parseRecipeQuantity(value: string | null): Rational | null {
+  const single = parseQuantity(value);
+  if (single || value === null) {
+    return single;
+  }
+
+  const range = value.trim().split(/\s*[-–]\s*/u);
+  if (range.length !== 2) {
+    return null;
+  }
+  const minimum = parseQuantity(range[0]);
+  const maximum = parseQuantity(range[1]);
+  return minimum && maximum && compare(minimum, maximum) <= 0 ? maximum : null;
+}
+
 function add(left: Rational, right: Rational): Rational {
   return rational(
     left.numerator * right.denominator + right.numerator * left.denominator,
@@ -268,10 +284,7 @@ function ingredientName(
   ingredient: GroceryIngredient | StockIngredient,
 ): { normalizedName: string; displayName: string } {
   if (ingredient.normalizedName) {
-    return {
-      normalizedName: ingredient.normalizedName,
-      displayName: ingredient.name.trim(),
-    };
+    return normalizeGroceryIngredientName(ingredient.normalizedName, ingredient.unit);
   }
 
   return normalizeGroceryIngredientName(ingredient.name, ingredient.unit);
@@ -279,8 +292,11 @@ function ingredientName(
 
 function ingredientAmount(
   ingredient: GroceryIngredient | StockIngredient,
+  recipeAmount = false,
 ): IngredientAmount | null {
-  const count = parseQuantity(ingredient.quantity);
+  const count = recipeAmount
+    ? parseRecipeQuantity(ingredient.quantity)
+    : parseQuantity(ingredient.quantity);
   if (!count) {
     return null;
   }
@@ -343,16 +359,7 @@ function compare(left: Rational, right: Rational): number {
   return 0;
 }
 
-function formatQuantity(value: Rational): string {
-  if (value.denominator > BigInt(1000)) {
-    const scaled = value.numerator * BigInt(100);
-    const rounded =
-      (scaled + value.denominator - ONE) / value.denominator;
-    const whole = rounded / BigInt(100);
-    const fractional = (rounded % BigInt(100)).toString().padStart(2, "0");
-    return fractional === "00" ? whole.toString() : `${whole}.${fractional}`;
-  }
-
+function formatExactQuantity(value: Rational): string {
   const whole = value.numerator / value.denominator;
   const remainder = value.numerator % value.denominator;
 
@@ -365,6 +372,20 @@ function formatQuantity(value: Rational): string {
   }
 
   return `${whole} ${remainder}/${value.denominator}`;
+}
+
+function formatQuantity(value: Rational): string {
+  if (value.denominator > BigInt(1000)) {
+    const scaled = value.numerator * BigInt(16);
+    const rounded = (scaled + value.denominator - ONE) / value.denominator;
+    return formatExactQuantity(rational(rounded, BigInt(16))!);
+  }
+  return formatExactQuantity(value);
+}
+
+export function formatIngredientQuantity(value: string | null): string | null {
+  const amount = parseQuantity(value);
+  return amount ? formatExactQuantity(amount) : value;
 }
 
 export function coveredQuantity(needed: string, remaining: string): string | null {
@@ -478,7 +499,7 @@ function recipeRequirementsByName(recipe: RecipeForGroceryList) {
 
   for (const ingredient of recipe.ingredients) {
     const { normalizedName, displayName } = ingredientName(ingredient);
-    const amount = ingredientAmount(ingredient);
+    const amount = ingredientAmount(ingredient, true);
     const current = requirements.get(normalizedName) ?? {
       displayName,
       quantities: new Map<string, Rational>(),
@@ -743,7 +764,10 @@ export function calculateGroceryLines(
 
     recipe.ingredients.forEach((ingredient, ingredientIndex) => {
       const { normalizedName, displayName: name } = ingredientName(ingredient);
-      const amount = ingredientAmount(ingredient);
+      if (ordinaryRecipeWater.test(normalizedName)) {
+        return;
+      }
+      const amount = ingredientAmount(ingredient, true);
       const unit = amount?.displayUnit ?? ingredient.unit?.trim() ?? "";
       const normalizedUnit = amount?.normalizedUnit ?? normalizeUnit(ingredient.unit);
 
@@ -945,8 +969,7 @@ export function calculateGroceryLines(
       continue;
     }
 
-    const name = pantryItem.name.trim().replace(/\s+/g, " ");
-    const normalizedName = ingredientName(pantryItem).normalizedName;
+    const { normalizedName, displayName: name } = ingredientName(pantryItem);
     const unit = pantryItem.unit?.trim().replace(/\s+/g, " ") ?? "";
     const normalizedUnit = normalizeGroceryText(pantryItem.unit ?? "");
 

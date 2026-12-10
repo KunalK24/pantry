@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { formatIngredientQuantity } from "@/lib/grocery-list";
+import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
 
 const requiredString = (maximum: number) =>
   z.string().trim().min(1).max(maximum);
@@ -12,10 +14,10 @@ const groceryListRecipeInputSchema = z.object({
 
 const groceryItemInputSchema = z.object({
   lineKey: requiredString(500),
-  name: requiredString(200),
-  baseQuantity: z.string().trim().max(100),
+  name: requiredString(200).transform(titleCaseIngredientName),
+  baseQuantity: z.string().trim().max(100).transform((value) => formatIngredientQuantity(value) ?? ""),
   baseUnit: z.string().trim().max(100),
-  quantityOverride: optionalValue(100),
+  quantityOverride: optionalValue(100).transform(formatIngredientQuantity),
   unitOverride: optionalValue(100),
   checked: z.boolean(),
   dismissed: z.boolean(),
