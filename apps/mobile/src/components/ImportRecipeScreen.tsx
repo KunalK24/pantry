@@ -72,18 +72,14 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
       } catch { /* Invalid URL. */ }
       if (!valid) { setError("Enter an http or https recipe URL of up to 2,048 characters."); return; }
     }
-    let body: { type: "text"; text: string } | { type: "url"; url: string } |
-      { type: "image"; image: { mimeType: "image/jpeg"; data: string } };
-    if (mode === "text") body = { type: "text", text: source };
-    else if (mode === "url") body = { type: "url", url: source };
-    else {
-      if (!photo) { setError("Choose or take a recipe photo first."); return; }
-      body = { type: "image", image: { mimeType: "image/jpeg", data: photo.data } };
-    }
+    if (mode === "photo" && !photo) { setError("Choose or take a recipe photo first."); return; }
     loadingRef.current = true;
     setLoading(true);
     setError(null);
     try {
+      const body = mode === "text" ? { type: "text" as const, text: source }
+        : mode === "photo" ? { type: "image" as const, image: { mimeType: "image/jpeg" as const, data: photo!.data } }
+        : { type: "url" as const, url: source };
       const result = await postJson("/api/recipe-imports", body, isRecipeImportResponse, session.token, IMPORT_TIMEOUT_MS);
       setDraft(result);
     } catch (caught) {
@@ -96,6 +92,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
   }
 
   if (draft) return <CreateRecipeScreen session={session} importDraft={draft.draft}
+    importNeedsInput={draft.status === "needs_input"}
     imageCandidateAvailable={draft.imageCandidate !== null} onBack={() => setDraft(null)} />;
 
   return (
@@ -105,7 +102,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
           <Text style={styles.link}>Done</Text>
         </Pressable>
         <Text style={styles.title}>Import recipe</Text>
-        <Text style={styles.hint}>Import from text, a link, or a photo. Review the result before saving it to your recipe book.</Text>
+        <Text style={styles.hint}>Import from text, a recipe link, a public YouTube Short, or a photo. Review the result before saving it to your recipe book.</Text>
         <View style={styles.row}>
           {(["text", "url", "photo"] as const).map((option) => <Pressable key={option} accessibilityRole="button"
             accessibilityState={{ selected: mode === option }} disabled={busy}
@@ -120,10 +117,10 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
             onChangeText={setSourceText} placeholder="Paste ingredients and instructions" style={[styles.input, styles.multiline]}
             textAlignVertical="top" value={sourceText} />
         </> : mode === "url" ? <>
-          <Text style={styles.label}>Recipe URL</Text>
+          <Text style={styles.label}>Recipe or public YouTube Short URL</Text>
           <TextInput accessibilityLabel="Recipe URL to import" autoCapitalize="none" autoCorrect={false}
             editable={!busy} keyboardType="url" maxLength={2048} onChangeText={setSourceUrl}
-            placeholder="https://example.com/recipe" style={styles.input} value={sourceUrl} />
+            placeholder="https://youtube.com/shorts/..." style={styles.input} value={sourceUrl} />
         </> : <>
           <Text style={styles.label}>Recipe photo</Text>
           <Text style={styles.hint}>Choose a clear photo of the ingredients and instructions. A smaller copy is sent for extraction.</Text>
@@ -141,7 +138,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
           </View> : null}
         </>}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {preparing ? <Text style={styles.hint}>Preparing photo…</Text> : null}
+        {preparing ? <Text style={styles.hint}>Preparing source…</Text> : null}
         {loading ? <Text style={styles.hint}>Importing can take up to 90 seconds. Keep Pantry open.</Text> : null}
         <Pressable accessibilityRole="button" disabled={busy || !sourceReady} accessibilityState={{ disabled: busy || !sourceReady }} onPress={() => void importSource()} style={[styles.action, !sourceReady && styles.disabledAction]}>
           {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.actionText}>Import and review</Text>}

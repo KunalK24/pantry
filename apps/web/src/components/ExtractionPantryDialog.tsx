@@ -6,13 +6,16 @@ import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from 
 import { z } from "zod";
 
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
-import { pantryExtractionSchema, pantryItemInputSchema } from "@/schemas/pantry-item";
+import { pantryExtractionSchema, pantryItemInputSchema, type PantryItemInput } from "@/schemas/pantry-item";
 
 type DraftRow = {
   id: number;
   name: string;
+  originalName: string;
   quantity: string;
   unit: string;
+  originalUnit: string;
+  details: Pick<PantryItemInput, "brand" | "modifiers" | "packageQuantity" | "packageUnit">;
   selected: boolean;
   error: string | null;
 };
@@ -149,8 +152,16 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
       setRows(parsed.data.draft.items.map((item, index) => ({
             id: index,
             name: item.name,
+            originalName: item.name,
             quantity: item.quantity ?? "",
             unit: item.unit ?? "",
+            originalUnit: item.unit ?? "",
+            details: {
+              brand: item.brand,
+              modifiers: item.modifiers,
+              packageQuantity: item.packageQuantity,
+              packageUnit: item.packageUnit,
+            },
             selected: true,
             error: null,
       })));
@@ -190,10 +201,17 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
     const generation = generationRef.current;
     const validationErrors = new Map<number, string>();
     const validItems = selected.flatMap((row) => {
+      const sameName = row.name.trim() === row.originalName.trim();
+      const sameUnit = row.unit.trim() === row.originalUnit.trim();
       const result = pantryItemInputSchema.safeParse({
         name: row.name,
         quantity: row.quantity,
         unit: row.unit,
+        ...(sameName ? { brand: row.details.brand, modifiers: row.details.modifiers } : {}),
+        ...(sameName && sameUnit ? {
+          packageQuantity: row.details.packageQuantity,
+          packageUnit: row.details.packageUnit,
+        } : {}),
       });
       if (!result.success) {
         validationErrors.set(row.id, "Enter a name (up to 200 characters); quantity and unit may be up to 100 characters.");

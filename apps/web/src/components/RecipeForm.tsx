@@ -771,7 +771,7 @@ export default function RecipeForm(props: RecipeFormProps) {
                   Remove
                 </button>
                 <details className="sm:col-span-4">
-                  <summary className="cursor-pointer text-sm font-semibold text-[#35644f]">Matching details (optional)</summary>
+                  <summary className="cursor-pointer text-sm font-semibold text-[#35644f]">Additional Info (optional)</summary>
                   <p className="mt-2 text-xs text-[#6f7a71]">These details help compare ingredients. The name above stays as you entered it.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>

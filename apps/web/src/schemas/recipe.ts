@@ -97,6 +97,44 @@ export const recipeInputRequestSchema = z.preprocess((value) => {
 
 export type RecipeInput = z.infer<typeof recipeInputSchema>;
 
+const videoIngredientSchema = z.preprocess((value) => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const ingredient: Record<string, unknown> = { ...value };
+  for (const field of ["packageQuantity", "packageUnit"] as const) {
+    if (typeof ingredient[field] === "string" && !ingredient[field].trim()) {
+      delete ingredient[field];
+    }
+  }
+  if (!("packageQuantity" in ingredient) || !("packageUnit" in ingredient)) {
+    delete ingredient.packageQuantity;
+    delete ingredient.packageUnit;
+  }
+  return ingredient;
+}, recipeInputSchema.shape.ingredients.element.safeExtend({
+  quantity: z.string().trim().max(100),
+}));
+
+export const videoRecipeDraftSchema = z.object({
+  ...recipeInputSchema.shape,
+  name: z.string().trim().max(200),
+  instructions: z.array(z.string().trim().min(1).max(20000)).max(100),
+  ingredients: z.array(videoIngredientSchema).max(100),
+}).superRefine((recipe, context) => {
+  recipe.ingredients.forEach((ingredient, index) => {
+    if (!hasValidPackageCorrection(ingredient)) {
+      context.addIssue({
+        code: "custom",
+        message: "Package amount and unit must be supplied together",
+        path: ["ingredients", index, "packageQuantity"],
+      });
+    }
+  });
+});
+
+export type VideoRecipeDraft = z.infer<typeof videoRecipeDraftSchema>;
+
 export const recipeFavoriteSchema = z.object({
   isFavorite: z.boolean(),
 }).strict();

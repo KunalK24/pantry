@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  enrichIngredientDetails,
   normalizeGroceryIngredientName,
   normalizeIngredientName,
   parseIngredientDetails,
   titleCaseIngredientName,
 } from "@/lib/ingredient-normalization";
+
+describe("enrichIngredientDetails", () => {
+  it("splits package, brand, and preparation details without rewriting the source name", () => {
+    expect(enrichIngredientDetails({ name: "1 can (15 oz) Aldi garbanzo beans, drained", quantity: "1" }))
+      .toMatchObject({
+        name: "1 can (15 oz) Aldi garbanzo beans, drained",
+        quantity: "1",
+        unit: "can",
+        brand: "Aldi",
+        modifiers: ["drained"],
+        packageQuantity: "15",
+        packageUnit: "oz",
+      });
+  });
+
+  it("fills an amount from source wording, while leaving unsupported amounts blank", () => {
+    expect(enrichIngredientDetails({ name: "2 cans of Black Beans" })).toMatchObject({ quantity: "2", unit: "can" });
+    expect(enrichIngredientDetails({ name: "Black Beans", quantity: "" }).quantity).toBe("");
+  });
+});
 
 describe("parseIngredientDetails", () => {
   it("removes a leading range from the ingredient identity", () => {

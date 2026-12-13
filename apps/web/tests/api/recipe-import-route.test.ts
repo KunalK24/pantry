@@ -10,6 +10,7 @@ vi.mock("@/services/synchronous-import-service", () => ({
 
 import { POST, maxDuration } from "@/app/api/recipe-imports/route";
 import { ImportDeadlineError } from "@/services/synchronous-import-service";
+import { RecipeImportError } from "@/services/recipe-import-service";
 
 const url = "http://localhost/api/recipe-imports";
 const draft = {
@@ -35,6 +36,27 @@ describe("POST /api/recipe-imports", () => {
     expect(run).toHaveBeenCalledWith({ type: "text", text: "Secret recipe text" }, "user-1", importRequest.signal);
     expect(rateLimit).toHaveBeenCalledWith("user-1");
     expect(maxDuration).toBe(120);
+  });
+
+  it("returns an incomplete YouTube draft for review", async () => {
+    const result = {
+      status: "needs_input",
+      draft: { ...draft, ingredients: [{ name: "Bread", quantity: "" }] },
+      missingFields: ["ingredients.0.quantity"],
+      imageCandidate: null,
+      importJobId: null,
+    };
+    run.mockResolvedValue(result);
+    const response = await POST(request({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(result);
+  });
+
+  it("offers text entry when YouTube video analysis cannot find a recipe", async () => {
+    run.mockRejectedValue(new RecipeImportError("invalid_source"));
+    const response = await POST(request({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" }));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain("pasting its recipe text");
   });
 
   it("requires authentication", async () => {

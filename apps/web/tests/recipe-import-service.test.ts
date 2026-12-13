@@ -76,6 +76,91 @@ afterEach(() => {
 });
 
 describe("recipe import service", () => {
+  it("shows parsed ingredient details in a text import draft", async () => {
+    geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({
+      name: "Bean salad",
+      instructions: ["Mix the ingredients."],
+      ingredients: [{ name: "1 can (15 oz) Aldi garbanzo beans, drained", quantity: "1" }],
+    }) });
+    const result = await importRecipe({ type: "text", text: "Bean salad" });
+    if (!("draft" in result)) {throw new Error("Expected a recipe draft");}
+    expect(result.draft.ingredients[0]).toMatchObject({
+      name: "1 can (15 oz) Aldi garbanzo beans, drained",
+      brand: "Aldi",
+      modifiers: ["drained"],
+      packageQuantity: "15",
+      packageUnit: "oz",
+    });
+  });
+
+  it("sends a YouTube Short directly to Gemini without fetching its page", async () => {
+    geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({ ...recipe, isRecipe: true }) });
+    await expect(importRecipe({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz?si=tracking" }))
+      .resolves.toEqual({ draft: recipe, imageCandidate: null });
+    expect(fetchHtml).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(geminiCreate.mock.calls[0][0]).toMatchObject({
+      input: [
+        { type: "text" },
+        { type: "video", uri: "https://www.youtube.com/watch?v=AbC123_-xyz" },
+      ],
+      store: false,
+    });
+  });
+
+  it("returns missing quantities for user review without inventing them", async () => {
+    geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({
+      isRecipe: true,
+      name: "Toast",
+      ingredients: [{ name: "Bread", quantity: "" }],
+      instructions: ["Toast bread."],
+    }) });
+    await expect(importRecipe({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" }))
+      .resolves.toMatchObject({
+        status: "needs_input",
+        draft: { ingredients: [{ name: "Bread", quantity: "" }] },
+        missingFields: ["ingredients.0.quantity"],
+        imageCandidate: null,
+      });
+  });
+
+  it("ignores empty optional package fields in a video extraction", async () => {
+    geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({
+      isRecipe: true,
+      name: "Toast",
+      ingredients: [
+        { name: "Bread", quantity: "2", packageQuantity: "", packageUnit: "" },
+        { name: "Butter", quantity: "", packageQuantity: "", packageUnit: "g" },
+      ],
+      instructions: ["Toast bread."],
+    }) });
+    const result = await importRecipe({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" });
+    expect(result).toMatchObject({ status: "needs_input", missingFields: ["ingredients.1.quantity"] });
+    if (!("draft" in result)) {throw new Error("Expected a recipe draft");}
+    expect(result.draft.ingredients).toEqual([
+      { name: "Bread", quantity: "2" },
+      { name: "Butter", quantity: "" },
+    ]);
+  });
+
+  it("does not send malformed YouTube URLs through the generic page importer", async () => {
+    await expect(importRecipe({ type: "url", url: "https://youtube.com/shorts/bad" }))
+      .rejects.toMatchObject({ code: "invalid_source" });
+    expect(fetchHtml).not.toHaveBeenCalled();
+    expect(geminiCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a video without recipe evidence", async () => {
+    geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({
+      isRecipe: false,
+      name: "",
+      ingredients: [],
+      instructions: [],
+    }) });
+    await expect(importRecipe({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" }))
+      .rejects.toMatchObject({ code: "invalid_source" });
+  });
+
   it("sends a directly acquired URL through Gemini when the HTML parser finds a draft", async () => {
     await expect(importRecipe({ type: "url", url })).resolves.toEqual({ draft: recipe, imageCandidate: null });
     expect(fetchHtml).toHaveBeenCalledWith(url, undefined);

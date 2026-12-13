@@ -28,6 +28,19 @@ describe("synchronous imports", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("returns an incomplete YouTube draft without creating an AiJob", async () => {
+    const result = {
+      status: "needs_input",
+      draft: { ...draft, ingredients: [{ name: "Bread", quantity: "" }] },
+      missingFields: ["ingredients.0.quantity"],
+      imageCandidate: null,
+    };
+    importRecipe.mockResolvedValue(result);
+    await expect(importRecipeSynchronously({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" }, "user-1"))
+      .resolves.toEqual({ ...result, importJobId: null });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("stores only successful source URL image provenance for the owner", async () => {
     const result = { draft, imageCandidate: { kind: "source_url", url: "https://example.com/toast.jpg" } };
     importRecipe.mockResolvedValue(result);

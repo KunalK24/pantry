@@ -67,12 +67,9 @@ function isRecipe(value: unknown): value is MealPlannerRecipe {
     typeof value.id === "string" &&
     "name" in value &&
     typeof value.name === "string" &&
-    "description" in value &&
-    isNullableString(value.description) &&
     "updatedAt" in value &&
     typeof value.updatedAt === "string" &&
     "imageUrl" in value && isNullableString(value.imageUrl) &&
-    "mealType" in value && isNullableString(value.mealType) &&
     "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
     "ingredients" in value &&
     Array.isArray(value.ingredients) &&
@@ -177,6 +174,35 @@ function toPlanInput(meals: DraftMeal[]) {
       mealSlot: meal.mealSlot,
     }];
   });
+}
+
+function PlannedRecipeDetails({
+  recipe,
+  recipeId,
+  weekStart,
+}: {
+  recipe: MealPlannerRecipe | undefined;
+  recipeId: string;
+  weekStart: string;
+}) {
+  return (
+    <div className="min-w-0 flex-1">
+      <Link
+        className="break-words rounded-sm [font-family:Georgia,serif] text-base font-bold leading-snug text-[#24342b] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+        href={`/recipes/${recipeId}?from=meal-planner&week=${weekStart}`}
+      >
+        {recipe?.name ?? "Recipe details unavailable"}
+      </Link>
+      {recipe ? (
+        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-[#78837b]">
+          {recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}
+          <span>
+            {recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}
+          </span>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 export default function MealPlanner() {
@@ -706,11 +732,9 @@ export default function MealPlanner() {
                         ) : (
                           <ol className="mt-3 space-y-2">
                             {slotMeals.map((meal) => (
-                              <li className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-3 py-2" key={meal.key}>
-                                <RecipeThumbnail className="h-14 w-14" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
-                                <Link className="min-w-0 flex-1 break-words rounded-sm [font-family:Georgia,serif] text-base font-bold leading-snug text-[#24342b] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${meal.recipeId}?from=meal-planner&week=${weekStart}`}>
-                                  {recipeById.get(meal.recipeId)?.name ?? "Recipe details unavailable"}
-                                </Link>
+                              <li className="flex min-w-0 items-start gap-3 rounded-lg bg-white p-3" key={meal.key}>
+                                <RecipeThumbnail className="h-16 w-16 shrink-0" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
+                                <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
                                 <button
                                   aria-label={`Remove ${recipeById.get(meal.recipeId)?.name ?? "meal"} from ${slotLabel.toLowerCase()} on ${dayName}`}
                                   className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[#9b4f40] transition-colors hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] disabled:cursor-not-allowed disabled:opacity-50"
@@ -737,11 +761,9 @@ export default function MealPlanner() {
                     <p className="mt-1 text-xs text-[#71502b]">Choose a meal type to place each recipe.</p>
                     <ul className="mt-3 space-y-2">
                       {dayMeals.filter((meal) => meal.mealSlot === null).map((meal) => (
-                        <li className="flex flex-wrap items-center gap-2 rounded-lg bg-white p-2" key={meal.key}>
+                        <li className="flex flex-wrap items-start gap-3 rounded-lg bg-white p-3" key={meal.key}>
                           <RecipeThumbnail className="h-12 w-12" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
-                          <Link className="min-w-0 flex-1 break-words rounded-sm text-sm font-bold text-[#24342b] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${meal.recipeId}?from=meal-planner&week=${weekStart}`}>
-                            {recipeById.get(meal.recipeId)?.name ?? "Recipe details unavailable"}
-                          </Link>
+                          <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
                           <select
                             aria-label={`Meal type for ${recipeById.get(meal.recipeId)?.name ?? "meal"} on ${dayName}`}
                             className="min-h-9 rounded-lg border border-[#ded9cf] bg-white px-2 text-sm text-[#24342b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"

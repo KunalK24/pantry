@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
 import { imageContentError } from "@/lib/image-upload";
+import { enrichIngredientDetails } from "@/lib/ingredient-normalization";
 import {
   pantryExtractionSchema,
   type PantryExtractionInput,
@@ -193,7 +194,13 @@ async function extractWithGemini(
     throw new PantryImportError("invalid_extraction", { cause: parsed.error });
   }
 
-  return parsed.data.items;
+  const enriched = pantryExtractionSchema.safeParse({
+    items: parsed.data.items.map(enrichIngredientDetails),
+  });
+  if (!enriched.success) {
+    throw new PantryImportError("invalid_extraction", { cause: enriched.error });
+  }
+  return enriched.data.items;
 }
 
 export async function extractPantryItems(

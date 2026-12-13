@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import RecipeForm, { type RecipeFormValues, type RecipeImageCandidate } from "@/components/RecipeForm";
 import { MAX_RECIPE_SOURCE_BYTES, prepareRecipeImage } from "@/lib/recipe-import-image";
-import { recipeInputSchema } from "@/schemas/recipe";
+import { recipeInputSchema, videoRecipeDraftSchema } from "@/schemas/recipe";
 import { aiJobIdSchema } from "@/schemas/ai-job";
 
 type ImportRecipeDialogProps = {
@@ -54,7 +54,8 @@ function responseErrorMessage(payload: unknown) {
   return "Unable to import the recipe. Please try again.";
 }
 
-const importResponseSchema = z.object({
+const completeImportResponseSchema = z.object({
+  status: z.undefined().optional(),
   draft: recipeInputSchema,
   imageCandidate: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("source_url"), url: z.url() }),
@@ -62,6 +63,16 @@ const importResponseSchema = z.object({
   ]).nullable(),
   importJobId: aiJobIdSchema.nullable(),
 });
+const importResponseSchema = z.union([
+  completeImportResponseSchema,
+  z.object({
+    status: z.literal("needs_input"),
+    draft: videoRecipeDraftSchema,
+    missingFields: z.array(z.string()),
+    imageCandidate: z.null(),
+    importJobId: z.null(),
+  }),
+]);
 
 function readFileAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -104,6 +115,7 @@ export default function ImportRecipeDialog({
   const preparedImageRef = useRef<File | null>(null);
   const [draft, setDraft] = useState<RecipeFormValues | null>(null);
   const [draftJobId, setDraftJobId] = useState<string | null>(null);
+  const [missingFields, setMissingFields] = useState<string[]>([]);
   const [imageCandidate, setImageCandidate] = useState<RecipeImageCandidate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -182,6 +194,7 @@ export default function ImportRecipeDialog({
     preparedImageRef.current = null;
     setDraft(null);
     setDraftJobId(null);
+    setMissingFields([]);
     setImageCandidate(null);
     setError(null);
     setIsConfirmingDiscard(false);
@@ -249,7 +262,6 @@ export default function ImportRecipeDialog({
       if (!url) {
         throw new Error("Enter a recipe URL before continuing.");
       }
-
       return { type: "url", url };
     }
 
@@ -357,6 +369,7 @@ export default function ImportRecipeDialog({
         return;
       }
       setDraft(result.data.draft);
+      setMissingFields(result.data.status === "needs_input" ? result.data.missingFields : []);
       setDraftJobId(result.data.importJobId);
       setImageCandidate(
         result.data.imageCandidate?.kind === "source_url" && result.data.importJobId
@@ -542,7 +555,7 @@ export default function ImportRecipeDialog({
                   id="recipe-import-disclosure"
                 >
                   {importMode === "url"
-                    ? "We read the recipe page and send its contents and image candidates to Google Gemini. Review the draft and suggested image before saving."
+                    ? "For YouTube videos, Gemini reviews the public video. For recipe pages, we read the page and send its contents to Gemini. Review and complete the draft before saving."
                     : "Recipe sources are sent to Google Gemini for conversion. Review the draft before saving."}
                 </p>
                 {importMode === "image" ? (
@@ -601,7 +614,7 @@ export default function ImportRecipeDialog({
                       setSourceUrl(event.target.value);
                       setError(null);
                     }}
-                    placeholder="https://example.com/recipes/french-toast"
+                    placeholder="Recipe page or public YouTube Short URL"
                     required
                     type="url"
                     value={sourceUrl}
@@ -650,6 +663,11 @@ export default function ImportRecipeDialog({
 
           {draft ? (
             <div className="space-y-6" hidden={step !== "review"}>
+              {missingFields.length > 0 ? (
+                <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-[#56410b]" role="status">
+                  The video left out some recipe details. Fill in the blank fields before saving; no amounts or steps were guessed.
+                </p>
+              ) : null}
               <button
                 className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={isSaving}

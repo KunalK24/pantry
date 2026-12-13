@@ -4,12 +4,22 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View 
 
 import { ApiError, postJson } from "@/api/client";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
-import { isPantryExtractionResponse } from "@/pantry/extraction";
+import { isPantryExtractionResponse, type PantrySuggestion } from "@/pantry/extraction";
 import { isPantryItem, type PantryItem } from "@/pantry/item";
 import { sansFont, serifFont } from "@/theme/typography";
 
 const IMPORT_TIMEOUT_MS = 100_000;
-type DraftRow = { id: number; name: string; quantity: string; unit: string; selected: boolean; error: string | null };
+type DraftRow = {
+  id: number;
+  name: string;
+  originalName: string;
+  quantity: string;
+  unit: string;
+  originalUnit: string;
+  details: Pick<PantrySuggestion, "brand" | "modifiers" | "packageQuantity" | "packageUnit">;
+  selected: boolean;
+  error: string | null;
+};
 
 export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized }: {
   token: string;
@@ -65,7 +75,13 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
         type: "image", image: { mimeType: "image/jpeg", data: photo.data },
       }, isPantryExtractionResponse, token, IMPORT_TIMEOUT_MS);
       setRows(result.draft.items.map((item, id) => ({
-        id, name: item.name, quantity: item.quantity ?? "", unit: item.unit ?? "", selected: true, error: null,
+        id, name: item.name, originalName: item.name,
+        quantity: item.quantity ?? "", unit: item.unit ?? "", originalUnit: item.unit ?? "",
+        details: {
+          brand: item.brand, modifiers: item.modifiers,
+          packageQuantity: item.packageQuantity, packageUnit: item.packageUnit,
+        },
+        selected: true, error: null,
       })));
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) { onUnauthorized(); return; }
@@ -113,6 +129,14 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
             name: row.name.trim().replace(/\s+/gu, " "),
             ...(row.quantity.trim() ? { quantity: row.quantity.trim() } : {}),
             ...(row.unit.trim() ? { unit: row.unit.trim() } : {}),
+            ...(row.name.trim() === row.originalName.trim() ? {
+              brand: row.details.brand,
+              modifiers: row.details.modifiers,
+            } : {}),
+            ...(row.name.trim() === row.originalName.trim() && row.unit.trim() === row.originalUnit.trim() ? {
+              packageQuantity: row.details.packageQuantity,
+              packageUnit: row.details.packageUnit,
+            } : {}),
           }, isPantryItem, token);
           created.push(item);
           savedIds.add(row.id);

@@ -10,6 +10,7 @@ import AddPantryItemForm from "@/components/AddPantryItemForm";
 import EditPantryItemForm from "@/components/EditPantryItemForm";
 import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
 import { isPantryItem, isPantryResponse, pantryLocations, type PantryItem } from "@/pantry/item";
+import { formatPantryItemDescription } from "@/pantry/display";
 import { sansFont, serifFont } from "@/theme/typography";
 
 function expirationLabel(expiresOn: string) {
@@ -211,16 +212,13 @@ export default function PantryScreen({ session }: { session: Session }) {
           <View style={styles.item}>
             <View style={styles.itemCopy}>
               <Text style={styles.itemName} numberOfLines={2}>
-                {item.quantity ? <Text style={styles.itemAmount}>{[item.quantity, item.unit].filter(Boolean).join(" ")} </Text> : null}{item.name}
+                {formatPantryItemDescription(item)}
               </Text>
-              <View style={styles.itemMetaRow}>
-                {item.packageQuantity && item.packageUnit ? <Text style={styles.itemMeta} numberOfLines={2}>{item.packageQuantity} {item.packageUnit} each</Text> : null}
-                {item.expiresOn && item.expiresOn <= cutoffKey ? <Text style={[
+              {item.expiresOn && item.expiresOn <= cutoffKey ? <View style={styles.itemMetaRow}><Text style={[
                   styles.itemExpiry, item.expiresOn < todayKey ? styles.expired : styles.expiringSoon,
                 ]}>
                   {item.expiresOn < todayKey ? "Expired" : "Expires"} {expirationLabel(item.expiresOn)}
-                </Text> : null}
-              </View>
+                </Text></View> : null}
             </View>
             <View style={styles.itemActions}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} disabled={itemBusy}
@@ -331,13 +329,11 @@ const styles = StyleSheet.create({
   item: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e5e1d8", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 8, marginBottom: 10, minHeight: 70, paddingLeft: 14, paddingRight: 6, paddingVertical: 8 },
   itemCopy: { flex: 1, gap: 3, minWidth: 0 },
   itemName: { color: "#24342b", fontFamily: serifFont, fontSize: 18, fontWeight: "700", lineHeight: 22 },
-  itemAmount: { color: "#526354", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   itemActions: { flexDirection: "row", gap: 0 },
   itemAction: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
   itemActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700", paddingHorizontal: 4 },
   removeActionText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 14, fontWeight: "700", paddingHorizontal: 4 },
   itemMetaRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  itemMeta: { color: "#526354", fontFamily: sansFont, fontSize: 14, lineHeight: 19 },
   itemExpiry: { borderRadius: 6, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 6, paddingVertical: 2 },
   expired: { backgroundColor: "#f8e9e5", color: "#9b4f40" },
   expiringSoon: { backgroundColor: "#fff3df", color: "#946326" },

@@ -368,6 +368,28 @@ export function parseIngredientDetails(
   };
 }
 
+export function enrichIngredientDetails<T extends IngredientDetailsInput & { name: string }>(ingredient: T) {
+  const parsed = parseIngredientDetails(ingredient.name, {
+    quantity: ingredient.quantity || undefined,
+    unit: ingredient.unit || undefined,
+    brand: ingredient.brand || undefined,
+    modifiers: ingredient.modifiers?.length ? ingredient.modifiers : undefined,
+    packageQuantity: ingredient.packageQuantity && ingredient.packageUnit ? ingredient.packageQuantity : undefined,
+    packageUnit: ingredient.packageQuantity && ingredient.packageUnit ? ingredient.packageUnit : undefined,
+  });
+
+  return {
+    ...ingredient,
+    ...(!ingredient.quantity && parsed.quantity ? { quantity: parsed.quantity } : {}),
+    ...(!ingredient.unit && parsed.unit ? { unit: parsed.unit } : {}),
+    ...(parsed.brand ? { brand: parsed.brand } : {}),
+    ...(parsed.modifiers.length ? { modifiers: parsed.modifiers } : {}),
+    ...(parsed.packageQuantity && parsed.packageUnit
+      ? { packageQuantity: parsed.packageQuantity, packageUnit: parsed.packageUnit }
+      : {}),
+  };
+}
+
 function isPrepInstructionSuffix(value: string): boolean {
   const normalizedSuffix = normalizeWhitespace(value).toLowerCase();
 

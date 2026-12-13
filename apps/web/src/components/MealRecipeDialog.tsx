@@ -6,10 +6,8 @@ import RecipeThumbnail from "@/components/RecipeThumbnail";
 export type MealPlannerRecipe = {
   id: string;
   name: string;
-  description: string | null;
   updatedAt: string;
   imageUrl: string | null;
-  mealType: string | null;
   timeMinutes: number | null;
   ingredients: Array<{
     name: string;
@@ -147,12 +145,10 @@ export default function MealRecipeDialog({
                     <p className="text-sm font-bold text-[#24342b]">
                       {recipe.name}
                     </p>
-                    {recipe.description ? (
-                      <p className="mt-1 line-clamp-2 text-sm text-[#6f7a71]">
-                        {recipe.description}
-                      </p>
-                    ) : null}
-                    <p className="mt-1 text-xs font-semibold text-[#78837b]">{[recipe.mealType, recipe.timeMinutes ? `${recipe.timeMinutes} min` : null, `${recipe.ingredients.length} ingredients`].filter(Boolean).join(" · ")}</p>
+                    <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-[#78837b]">
+                      {recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}
+                      <span>{recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}</span>
+                    </p>
                   </div>
                   <button
                     className="min-h-10 rounded-xl bg-[#e8f0e8] px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#dcebdd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"

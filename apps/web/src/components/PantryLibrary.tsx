@@ -8,6 +8,7 @@ import ActionIcon from "@/components/ActionIcon";
 import CreatePantryItemDialog from "@/components/CreatePantryItemDialog";
 import EditPantryItemDialog from "@/components/EditPantryItemDialog";
 import { PANTRY_LOCATIONS } from "@/components/PantryItemForm";
+import { formatPantryItemDescription } from "@/lib/pantry-item-display";
 
 type PantryItemSummary = {
   id: string;
@@ -15,6 +16,7 @@ type PantryItemSummary = {
   quantity: string | null;
   unit: string | null;
   brand?: string | null;
+  modifiers?: string[];
   packageQuantity?: string | null;
   packageUnit?: string | null;
   location: string | null;
@@ -37,6 +39,7 @@ function isPantryItemSummary(value: unknown): value is PantryItemSummary {
     "unit" in value &&
     (typeof value.unit === "string" || value.unit === null) &&
     (!("brand" in value) || typeof value.brand === "string" || value.brand === null) &&
+    (!("modifiers" in value) || Array.isArray(value.modifiers) && value.modifiers.every((part) => typeof part === "string")) &&
     (!("packageQuantity" in value) || typeof value.packageQuantity === "string" || value.packageQuantity === null) &&
     (!("packageUnit" in value) || typeof value.packageUnit === "string" || value.packageUnit === null) &&
     "location" in value &&
@@ -381,7 +384,7 @@ export default function PantryLibrary({
                           onClick={() => setEditingItem(item)}
                           type="button"
                         >
-                          {item.quantity ? <span className="text-[#35644f]">{[item.quantity, item.unit].filter(Boolean).join(" ")} </span> : null}{item.name}
+                          {formatPantryItemDescription(item)}
                         </button>
                       </h2>
                       {item.expiresOn ? <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${isExpired ? "bg-[#f8ebe5] text-[#9b4f40]" : isExpiringSoon ? "bg-[#fff1d8] text-[#946326]" : "bg-[#f1f3ed] text-[#69766c]"}`}>
@@ -414,9 +417,6 @@ export default function PantryLibrary({
                         </button>
                       </div>
                     </div>
-                    {item.packageQuantity && item.packageUnit ? <dl className="border-t border-[#ebe9e1] bg-[#fbfaf6] px-4 py-2">
-                      {item.packageQuantity && item.packageUnit ? <div className="min-w-0"><dt className="text-xs font-bold uppercase tracking-[0.12em] text-[#7b857d]">Package size</dt><dd className="mt-1 text-sm font-semibold text-[#35483b]">{item.packageQuantity} {item.packageUnit} each</dd></div> : null}
-                    </dl> : null}
                   </li>
                 );
               })}

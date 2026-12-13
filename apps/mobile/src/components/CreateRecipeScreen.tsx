@@ -23,12 +23,13 @@ const emptyIngredient = (id: number): IngredientDraft => ({
   modifiers: [], packageQuantity: null, packageUnit: null,
 });
 
-export default function CreateRecipeScreen({ session, initialRecipe, importDraft, onBack, imageCandidateAvailable = false }: {
+export default function CreateRecipeScreen({ session, initialRecipe, importDraft, onBack, imageCandidateAvailable = false, importNeedsInput = false }: {
   session: Session;
   initialRecipe?: RecipeDetail;
   importDraft?: RecipeImportDraft;
   onBack?: () => void;
   imageCandidateAvailable?: boolean;
+  importNeedsInput?: boolean;
 }) {
   const { clearSession } = useAuth();
   const source = initialRecipe ?? importDraft;
@@ -138,6 +139,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         </Pressable>}
         <Text style={styles.title}>{initialRecipe ? "Edit recipe" : importDraft ? "Review imported recipe" : "New recipe"}</Text>
         {importDraft ? <Text style={styles.label}>Check every field before saving. The imported recipe stays a draft until you save it.</Text> : null}
+        {importNeedsInput ? <Text style={styles.label}>The video left out some recipe details. Fill in blank fields before saving; no amounts or steps were guessed.</Text> : null}
         {imageCandidateAvailable ? <Text style={styles.label}>A source image was found but will not be saved with this recipe.</Text> : null}
         <Text style={styles.heading}>Basics</Text>
         <View style={styles.section}>

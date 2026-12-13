@@ -2,6 +2,7 @@ import { requireAuth } from "@/lib/auth";
 import { checkImportRateLimit } from "@/lib/import-rate-limit";
 import { imageDataError, MAX_IMAGE_REQUEST_BYTES } from "@/lib/image-upload";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
+import { isYoutubeHost } from "@/lib/youtube-video-url";
 import { recipeInputRequestSchema } from "@/schemas/recipe";
 import { RecipeImportError } from "@/services/recipe-import-service";
 import { ImportDeadlineError, importRecipeSynchronously } from "@/services/synchronous-import-service";
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       );
     }
   }
+  const isYoutubeImport = parsed.data.type === "url" && isYoutubeHost(parsed.data.url);
   const rateLimit = await checkImportRateLimit(auth.user.id);
   if (rateLimit.status === "limited") {
     return Response.json(
@@ -66,8 +68,14 @@ export async function POST(request: Request) {
     if (error instanceof RecipeImportError) {
       if (error.code === "rate_limited") { return Response.json({ error: "Recipe provider is busy. Please try again." }, { status: 429 }); }
       if (error.code === "not_configured") { return Response.json({ error: "Recipe import is unavailable" }, { status: 503 }); }
-      if (error.code === "invalid_source" || error.code === "source_access_denied") { return Response.json({ error: "Recipe source could not be accessed" }, { status: 422 }); }
-      return Response.json({ error: "Recipe import failed. Please try again." }, { status: 502 });
+      if (error.code === "invalid_source" || error.code === "source_access_denied") {
+        return Response.json({ error: isYoutubeImport
+          ? "Could not read a recipe from that public YouTube video. Try pasting its recipe text."
+          : "Recipe source could not be accessed" }, { status: 422 });
+      }
+      return Response.json({ error: isYoutubeImport
+        ? "Unable to analyze that YouTube video. Try again or paste its recipe text."
+        : "Recipe import failed. Please try again." }, { status: 502 });
     }
     throw error;
   }

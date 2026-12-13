@@ -21,6 +21,8 @@ export type RecipeImportResponse = {
   draft: RecipeImportDraft;
   imageCandidate: { kind: "source_url"; url: string } | { kind: "source_upload" } | null;
   importJobId: string | null;
+  status?: "needs_input";
+  missingFields?: string[];
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -29,7 +31,8 @@ const isOptionalString = (value: unknown) => value === undefined || typeof value
 const isOptionalNullableString = (value: unknown) => value === undefined || value === null || typeof value === "string";
 
 export function isRecipeImportResponse(value: unknown): value is RecipeImportResponse {
-  if (!isObject(value) || !isObject(value.draft)) return false;
+  if (!isObject(value)) return false;
+  if (!isObject(value.draft)) return false;
   const draft = value.draft;
   if (typeof draft.name !== "string" || !isOptionalString(draft.description) ||
     !(draft.mealType === undefined || draft.mealType === null ||
@@ -43,6 +46,10 @@ export function isRecipeImportResponse(value: unknown): value is RecipeImportRes
       (item.modifiers === undefined || Array.isArray(item.modifiers) && item.modifiers.every((part) => typeof part === "string")) &&
       isOptionalNullableString(item.packageQuantity) && isOptionalNullableString(item.packageUnit))) return false;
   if (!(value.importJobId === null || typeof value.importJobId === "string")) return false;
+  if (value.status !== undefined && value.status !== "needs_input") return false;
+  if (value.status === "needs_input" &&
+    (!Array.isArray(value.missingFields) || !value.missingFields.every((field: unknown) => typeof field === "string") ||
+      value.importJobId !== null || value.imageCandidate !== null)) return false;
   return value.imageCandidate === null || isObject(value.imageCandidate) && (
     value.imageCandidate.kind === "source_upload" ||
     value.imageCandidate.kind === "source_url" && typeof value.imageCandidate.url === "string"
