@@ -7,7 +7,9 @@ export function youtubeVideoUrl(raw: string): string | null {
   } catch {
     return null;
   }
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) {
+  // A plain origin prefix excludes URL credentials; host equality excludes custom ports.
+  if (!["http:", "https:"].includes(url.protocol) ||
+    !url.href.startsWith(`${url.origin}/`) || url.host !== url.hostname) {
     return null;
   }
 

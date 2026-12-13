@@ -16,6 +16,7 @@ describe("YouTube video URL", () => {
     "https://youtube.com/shorts/invalid",
     "https://youtube.com/playlist?list=AbC123_-xyz",
     "https://youtube.com.evil.example/shorts/AbC123_-xyz",
+    "https://user@youtube.com/shorts/AbC123_-xyz",
     "https://user:password@youtube.com/shorts/AbC123_-xyz",
     "https://youtube.com:8443/shorts/AbC123_-xyz",
   ])("rejects a URL that is not a supported video: %s", (raw) => {
