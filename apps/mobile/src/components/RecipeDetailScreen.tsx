@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, deleteJson, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { getActiveGroceryListId } from "@/components/GroceryListScreen";
+import CookedMealAction from "@/components/CookedMealAction";
 import RecipeCover from "@/components/RecipeCover";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@/grocery/list";
 import { availabilityNote, isPantryRecipeRecommendationsResponse, type IngredientAvailability } from "@/recipes/recommendations";
@@ -22,6 +23,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token)?.ingredientAvailabilityByRecipe[id] ?? null);
   const [availabilityRecipeId, setAvailabilityRecipeId] = useState(id);
   const [availabilityError, setAvailabilityError] = useState(false);
+  const [pantryVersion, setPantryVersion] = useState(0);
   const [loading, setLoading] = useState(() => !peekJson(recipePath, isRecipeDetail, session.token));
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -83,7 +85,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   useFocusEffect(useCallback(() => {
     if (invalidId) return;
     let active = true;
-    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token).then(
+    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token, pantryVersion > 0).then(
       (result) => {
         if (!active) return;
         setIngredientAvailability(result.ingredientAvailabilityByRecipe[id] ?? null);
@@ -97,7 +99,8 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       },
     );
     return () => { active = false; };
-  }, [clearSession, id, invalidId, session.token]));
+    // Changing pantryVersion reloads availability after cooking or undoing.
+  }, [clearSession, id, invalidId, pantryVersion, session.token]));
 
   function retry() {
     setRecipe(null);
@@ -302,6 +305,11 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         })}
         <Text style={styles.heading}>Instructions</Text>
         {recipe.instructions.map((step, index) => <Text key={index} style={styles.line}>{index + 1}. {step}</Text>)}
+        <View style={styles.cooked}>
+          <Text style={styles.description}>Finished cooking? Take what you used out of your pantry.</Text>
+          <CookedMealAction key={recipe.id} recipeId={recipe.id} recipeName={recipe.name} session={session}
+            onPantryChange={() => setPantryVersion((current) => current + 1)} />
+        </View>
       </View> : null}
     </ScrollView>
   </SafeAreaView>;
@@ -336,6 +344,7 @@ const styles = StyleSheet.create({
   disabledAction: { opacity: 0.5 },
   meta: { color: "#3e5b48", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
   description: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
+  cooked: { borderTopColor: "#dce3d7", borderTopWidth: 1, gap: 12, marginTop: 10, paddingTop: 18 },
   heading: { color: "#244c38", fontFamily: serifFont, fontSize: 24, fontWeight: "700", marginTop: 10 },
   line: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
   ingredientRow: { gap: 2 },

@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
+import CookedMealAction from "@/components/CookedMealAction";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import IngredientAvailabilityNote from "@/components/IngredientAvailabilityNote";
 import { usePantryAvailability } from "@/hooks/usePantryAvailability";
@@ -315,6 +316,10 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
                   ))}
                 </ol>
               ) : <p className="mt-4 text-sm text-[#6f7a71]">No instructions added.</p>}
+              <div className="mt-8 border-t border-[#e5e1d8] pt-6">
+                <p className="mb-3 text-sm text-[#6f7a71]">Finished cooking? Take what you used out of your pantry.</p>
+                <CookedMealAction key={recipe.id} onPantryChange={pantry.retry} recipeId={recipe.id} recipeName={recipe.name} />
+              </div>
             </section>
           </div>
         </article>

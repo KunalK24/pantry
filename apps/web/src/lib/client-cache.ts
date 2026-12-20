@@ -119,6 +119,9 @@ function affectedPaths(path: string): string[] {
   if (path.startsWith("/api/pantry-items") || path.startsWith("/api/pantry-extractions")) {
     return ["/api/pantry-items", "/api/recipe-recommendations", "/api/grocery-lists"];
   }
+  if (path.startsWith("/api/cooked-meals")) {
+    return ["/api/pantry-items", "/api/recipe-recommendations", "/api/grocery-lists", "/api/weekly-plans"];
+  }
   if (path.startsWith("/api/weekly-plans")) {
     return ["/api/weekly-plans"];
   }

@@ -6,17 +6,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import CookedMealAction from "@/components/CookedMealAction";
 import RecipeCover from "@/components/RecipeCover";
 import { isGroceryListsResponse, type GroceryListSummary } from "@/grocery/list";
 import { currentWeekStart, isWeeklyPlanResponse, mealSlots, type PlannedMeal } from "@/meal-planner/plan";
 import { isPantryResponse, type PantryItem } from "@/pantry/item";
+import { localDateKey } from "@/recipes/cooking";
 import { isPantryRecipeRecommendationsResponse, type IngredientAvailability, type PantryRecipeRecommendationsResponse } from "@/recipes/recommendations";
 import { isRecipeList, type RecipeSummary } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
-
-function localDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function dateLabel(value: string): string {
   const [year, month, day] = value.split("-").map(Number);
@@ -26,13 +24,10 @@ function dateLabel(value: string): string {
 function availabilitySummary(rows: IngredientAvailability[] | undefined): string {
   if (!rows?.length) return "Availability needs review";
   if (rows.every((row) => row.status === "full")) return "Ready to cook · ingredients on hand";
-  const needed = rows.filter((row) => row.status === "partial" || row.status === "missing");
+  const needed = rows.filter((row) => row.status === "partial" || row.status === "missing").length;
+  if (needed) return `Need ${needed} ${needed === 1 ? "ingredient" : "ingredients"}`;
   const unknown = rows.filter((row) => row.status === "unknown").length;
-  const names = needed.slice(0, 2).map((row) => row.name).join(", ");
-  return [
-    needed.length ? `Need ${needed.length} ${needed.length === 1 ? "ingredient" : "ingredients"}${names ? `: ${names}${needed.length > 2 ? "…" : ""}` : ""}` : "",
-    unknown ? `${unknown} ${unknown === 1 ? "amount needs" : "amounts need"} review` : "",
-  ].filter(Boolean).join(" · ");
+  return `${unknown} ${unknown === 1 ? "amount needs" : "amounts need"} review`;
 }
 
 export default function HomeScreen({ session }: { session: Session }) {
@@ -139,16 +134,25 @@ export default function HomeScreen({ session }: { session: Session }) {
           </View> : todayMeals.map((meal) => {
             const recipe = recipeById.get(meal.recipeId);
             if (!recipe) return <View key={meal.id} style={styles.recipeCard}><Text style={styles.recipeName}>Recipe unavailable</Text><Link href="/meal-planner" asChild><Pressable accessibilityRole="button" style={styles.textAction}><Text style={styles.linkText}>Review meal plan →</Text></Pressable></Link></View>;
-            return <Link key={meal.id} href={{ pathname: "/recipes/[id]", params: { id: recipe.id } }} asChild>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Open ${recipe.name}`} style={styles.recipeCard}>
-                <RecipeCover recipe={recipe} token={session.token} />
-                <View style={styles.recipeCopy}>
-                  <Text style={styles.recipeLabel}>{meal.mealSlot ? meal.mealSlot.toUpperCase() : "UNASSIGNED"}{recipe.timeMinutes ? ` · ${recipe.timeMinutes} MIN` : ""}</Text>
-                  <Text style={styles.recipeName}>{recipe.name}</Text>
-                  <Text style={styles.recipeAvailability}>{discovery ? availabilitySummary(discovery.ingredientAvailabilityByRecipe[recipe.id]) : "Pantry availability unavailable"}</Text>
-                </View>
-              </Pressable>
-            </Link>;
+            return <View key={meal.id} style={styles.mealCard}>
+              <Link href={{ pathname: "/recipes/[id]", params: { id: recipe.id } }} asChild>
+                <Pressable accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                  <RecipeCover recipe={recipe} token={session.token} style={styles.mealCover} />
+                </Pressable>
+              </Link>
+              <View style={styles.mealCopy}>
+                <Link href={{ pathname: "/recipes/[id]", params: { id: recipe.id } }} asChild>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Open ${recipe.name}`} style={styles.mealLink}>
+                    <Text style={styles.recipeLabel}>{meal.mealSlot ? meal.mealSlot.toUpperCase() : "UNASSIGNED"}{recipe.timeMinutes ? ` · ${recipe.timeMinutes} MIN` : ""}</Text>
+                    <Text style={styles.recipeName}>{recipe.name}</Text>
+                    {meal.cookedMealId ? null : <Text style={styles.mealAvailability}>{discovery ? availabilitySummary(discovery.ingredientAvailabilityByRecipe[recipe.id]) : "Pantry availability unavailable"}</Text>}
+                  </Pressable>
+                </Link>
+                <CookedMealAction recipeId={recipe.id} recipeName={recipe.name} session={session} initialCookedMealId={meal.cookedMealId}
+                  plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }}
+                  onPantryChange={() => setReload((value) => value + 1)} />
+              </View>
+            </View>;
           })}
       </View>
 
@@ -170,7 +174,7 @@ export default function HomeScreen({ session }: { session: Session }) {
               {recipe ? <RecipeCover recipe={recipe} token={session.token} /> : null}
               <View style={styles.recipeCopy}>
                 <Text style={styles.recipeName}>{match.name}</Text>
-                <Text style={styles.recipeAvailability}>{match.pantryCoveredNames.length}/{match.total} ingredients on hand{match.missingNames.length ? ` · Need ${match.missingNames.slice(0, 2).join(", ")}${match.missingNames.length > 2 ? "…" : ""}` : ""}</Text>
+                <Text style={styles.recipeAvailability}>{match.pantryCoveredNames.length}/{match.total} ingredients on hand</Text>
               </View>
             </Pressable>
           </Link>;
@@ -227,6 +231,11 @@ const styles = StyleSheet.create({
   body: { color: "#526354", fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   hint: { color: "#6f7a71", fontFamily: sansFont, fontSize: 13, lineHeight: 18 },
   recipeCard: { backgroundColor: "#ffffff", borderColor: "#e5e1d8", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, minHeight: 98, padding: 12 },
+  mealCard: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e5e1d8", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 16, padding: 14 },
+  mealCover: { height: 78, width: 104 },
+  mealCopy: { flex: 1, gap: 10, minWidth: 0 },
+  mealLink: { gap: 5 },
+  mealAvailability: { color: "#285843", fontFamily: sansFont, fontSize: 13, fontWeight: "700", lineHeight: 18 },
   recipeCopy: { flex: 1, gap: 4, justifyContent: "center", minWidth: 0 },
   recipeLabel: { color: "#c5745a", fontFamily: sansFont, fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
   recipeName: { color: "#24342b", fontFamily: serifFont, fontSize: 18, fontWeight: "700" },

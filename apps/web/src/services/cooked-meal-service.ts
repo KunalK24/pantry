@@ -1,0 +1,236 @@
+import { randomUUID } from "node:crypto";
+
+import { z } from "zod";
+
+import { Prisma } from "@/generated/prisma/client";
+import { calculateCookingPreview, isValidRemainingAmount, isZeroQuantity, restorePantryAmount } from "@/lib/cooking";
+import { formatIngredientQuantity } from "@/lib/grocery-list";
+import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
+import { prisma } from "@/lib/prisma";
+import type { CookedMealInput, CookPreviewQuery } from "@/schemas/cooked-meal";
+import { formatWeekStart } from "@/schemas/weekly-plan";
+import { listPantryItems } from "@/services/pantry-item-service";
+import { getRecipeById, RecipeNotFoundError } from "@/services/recipe-service";
+import { getWeeklyPlan } from "@/services/weekly-plan-service";
+
+export class CookedMealNotFoundError extends Error {}
+export class CookedMealInvalidAmountError extends Error {}
+export class CookedMealPantryChangedError extends Error {}
+export class CookedMealAlreadyCookedError extends Error {}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const pantrySnapshotSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  normalizedName: z.string(),
+  quantity: z.string().nullable(),
+  unit: z.string().nullable(),
+  brand: z.string().nullable(),
+  modifiers: z.array(z.string()),
+  packageQuantity: z.string().nullable(),
+  packageUnit: z.string().nullable(),
+  location: z.string().nullable(),
+  expiresOn: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+const pantryChangesSchema = z.array(z.object({
+  before: pantrySnapshotSchema,
+  /** Null when the item was used up and removed. */
+  after: z.object({ quantity: z.string(), unit: z.string().nullable() }).nullable(),
+}));
+
+type PantryChanges = z.infer<typeof pantryChangesSchema>;
+
+/** Split a calendar date into its week's Monday and the day's offset from it. */
+function planDay(date: string) {
+  const plannedDate = new Date(`${date}T00:00:00.000Z`);
+  const dayOffset = (plannedDate.getUTCDay() + 6) % 7;
+  return { plannedDate, dayOffset, weekStart: new Date(plannedDate.getTime() - dayOffset * DAY_MS) };
+}
+
+async function findUncookedMeal(userId: string, recipeId: string, date: string) {
+  const { dayOffset, weekStart } = planDay(date);
+  const plan = await getWeeklyPlan(userId, formatWeekStart(weekStart));
+  return plan?.meals.find((meal) =>
+    meal.recipeId === recipeId && meal.dayOffset === dayOffset && meal.cookedMealId === null);
+}
+
+export async function getCookingPreview(userId: string, recipeId: string, query: CookPreviewQuery) {
+  const { date } = query;
+  const [recipe, pantryItems, plannedMeal] = await Promise.all([
+    getRecipeById(userId, recipeId),
+    listPantryItems(userId),
+    date ? findUncookedMeal(userId, recipeId, date) : undefined,
+  ]);
+  const servings = recipe.servings ? query.servings ?? plannedMeal?.plannedServings ?? recipe.servings : null;
+  const multiplier = groceryRecipeMultipliers([{ recipeId, plannedServings: servings }], [recipe]).get(recipeId)!;
+
+  return {
+    // Sent back when the meal is recorded, so that retrying cannot use up stock twice.
+    cookedMealId: randomUUID(),
+    recipeId,
+    servings,
+    plannedMeal: date && plannedMeal ? { date, mealSlot: plannedMeal.mealSlot } : null,
+    ...calculateCookingPreview(recipe, pantryItems, multiplier),
+  };
+}
+
+/** A planned meal can be cooked once, even if the same recipe is planned twice in one slot. */
+async function assertPlannedMealIsUncooked(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  recipeId: string,
+  { date, mealSlot }: NonNullable<CookedMealInput["plannedMeal"]>,
+) {
+  const { plannedDate, dayOffset, weekStart } = planDay(date);
+  const planned = await transaction.plannedMeal.count({
+    where: { recipeId, dayOffset, mealSlot, weeklyPlan: { userId, weekStart } },
+  });
+  const cooked = await transaction.cookedMeal.count({ where: { userId, recipeId, plannedDate, mealSlot } });
+  if (cooked >= planned) {
+    throw new CookedMealAlreadyCookedError();
+  }
+}
+
+async function applyPantryChanges(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  items: CookedMealInput["items"],
+): Promise<PantryChanges> {
+  const pantryItems = await transaction.pantryItem.findMany({
+    where: { userId, id: { in: items.map((item) => item.pantryItemId) } },
+  });
+  const pantryItemById = new Map(pantryItems.map((item) => [item.id, item]));
+  const changes: PantryChanges = [];
+
+  for (const item of items) {
+    const pantryItem = pantryItemById.get(item.pantryItemId);
+    if (!pantryItem || pantryItem.unit !== item.expectedUnit ||
+      formatIngredientQuantity(pantryItem.quantity) !== formatIngredientQuantity(item.expectedQuantity)) {
+      throw new CookedMealPantryChangedError();
+    }
+    const remaining = { quantity: item.quantity, unit: item.unit || null };
+    if (!isValidRemainingAmount(pantryItem, remaining)) {
+      throw new CookedMealInvalidAmountError(
+        `Enter how much ${pantryItem.name} is left, such as 2 or 1/2. It can't be more than you had.`,
+      );
+    }
+
+    const isUsedUp = isZeroQuantity(remaining.quantity);
+    const after = isUsedUp ? null : {
+      quantity: formatIngredientQuantity(remaining.quantity) ?? remaining.quantity,
+      unit: remaining.unit,
+    };
+    if (after) {
+      await transaction.pantryItem.update({ where: { id: pantryItem.id, userId }, data: after });
+    } else {
+      await transaction.pantryItem.delete({ where: { id: pantryItem.id, userId } });
+    }
+    changes.push({
+      before: pantrySnapshotSchema.parse({
+        ...pantryItem,
+        expiresOn: pantryItem.expiresOn?.toISOString() ?? null,
+        createdAt: pantryItem.createdAt.toISOString(),
+      }),
+      after,
+    });
+  }
+
+  return changes;
+}
+
+export async function recordCookedMeal(userId: string, input: CookedMealInput) {
+  try {
+    return await prisma.$transaction(async (transaction) => {
+      const recipe = await transaction.recipe.findFirst({
+        where: { id: input.recipeId, userId },
+        select: { id: true },
+      });
+      if (!recipe) {
+        throw new RecipeNotFoundError(input.recipeId);
+      }
+      const repeated = await transaction.cookedMeal.findFirst({
+        where: { id: input.id, userId },
+        select: { id: true },
+      });
+      if (repeated) {
+        return repeated;
+      }
+
+      if (input.plannedMeal) {
+        await assertPlannedMealIsUncooked(transaction, userId, input.recipeId, input.plannedMeal);
+      }
+      const changes = await applyPantryChanges(transaction, userId, input.items);
+
+      return transaction.cookedMeal.create({
+        data: {
+          id: input.id,
+          userId,
+          recipeId: input.recipeId,
+          servings: input.servings,
+          plannedDate: input.plannedMeal ? planDay(input.plannedMeal.date).plannedDate : null,
+          mealSlot: input.plannedMeal?.mealSlot ?? null,
+          changes,
+        },
+        select: { id: true },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    // The same request, or another change to this pantry, won the race.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2025", "P2034"].includes(error.code)) {
+      const repeated = await prisma.cookedMeal.findFirst({ where: { id: input.id, userId }, select: { id: true } });
+      if (repeated) {
+        return repeated;
+      }
+      throw new CookedMealPantryChangedError();
+    }
+    throw error;
+  }
+}
+
+/** Put back what a cooked meal used. Items changed in a way that cannot be merged are left alone and named. */
+export async function undoCookedMeal(userId: string, id: string): Promise<{ unrestoredNames: string[] }> {
+  try {
+    return await prisma.$transaction(async (transaction) => {
+      const cookedMeal = await transaction.cookedMeal.findFirst({
+        where: { id, userId },
+        select: { changes: true },
+      });
+      if (!cookedMeal) {
+        throw new CookedMealNotFoundError();
+      }
+
+      const unrestoredNames: string[] = [];
+      for (const { before, after } of pantryChangesSchema.parse(cookedMeal.changes)) {
+        const current = await transaction.pantryItem.findFirst({ where: { id: before.id, userId } });
+        if (!after && !current) {
+          await transaction.pantryItem.create({
+            data: {
+              ...before,
+              userId,
+              expiresOn: before.expiresOn ? new Date(before.expiresOn) : null,
+              createdAt: new Date(before.createdAt),
+            },
+          });
+          continue;
+        }
+        const restored = current && after ? restorePantryAmount(current, before, after) : null;
+        if (!restored) {
+          unrestoredNames.push(before.name);
+          continue;
+        }
+        await transaction.pantryItem.update({ where: { id: before.id, userId }, data: restored });
+      }
+
+      await transaction.cookedMeal.delete({ where: { id, userId } });
+      return { unrestoredNames };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2025", "P2034"].includes(error.code)) {
+      throw new CookedMealPantryChangedError();
+    }
+    throw error;
+  }
+}

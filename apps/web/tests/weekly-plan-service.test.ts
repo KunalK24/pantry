@@ -10,6 +10,7 @@ const {
   deleteMealsMock,
   createMealsMock,
   findSavedWeeklyPlanMock,
+  findCookedMealsMock,
 } = vi.hoisted(() => ({
   findWeeklyPlanMock: vi.fn(),
   transactionMock: vi.fn(),
@@ -20,12 +21,16 @@ const {
   deleteMealsMock: vi.fn(),
   createMealsMock: vi.fn(),
   findSavedWeeklyPlanMock: vi.fn(),
+  findCookedMealsMock: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     weeklyPlan: {
       findUnique: findWeeklyPlanMock,
+    },
+    cookedMeal: {
+      findMany: findCookedMealsMock,
     },
     $transaction: transactionMock,
   },
@@ -84,6 +89,7 @@ const weeklyPlanSelect = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  findCookedMealsMock.mockResolvedValue([]);
   transactionMock.mockImplementation(async (operation) =>
     operation({
       recipe: {
@@ -110,6 +116,7 @@ describe("getWeeklyPlan", () => {
     await expect(getWeeklyPlan(userId, weekStart)).resolves.toEqual({
       ...persistedPlan,
       weekStart,
+      meals: [{ ...persistedPlan.meals[0], cookedMealId: null }],
     });
     expect(findWeeklyPlanMock).toHaveBeenCalledWith({
       where: {
@@ -120,6 +127,26 @@ describe("getWeeklyPlan", () => {
       },
       select: weeklyPlanSelect,
     });
+  });
+
+  it("marks each cooked meal once, by day, slot, and recipe", async () => {
+    const dinner = { ...persistedPlan.meals[0], dayOffset: 1, mealSlot: "dinner" };
+    findWeeklyPlanMock.mockResolvedValue({
+      ...persistedPlan,
+      meals: [
+        { ...dinner, id: "lunch", mealSlot: "lunch" },
+        { ...dinner, id: "first", position: 1 },
+        { ...dinner, id: "second", position: 2 },
+        { ...dinner, id: "next-day", dayOffset: 2 },
+      ],
+    });
+    findCookedMealsMock.mockResolvedValue([
+      { id: "cooked", recipeId, plannedDate: new Date("2026-09-29T00:00:00.000Z"), mealSlot: "dinner" },
+    ]);
+
+    const plan = await getWeeklyPlan(userId, weekStart);
+
+    expect(plan?.meals.map((meal) => meal.cookedMealId)).toEqual([null, "cooked", null, null]);
   });
 
   it("returns null for an uncreated week", async () => {

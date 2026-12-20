@@ -13,6 +13,8 @@ type RecipeCardProps = {
   description?: string | null;
   availability?: string | null;
   actions?: ReactNode;
+  /** Puts the actions under the text instead of beside it, leaving more room for the name. */
+  actionsBelow?: boolean;
   headingLevel?: "h2" | "h3";
   compact?: boolean;
 };
@@ -27,6 +29,7 @@ export default function RecipeCard({
   description,
   availability,
   actions,
+  actionsBelow = false,
   headingLevel = "h3",
   compact = false,
 }: RecipeCardProps) {
@@ -48,8 +51,9 @@ export default function RecipeCard({
         </Heading>
         {description ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#7b857d]">{description}</p> : null}
         {availability ? <p className="mt-3 text-sm font-bold text-[#285843]">{availability}</p> : null}
+        {actions && actionsBelow ? <div className="relative z-10 mt-4">{actions}</div> : null}
       </div>
-      {actions ? <div className="relative z-10 flex flex-wrap items-center gap-2 md:justify-end">{actions}</div> : null}
+      {actions && !actionsBelow ? <div className="relative z-10 flex flex-wrap items-center gap-2 md:justify-end">{actions}</div> : null}
     </article>
   );
 }

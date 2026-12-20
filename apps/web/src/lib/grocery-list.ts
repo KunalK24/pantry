@@ -98,7 +98,7 @@ const unresolvedQuantityWarning =
   "This amount could not be compared with pantry stock.";
 const unverifiedPackageWarning =
   "Pantry package size is unknown; confirm this amount before shopping.";
-const ordinaryRecipeWater = /^(?:(?:tap|filtered|cold|hot|warm|boiling|ice|lukewarm|room[- ]temperature)\s+)*water(?:$|\s*[,()]|\s+(?:for|to|as|plus)\b)/u;
+export const ordinaryRecipeWater = /^(?:(?:tap|filtered|cold|hot|warm|boiling|ice|lukewarm|room[- ]temperature)\s+)*water(?:$|\s*[,()]|\s+(?:for|to|as|plus)\b)/u;
 
 type IngredientAmount = {
   quantity: Rational;
@@ -116,7 +116,7 @@ type IngredientAmount = {
 type GroceryIngredient = RecipeForGroceryList["ingredients"][number];
 type StockIngredient = PantryItemForGroceryList;
 
-const packageUnits = new Map([
+export const packageUnits = new Map([
   ["bags", "bag"], ["bag", "bag"],
   ["bottles", "bottle"], ["bottle", "bottle"],
   ["boxes", "box"], ["box", "box"],
@@ -137,7 +137,7 @@ const countUnits = new Map([
 ]);
 
 // Conversion factors are exact decimal definitions in grams or milliliters.
-const measurementUnits = new Map<string, { dimension: string; factor: string }>([
+export const measurementUnits = new Map<string, { dimension: string; factor: string }>([
   ["g", { dimension: "g", factor: "1" }],
   ["gram", { dimension: "g", factor: "1" }],
   ["grams", { dimension: "g", factor: "1" }],
@@ -187,7 +187,7 @@ function greatestCommonDivisor(left: bigint, right: bigint): bigint {
   return a;
 }
 
-function rational(numerator: bigint, denominator: bigint): Rational | null {
+export function rational(numerator: bigint, denominator: bigint): Rational | null {
   if (denominator === ZERO) {
     return null;
   }
@@ -258,40 +258,40 @@ function parseRecipeQuantity(value: string | null): Rational | null {
   return minimum && maximum && compare(minimum, maximum) <= 0 ? maximum : null;
 }
 
-function add(left: Rational, right: Rational): Rational {
+export function add(left: Rational, right: Rational): Rational {
   return rational(
     left.numerator * right.denominator + right.numerator * left.denominator,
     left.denominator * right.denominator,
   )!;
 }
 
-function subtract(left: Rational, right: Rational): Rational {
+export function subtract(left: Rational, right: Rational): Rational {
   return rational(
     left.numerator * right.denominator - right.numerator * left.denominator,
     left.denominator * right.denominator,
   )!;
 }
 
-function multiplyRational(left: Rational, right: Rational): Rational {
+export function multiplyRational(left: Rational, right: Rational): Rational {
   return rational(
     left.numerator * right.numerator,
     left.denominator * right.denominator,
   )!;
 }
 
-function divide(left: Rational, right: Rational): Rational {
+export function divide(left: Rational, right: Rational): Rational {
   return rational(
     left.numerator * right.denominator,
     left.denominator * right.numerator,
   )!;
 }
 
-function normalizeUnit(unit: string | null): string {
+export function normalizeUnit(unit: string | null): string {
   const normalized = normalizeGroceryText(unit ?? "").replace(/\.$/u, "");
   return packageUnits.get(normalized) ?? countUnits.get(normalized) ?? normalized;
 }
 
-function ingredientName(
+export function ingredientName(
   ingredient: GroceryIngredient | StockIngredient,
 ): { normalizedName: string; displayName: string } {
   if (ingredient.normalizedName) {
@@ -301,7 +301,7 @@ function ingredientName(
   return normalizeGroceryIngredientName(ingredient.name, ingredient.unit);
 }
 
-function ingredientAmount(
+export function ingredientAmount(
   ingredient: GroceryIngredient | StockIngredient,
   recipeAmount = false,
 ): IngredientAmount | null {
@@ -355,7 +355,7 @@ function ingredientAmount(
   };
 }
 
-function compare(left: Rational, right: Rational): number {
+export function compare(left: Rational, right: Rational): number {
   const difference =
     left.numerator * right.denominator - right.numerator * left.denominator;
 
@@ -370,7 +370,7 @@ function compare(left: Rational, right: Rational): number {
   return 0;
 }
 
-function formatExactQuantity(value: Rational): string {
+export function formatExactQuantity(value: Rational): string {
   const whole = value.numerator / value.denominator;
   const remainder = value.numerator % value.denominator;
 

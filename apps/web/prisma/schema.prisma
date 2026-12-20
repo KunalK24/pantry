@@ -27,6 +27,7 @@ model Recipe {
   ingredients        RecipeIngredient[]
   plannedMeals       PlannedMeal[]
   groceryListRecipes GroceryListRecipe[]
+  cookedMeals        CookedMeal[]
   image              RecipeImage?
 
   userId String
@@ -126,6 +127,27 @@ model PlannedMeal {
   recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
 
   @@unique([weeklyPlanId, dayOffset, position])
+  @@index([recipeId])
+}
+
+model CookedMeal {
+  // Issued with the preview so that a repeated request cannot use up stock twice.
+  id          String    @id
+  userId      String
+  recipeId    String?
+  servings    Int?
+  // Set when a planned meal was cooked. Planned meals are recreated whenever a
+  // week is saved, so they are matched by day, slot, and recipe instead of ID.
+  plannedDate DateTime? @db.Date
+  mealSlot    String?
+  // Pantry items before and after cooking, used to undo.
+  changes     Json
+  cookedAt    DateTime  @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe Recipe? @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, plannedDate])
   @@index([recipeId])
 }
 
@@ -262,6 +284,7 @@ model User {
   pantryItems  PantryItem[]
   weeklyPlans  WeeklyPlan[]
   groceryLists GroceryList[]
+  cookedMeals  CookedMeal[]
   aiJobs       AiJob[]
 }
 

@@ -5,6 +5,7 @@ import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/clien
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import CookedMealAction from "@/components/CookedMealAction";
 import RecipeCard from "@/components/RecipeCard";
 import SignedInShell from "@/components/SignedInShell";
 import { mealSlotLabel, type MealSlot } from "@/lib/meal-slots";
@@ -14,7 +15,7 @@ type Recommendation = { recipeId: string; name: string; pantryCoveredNames: stri
 type Recipe = { id: string; name: string; imageUrl: string | null; timeMinutes: number | null };
 type PantryItem = { id: string; name: string; quantity: string | null; unit: string | null; expiresOn: string | null };
 type GroceryList = { id: string; name: string; itemCount: number };
-type PlannedMeal = { recipeId: string; dayOffset: number; position: number; mealSlot: MealSlot | null };
+type PlannedMeal = { recipeId: string; dayOffset: number; position: number; mealSlot: MealSlot | null; plannedServings: number | null; cookedMealId: string | null };
 type AvailabilityRow = { name: string; status: "full" | "partial" | "missing" | "unknown" };
 type HomeData = {
   discovery: { pantryCount: number; recipeCount: number; recommendations: Recommendation[]; ingredientAvailabilityByRecipe: Record<string, AvailabilityRow[]> } | null;
@@ -47,13 +48,10 @@ function dateLabel(value: string) {
 function availabilitySummary(rows: AvailabilityRow[] | undefined) {
   if (!rows?.length) { return "Availability needs review"; }
   if (rows.every((row) => row.status === "full")) { return "Ready to cook · ingredients on hand"; }
-  const needed = rows.filter((row) => row.status === "partial" || row.status === "missing");
+  const needed = rows.filter((row) => row.status === "partial" || row.status === "missing").length;
+  if (needed) { return `Need ${needed} ${needed === 1 ? "ingredient" : "ingredients"}`; }
   const unknown = rows.filter((row) => row.status === "unknown").length;
-  const names = needed.slice(0, 2).map((row) => row.name).join(", ");
-  return [
-    needed.length ? `Need ${needed.length} ${needed.length === 1 ? "ingredient" : "ingredients"}${names ? `: ${names}${needed.length > 2 ? "…" : ""}` : ""}` : "",
-    unknown ? `${unknown} ${unknown === 1 ? "amount needs" : "amounts need"} review` : "",
-  ].filter(Boolean).join(" · ");
+  return `${unknown} ${unknown === 1 ? "amount needs" : "amounts need"} review`;
 }
 
 function toHomeData(results: [PromiseSettledResult<unknown>, PromiseSettledResult<unknown>, PromiseSettledResult<unknown>, PromiseSettledResult<unknown>, PromiseSettledResult<unknown>]): HomeData {
@@ -105,6 +103,8 @@ function toHomeData(results: [PromiseSettledResult<unknown>, PromiseSettledResul
       const value = record(meal);
       return !!value && typeof value.recipeId === "string" && value.dayOffset === todayOffset &&
         typeof value.position === "number" &&
+        (value.plannedServings === null || typeof value.plannedServings === "number") &&
+        (value.cookedMealId === null || typeof value.cookedMealId === "string") &&
         (value.mealSlot === null || value.mealSlot === "breakfast" || value.mealSlot === "lunch" || value.mealSlot === "dinner" || value.mealSlot === "snacks");
     }).sort((a, b) => {
       const order = (slot: MealSlot | null) => slot === "breakfast" ? 0 : slot === "lunch" ? 1 : slot === "dinner" ? 2 : slot === "snacks" ? 3 : 4;
@@ -213,7 +213,7 @@ export default function Home() {
               const recipe = recipeById.get(meal.recipeId);
               const rows = data.discovery?.ingredientAvailabilityByRecipe[meal.recipeId];
               return <li className="min-w-0" key={`${meal.recipeId}-${meal.mealSlot}-${meal.position}`}>
-                {recipe ? <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipe.imageUrl} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "Unassigned"} availability={data.discovery ? availabilitySummary(rows) : "Pantry availability unavailable"} /> :
+                {recipe ? <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipe.imageUrl} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "Unassigned"} availability={data.discovery ? (meal.cookedMealId ? null : availabilitySummary(rows)) : "Pantry availability unavailable"} actionsBelow actions={<CookedMealAction initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
                   <div className="rounded-2xl border border-[#e5e1d8] bg-white p-5"><p className="font-bold text-[#24342b]">Recipe unavailable</p><Link className="mt-2 inline-block text-sm font-bold text-[#35644f] underline" href="/meal-planner">Review meal plan</Link></div>}
               </li>;
             })}
@@ -233,7 +233,7 @@ export default function Home() {
           {recommendations.map((match) => {
             const recipe = recipeById.get(match.recipeId);
             return <li className="min-w-0" key={match.recipeId}>
-              <RecipeCard id={match.recipeId} name={match.name} imageUrl={recipe?.imageUrl ?? null} timeMinutes={recipe?.timeMinutes ?? null} ingredientCount={match.total} availability={`${match.pantryCoveredNames.length}/${match.total} ingredients on hand${match.missingNames.length ? ` · Need ${match.missingNames.slice(0, 2).join(", ")}${match.missingNames.length > 2 ? ` +${match.missingNames.length - 2}` : ""}` : ""}`} />
+              <RecipeCard id={match.recipeId} name={match.name} imageUrl={recipe?.imageUrl ?? null} timeMinutes={recipe?.timeMinutes ?? null} ingredientCount={match.total} availability={`${match.pantryCoveredNames.length}/${match.total} ingredients on hand`} />
             </li>;
           })}
         </ul>

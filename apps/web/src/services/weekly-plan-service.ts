@@ -74,7 +74,29 @@ export async function getWeeklyPlan(userId: string, weekStart: string) {
     select: weeklyPlanSelect,
   });
 
-  return plan ? serializeWeeklyPlan(plan) : null;
+  return plan ? withCookedMeals(userId, serializeWeeklyPlan(plan)) : null;
+}
+
+/** Mark cooked meals by day, slot, and recipe, since saving a plan gives its meals new IDs. */
+async function withCookedMeals(userId: string, plan: ReturnType<typeof serializeWeeklyPlan>) {
+  const weekStart = weekStartToDate(plan.weekStart);
+  const dateForDay = (dayOffset: number) => new Date(weekStart.getTime() + dayOffset * 24 * 60 * 60 * 1000);
+  const cookedMeals = await prisma.cookedMeal.findMany({
+    where: { userId, plannedDate: { gte: weekStart, lte: dateForDay(6) } },
+    orderBy: { cookedAt: "asc" },
+    select: { id: true, recipeId: true, plannedDate: true, mealSlot: true },
+  });
+
+  return {
+    ...plan,
+    meals: plan.meals.map((meal) => {
+      const date = dateForDay(meal.dayOffset).getTime();
+      const index = cookedMeals.findIndex((cooked) => cooked.recipeId === meal.recipeId &&
+        cooked.mealSlot === meal.mealSlot && cooked.plannedDate?.getTime() === date);
+      const [cookedMeal] = index === -1 ? [] : cookedMeals.splice(index, 1);
+      return { ...meal, cookedMealId: cookedMeal?.id ?? null };
+    }),
+  };
 }
 
 export async function saveWeeklyPlan(

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View, type DimensionValue } from "react-native";
 
 import { getApiBaseUrl } from "@/config";
 import type { RecipeSummary } from "@/recipes/recipe";
@@ -12,11 +12,12 @@ const placeholderTones = [
   { from: "#f5e6df", to: "#e4eadf", text: "#b66f54" },
 ] as const;
 
-export default function RecipeCover({ recipe, token, large = false, refreshKey = 0 }: {
+export default function RecipeCover({ recipe, token, large = false, refreshKey = 0, style }: {
   recipe: Pick<RecipeSummary, "id" | "name" | "imageUrl">;
   token: string;
   large?: boolean;
   refreshKey?: number;
+  style?: { height: DimensionValue; width: DimensionValue };
 }) {
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const imageKey = `${token}:${recipe.imageUrl}:${refreshKey}`;
@@ -34,7 +35,7 @@ export default function RecipeCover({ recipe, token, large = false, refreshKey =
   if (!validImage || failed) {
     return (
       <View accessibilityLabel={`No photo for ${recipe.name}`} style={[styles.placeholder, large ? styles.large : styles.small,
-        { backgroundColor: tone.from, backgroundImage: `linear-gradient(135deg, ${tone.from}, ${tone.to})` }]}>
+        { backgroundColor: tone.from, backgroundImage: `linear-gradient(135deg, ${tone.from}, ${tone.to})` }, style]}>
         <Text style={[styles.placeholderText, large && styles.largeInitials, { color: tone.text }]}>{initials}</Text>
       </View>
     );
@@ -45,7 +46,7 @@ export default function RecipeCover({ recipe, token, large = false, refreshKey =
       accessibilityLabel={`${recipe.name} photo`}
       onError={() => setFailedKey(imageKey)}
       source={source ?? undefined}
-      style={[styles.image, large ? styles.large : styles.small]}
+      style={[styles.image, large ? styles.large : styles.small, style]}
     />
   );
 }

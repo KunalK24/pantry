@@ -8,6 +8,8 @@ export type PlannedMeal = {
   position: number;
   mealSlot: MealSlot | null;
   plannedServings: number | null;
+  /** Missing from servers that do not support marking meals as cooked. */
+  cookedMealId?: string | null;
 };
 
 export type WeeklyPlan = {
@@ -35,7 +37,8 @@ export function isWeeklyPlanResponse(value: unknown): value is { plan: WeeklyPla
       "position" in meal && typeof meal.position === "number" && Number.isInteger(meal.position) && meal.position >= 0 &&
       "mealSlot" in meal && (meal.mealSlot === null || (typeof meal.mealSlot === "string" && mealSlots.some((slot) => slot === meal.mealSlot))) &&
       "plannedServings" in meal && (meal.plannedServings === null ||
-        (typeof meal.plannedServings === "number" && Number.isSafeInteger(meal.plannedServings) && meal.plannedServings >= 1 && meal.plannedServings <= 10_000)));
+        (typeof meal.plannedServings === "number" && Number.isSafeInteger(meal.plannedServings) && meal.plannedServings >= 1 && meal.plannedServings <= 10_000)) &&
+      (!("cookedMealId" in meal) || meal.cookedMealId === null || typeof meal.cookedMealId === "string"));
 }
 
 export function formatCalendarDate(date: Date): string {
