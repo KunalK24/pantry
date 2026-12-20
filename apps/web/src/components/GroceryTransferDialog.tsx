@@ -1,0 +1,224 @@
+"use client";
+
+import { clientFetch } from "@/lib/client-cache";
+import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
+import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+type TransferItem = {
+  lineKey: string;
+  purchaseInstanceId: string;
+  name: string;
+  quantity: string;
+  unit: string;
+};
+
+type PantryTarget = {
+  id: string;
+  name: string;
+  quantity: string | null;
+  unit: string | null;
+  location: string | null;
+  expiresOn: string | null;
+};
+
+export type ReviewedTransferItem = {
+  lineKey: string;
+  purchaseInstanceId: string;
+  quantity: string;
+  unit: string;
+  location: string | null;
+  expiresOn: string | null;
+  action: "create" | "merge";
+  pantryItemId?: string;
+};
+
+type TransferRow = TransferItem & {
+  included: boolean;
+  location: string;
+  expiresOn: string;
+  pantryItemId: string;
+};
+
+const LOCATIONS = ["Fridge", "Pantry", "Cupboard", "Freezer", "Spice Cabinet"];
+
+function isPantryTarget(value: unknown): value is PantryTarget {
+  return typeof value === "object" && value !== null &&
+    "id" in value && typeof value.id === "string" &&
+    "name" in value && typeof value.name === "string" &&
+    "quantity" in value && (typeof value.quantity === "string" || value.quantity === null) &&
+    "unit" in value && (typeof value.unit === "string" || value.unit === null) &&
+    "location" in value && (typeof value.location === "string" || value.location === null) &&
+    "expiresOn" in value && (typeof value.expiresOn === "string" || value.expiresOn === null);
+}
+
+export default function GroceryTransferDialog({
+  items,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  items: TransferItem[];
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onSubmit: (items: ReviewedTransferItem[]) => Promise<void>;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const [rows, setRows] = useState<TransferRow[]>(() => items.map((item, index) => ({
+    ...item, included: index < 100, location: "Pantry", expiresOn: "", pantryItemId: "",
+  })));
+  const [targets, setTargets] = useState<PantryTarget[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false);
+
+  useEffect(() => {
+    if (isConfirmingDiscard) { keepEditingRef.current?.focus(); }
+  }, [isConfirmingDiscard]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    dialog?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
+    return () => dialog?.close();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    clientFetch("/api/pantry-items", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok || typeof payload !== "object" || payload === null ||
+          !("items" in payload) || !Array.isArray(payload.items) || !payload.items.every(isPantryTarget)) {
+          throw new Error("Unable to load pantry items");
+        }
+        setTargets(payload.items);
+      })
+      .catch((cause: unknown) => {
+        if (!(cause instanceof DOMException && cause.name === "AbortError")) {setLoadError(true);}
+      });
+    return () => controller.abort();
+  }, []);
+
+  function updateRow(lineKey: string, values: Partial<TransferRow>) {
+    setRows((current) => current.map((row) => row.lineKey === lineKey ? { ...row, ...values } : row));
+    setIsDirty(true);
+    setValidationError(null);
+  }
+
+  function requestClose() {
+    if (busy) { return; }
+    if (isDirty) { setIsConfirmingDiscard(true); return; }
+    onClose();
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const selected = rows.filter((row) => row.included);
+    if (selected.length === 0 || selected.length > 100 || selected.some((row) =>
+      !isPositiveIngredientQuantity(row.quantity) || !row.unit.trim())) {
+      setValidationError("Choose 1–100 items with a positive quantity and unit.");
+      return;
+    }
+    setValidationError(null);
+    await onSubmit(selected.map((row) => ({
+      lineKey: row.lineKey,
+      purchaseInstanceId: row.purchaseInstanceId,
+      quantity: row.quantity.trim(),
+      unit: row.unit.trim(),
+      location: row.location || null,
+      expiresOn: row.expiresOn || null,
+      action: row.pantryItemId ? "merge" : "create",
+      ...(row.pantryItemId ? { pantryItemId: row.pantryItemId } : {}),
+    })));
+  }
+
+  return (
+    <dialog
+      aria-labelledby="grocery-transfer-title"
+      className="pantry-dialog"
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      ref={dialogRef}
+    >
+      <form className="p-5 sm:p-7" onSubmit={(event) => void submit(event)}>
+        <div className="mb-6 flex items-start justify-between gap-4 border-b border-[#e5e1d8] pb-4">
+          <div>
+            <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]" id="grocery-transfer-title">Add purchased items to pantry</h2>
+            <p className="mt-1 text-sm leading-6 text-[#6f7a71]">Review amounts and storage details before adding them.</p>
+          </div>
+          <button className="pantry-dialog-close" disabled={busy} onClick={requestClose} type="button">Close</button>
+        </div>
+
+        <div className="space-y-3">
+          {loadError ? <p className="text-sm text-[#9b5f34]" role="status">Pantry matches are unavailable. You can still create separate items.</p> : null}
+          {items.length > 100 ? <p className="text-sm text-[#9b5f34]">Select up to 100 items per transfer.</p> : null}
+          {rows.map((row) => {
+            const matches = targets.filter((target) =>
+              normalizeGroceryIngredientName(target.name).normalizedName === normalizeGroceryIngredientName(row.name).normalizedName &&
+              combineCompatibleIngredientQuantities(target.quantity, target.unit, row.quantity, row.unit) !== null);
+            const merging = Boolean(row.pantryItemId);
+            return (
+              <fieldset className="rounded-xl border border-[#ded9cf] bg-white p-4" disabled={busy} key={row.lineKey}>
+                <legend className="sr-only">{row.name}</legend>
+                <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-[#24342b]">
+                  <input checked={row.included} className="mt-0.5 h-5 w-5 shrink-0 accent-[#35644f]" onChange={(event) => updateRow(row.lineKey, { included: event.target.checked })} type="checkbox" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
+                </label>
+                {row.included ? (
+                  <div className="mt-4 grid gap-4 border-t border-[#e5e1d8] pt-4 sm:grid-cols-2">
+                    <label className="text-sm font-bold text-[#334238]">Quantity
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { quantity: event.target.value, pantryItemId: "" })} required value={row.quantity} />
+                    </label>
+                    <label className="text-sm font-bold text-[#334238]">Unit
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} required value={row.unit} />
+                    </label>
+                    {matches.length > 0 ? (
+                      <label className="text-sm font-bold text-[#334238] sm:col-span-2">Add as
+                        <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" onChange={(event) => {
+                          const target = targets.find((item) => item.id === event.target.value);
+                          updateRow(row.lineKey, target ? { pantryItemId: target.id, location: target.location ?? "", expiresOn: target.expiresOn ?? "" } : { pantryItemId: "" });
+                        }} value={row.pantryItemId}>
+                          <option value="">Create separate pantry item</option>
+                          {matches.map((target) => <option key={target.id} value={target.id}>Add to {target.name} ({target.quantity ?? "?"} {target.unit ?? ""}{target.location ? ` · ${target.location}` : ""}{target.expiresOn ? ` · expires ${target.expiresOn}` : ""})</option>)}
+                        </select>
+                      </label>
+                    ) : null}
+                    <label className="text-sm font-bold text-[#334238]">Location
+                      <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { location: event.target.value })} value={row.location}>
+                        <option value="">No location</option>
+                        {LOCATIONS.map((location) => <option key={location} value={location}>{location}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-sm font-bold text-[#334238]">Expiration date
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { expiresOn: event.target.value })} type="date" value={row.expiresOn} />
+                    </label>
+                    {merging ? <p className="text-xs text-[#69766c] sm:col-span-2">The existing pantry item keeps its location and expiration date.</p> : null}
+                  </div>
+                ) : null}
+              </fieldset>
+            );
+          })}
+          {validationError || error ? <p className="text-sm font-semibold text-red-800" role="alert">{validationError ?? error}</p> : null}
+          {isConfirmingDiscard ? (
+            <div aria-live="polite" className="rounded-xl border border-amber-300 bg-amber-50 p-4" role="group">
+              <p className="text-sm font-semibold text-[#24342b]">Discard your pantry transfer changes?</p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button className="pantry-button-secondary" onClick={() => setIsConfirmingDiscard(false)} ref={keepEditingRef} type="button">Keep editing</button>
+                <button className="pantry-button-destructive" onClick={onClose} type="button">Discard changes</button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-[#e5e1d8] pt-4">
+          <button className="pantry-button-secondary" disabled={busy} onClick={requestClose} type="button">Cancel</button>
+          <button className="pantry-button-primary" disabled={busy || rows.every((row) => !row.included)} type="submit">{busy ? "Adding…" : "Add to pantry"}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

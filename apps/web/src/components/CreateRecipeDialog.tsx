@@ -104,7 +104,7 @@ export default function CreateRecipeDialog({
       <button
         className={
           triggerClassName ??
-          "inline-flex min-h-11 items-center rounded-xl bg-[#35644f] px-5 text-[0.9rem] font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.16)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+          "pantry-button-primary"
         }
         onClick={openDialog}
         ref={triggerRef}
@@ -115,7 +115,7 @@ export default function CreateRecipeDialog({
 
       <dialog
         aria-labelledby="create-recipe-dialog-title"
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+        className="pantry-dialog pantry-dialog-wide"
         onChangeCapture={() => setIsDirty(true)}
         onInputCapture={() => setIsDirty(true)}
         onClickCapture={(event) => {
@@ -141,7 +141,7 @@ export default function CreateRecipeDialog({
               </h2>
               <button
                 aria-label="Close create recipe dialog"
-                className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+                className="pantry-dialog-close"
                 disabled={isSubmitting}
                 onClick={() => closeDialog()}
                 type="button"
@@ -162,15 +162,15 @@ export default function CreateRecipeDialog({
               <div aria-live="polite" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4" role="group">
                 <p className="text-sm font-semibold text-[#24342b]">Discard your recipe changes?</p>
                 <div className="mt-3 flex gap-3">
-                  <button className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f]" onClick={keepEditing} ref={keepEditingRef} type="button">Keep editing</button>
-                  <button className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white" onClick={() => closeDialog(true)} type="button">Discard changes</button>
+                  <button className="pantry-button-secondary" onClick={keepEditing} ref={keepEditingRef} type="button">Keep editing</button>
+                  <button className="pantry-button-destructive" onClick={() => closeDialog(true)} type="button">Discard changes</button>
                 </div>
               </div>
             ) : null}
 
             <div className="mt-6 border-t border-[#e5e1d8] pt-4">
               <button
-                className="rounded-lg border border-[#ded9cf] bg-white px-4 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+                className="pantry-button-secondary"
                 disabled={isSubmitting}
                 onClick={() => closeDialog()}
                 type="button"

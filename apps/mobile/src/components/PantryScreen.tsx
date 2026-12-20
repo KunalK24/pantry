@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,6 +19,7 @@ function expirationLabel(expiresOn: string) {
 }
 
 export default function PantryScreen({ session }: { session: Session }) {
+  const { add } = useLocalSearchParams<{ add?: string }>();
   const { clearSession } = useAuth();
   const [items, setItems] = useState<PantryItem[]>(() => peekJson("/api/pantry-items", isPantryResponse, session.token)?.items ?? []);
   const [loading, setLoading] = useState(() => !peekJson("/api/pantry-items", isPantryResponse, session.token));
@@ -35,6 +36,10 @@ export default function PantryScreen({ session }: { session: Session }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
+    if (add === "1") {
+      setShowAddForm(true);
+      router.setParams({ add: "" });
+    }
     let active = true;
     setLoading(!peekJson("/api/pantry-items", isPantryResponse, session.token));
     getJson("/api/pantry-items", isPantryResponse, session.token).then(
@@ -55,7 +60,7 @@ export default function PantryScreen({ session }: { session: Session }) {
       },
     );
     return () => { active = false; };
-  }, [clearSession, session.token]));
+  }, [add, clearSession, session.token]));
 
   async function refresh() {
     if (loading) return;
@@ -247,9 +252,9 @@ export default function PantryScreen({ session }: { session: Session }) {
               {showAddForm ? <AddPantryItemForm
                 token={session.token}
                 onUnauthorized={clearSession}
-                onCreated={(created) => {
+                onCreated={(created, addAnother) => {
                   setItems((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
-                  setShowAddForm(false);
+                  if (!addAnother) setShowAddForm(false);
                   setNotice(`${created.name} added to your pantry.`);
                   void refresh();
                 }}

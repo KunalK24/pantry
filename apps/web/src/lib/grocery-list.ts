@@ -3,6 +3,7 @@ import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
 export type RecipeForGroceryList = {
   id: string;
   name: string;
+  servings?: number | null;
   ingredients: Array<{
     name: string;
     quantity: string | null;
@@ -46,6 +47,16 @@ export type RecipeAvailability = {
   tentativeNames?: string[];
 };
 
+export type IngredientAvailability = {
+  index: number;
+  name: string;
+  quantity: string | null;
+  unit: string | null;
+  status: "full" | "partial" | "missing" | "unknown";
+  availableQuantity: string | null;
+  remainingQuantity: string | null;
+};
+
 export type RecipeRecommendation = {
   recipe: RecipeForGroceryList;
   pantryCoveredNames: string[];
@@ -55,10 +66,12 @@ export type RecipeRecommendation = {
   total: number;
 };
 
-type Rational = {
+export type RationalMultiplier = {
   numerator: bigint;
   denominator: bigint;
 };
+
+type Rational = RationalMultiplier;
 
 type ComputedRequirement = {
   name: string;
@@ -257,10 +270,6 @@ function subtract(left: Rational, right: Rational): Rational {
   )!;
 }
 
-function multiply(value: Rational, multiplier: number): Rational {
-  return rational(value.numerator * BigInt(multiplier), value.denominator)!;
-}
-
 function multiplyRational(left: Rational, right: Rational): Rational {
   return rational(
     left.numerator * right.numerator,
@@ -386,6 +395,27 @@ function formatQuantity(value: Rational): string {
 export function formatIngredientQuantity(value: string | null): string | null {
   const amount = parseQuantity(value);
   return amount ? formatExactQuantity(amount) : value;
+}
+
+/** Add a purchased amount to a pantry amount, returning the target pantry unit. */
+export function combineCompatibleIngredientQuantities(
+  currentQuantity: string | null,
+  currentUnit: string | null,
+  purchasedQuantity: string,
+  purchasedUnit: string,
+): string | null {
+  const current = ingredientAmount({ name: "", quantity: currentQuantity, unit: currentUnit });
+  const purchased = ingredientAmount({ name: "", quantity: purchasedQuantity, unit: purchasedUnit });
+  if (!current || !purchased || current.quantity.numerator <= ZERO ||
+    purchased.quantity.numerator <= ZERO || current.normalizedUnit !== purchased.normalizedUnit) {
+    return null;
+  }
+  return formatExactQuantity(divide(add(current.quantity, purchased.quantity), current.displayFactor));
+}
+
+export function isPositiveIngredientQuantity(value: string): boolean {
+  const quantity = parseQuantity(value);
+  return quantity !== null && quantity.numerator > ZERO;
 }
 
 export function coveredQuantity(needed: string, remaining: string): string | null {
@@ -660,6 +690,90 @@ export function calculateRecipeAvailability(
   };
 }
 
+/** Allocate comparable pantry stock to ingredient rows in recipe order. */
+export function calculateIngredientAvailability(
+  recipe: RecipeForGroceryList,
+  pantryItems: PantryItemForGroceryList[],
+): IngredientAvailability[] {
+  const stock = buildPantryStock(pantryItems);
+  const remainingStock = new Map<string, Rational>();
+  const pantryByName = new Map<string, PantryItemForGroceryList[]>();
+  const physicalDemandNames = new Set<string>();
+
+  for (const pantryItem of pantryItems) {
+    const name = ingredientName(pantryItem).normalizedName;
+    const matching = pantryByName.get(name) ?? [];
+    matching.push(pantryItem);
+    pantryByName.set(name, matching);
+  }
+  for (const ingredient of recipe.ingredients) {
+    const amount = ingredientAmount(ingredient, true);
+    if (amount?.normalizedUnit === "g" || amount?.normalizedUnit === "ml") {
+      physicalDemandNames.add(ingredientName(ingredient).normalizedName);
+    }
+  }
+
+  return recipe.ingredients.map((ingredient, index) => {
+    const { normalizedName, displayName } = ingredientName(ingredient);
+    const amount = ingredientAmount(ingredient, true);
+    const base = {
+      index,
+      name: displayName,
+      quantity: ingredient.quantity,
+      unit: ingredient.unit,
+    };
+    if (!amount) {
+      return {
+        ...base,
+        status: "unknown" as const,
+        availableQuantity: null,
+        remainingQuantity: null,
+      };
+    }
+
+    const hasPhysicalDemand = physicalDemandNames.has(normalizedName);
+    const key = normalizedKey(normalizedName, amount.normalizedUnit);
+    const available = remainingStock.get(key) ?? stockForRequirement(
+      stock,
+      normalizedName,
+      amount.normalizedUnit,
+      hasPhysicalDemand,
+    ) ?? { numerator: ZERO, denominator: ONE };
+    const covered = compare(available, amount.quantity) < 0 ? available : amount.quantity;
+    remainingStock.set(key, subtract(available, covered));
+
+    const uncomparableStock = (pantryByName.get(normalizedName) ?? []).some((item) => {
+      const stockAmount = ingredientAmount(item);
+      if (!stockAmount) {
+        return true;
+      }
+      if (stockAmount.normalizedUnit === amount.normalizedUnit) {
+        return false;
+      }
+      return !(
+        !hasPhysicalDemand &&
+        packageUnits.has(amount.normalizedUnit) &&
+        packageUnits.get(normalizeUnit(item.unit)) === amount.normalizedUnit
+      );
+    });
+    const needed = subtract(amount.quantity, covered);
+    const status = compare(needed, { numerator: ZERO, denominator: ONE }) <= 0
+      ? "full"
+      : uncomparableStock
+        ? "unknown"
+        : compare(covered, { numerator: ZERO, denominator: ONE }) > 0
+          ? "partial"
+          : "missing";
+
+    return {
+      ...base,
+      status,
+      availableQuantity: formatQuantity(divide(available, amount.displayFactor)),
+      remainingQuantity: formatQuantity(divide(needed, amount.displayFactor)),
+    };
+  });
+}
+
 export function calculateRecipeRecommendations(
   recipes: RecipeForGroceryList[],
   pantryItems: PantryItemForGroceryList[],
@@ -750,17 +864,20 @@ export function calculateGroceryLines(
   recipes: RecipeForGroceryList[],
   pantryItems: PantryItemForGroceryList[],
   selectedPantryItemIds: ReadonlySet<string>,
-  recipeMultipliers?: ReadonlyMap<string, number>,
+  recipeMultipliers?: ReadonlyMap<string, number | RationalMultiplier>,
 ): GroceryLineCalculation[] {
   const computedRequirements = new Map<string, ComputedRequirement>();
   const unresolvedLines: SortableGroceryLine[] = [];
 
   for (const recipe of recipes) {
     const requestedMultiplier = recipeMultipliers?.get(recipe.id) ?? 1;
-    const multiplier =
-      Number.isSafeInteger(requestedMultiplier) && requestedMultiplier > 0
-        ? requestedMultiplier
-        : 1;
+    const multiplier = typeof requestedMultiplier === "number"
+      ? Number.isSafeInteger(requestedMultiplier) && requestedMultiplier > 0
+        ? rational(BigInt(requestedMultiplier), ONE)!
+        : rational(ONE, ONE)!
+      : requestedMultiplier.denominator > ZERO && requestedMultiplier.numerator > ZERO
+        ? rational(requestedMultiplier.numerator, requestedMultiplier.denominator)!
+        : rational(ONE, ONE)!;
 
     recipe.ingredients.forEach((ingredient, ingredientIndex) => {
       const { normalizedName, displayName: name } = ingredientName(ingredient);
@@ -786,8 +903,10 @@ export function calculateGroceryLines(
           recipeIds: [recipe.id],
           calculation: "unresolved",
           warning:
-            multiplier > 1
-              ? `${multiplier} preparations require manual quantity verification.`
+            compare(multiplier, rational(ONE, ONE)!) !== 0
+              ? multiplier.denominator === ONE
+                ? `${formatQuantity(multiplier)} preparations require manual quantity verification.`
+                : "Scaled serving amount requires manual quantity verification."
               : unresolvedQuantityWarning,
           normalizedName,
           normalizedUnit,
@@ -802,7 +921,7 @@ export function calculateGroceryLines(
       if (existing) {
         existing.quantity = add(
           existing.quantity,
-          multiply(amount.quantity, multiplier),
+          multiplyRational(amount.quantity, multiplier),
         );
         existing.recipeIds.add(recipe.id);
         existing.name = preferredDisplayText(existing.name, name);
@@ -817,7 +936,7 @@ export function calculateGroceryLines(
         if (amount.package) {
           existing.tentativePackages.push({
             ...amount.package,
-            count: multiply(amount.package.count, multiplier),
+            count: multiplyRational(amount.package.count, multiplier),
           });
         }
         return;
@@ -828,11 +947,11 @@ export function calculateGroceryLines(
         normalizedName,
         unit,
         normalizedUnit,
-        quantity: multiply(amount.quantity, multiplier),
+        quantity: multiplyRational(amount.quantity, multiplier),
         displayFactor: amount.displayFactor,
         recipeIds: new Set([recipe.id]),
         tentativePackages: amount.package
-          ? [{ ...amount.package, count: multiply(amount.package.count, multiplier) }]
+          ? [{ ...amount.package, count: multiplyRational(amount.package.count, multiplier) }]
           : [],
       });
     });

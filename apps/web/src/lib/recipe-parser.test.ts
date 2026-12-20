@@ -33,6 +33,14 @@ describe("TypeScript recipe scraper", () => {
       .resolves.toMatchObject({ mealType: "dessert" });
   });
 
+  it("preserves an explicit serving yield without guessing from item counts", async () => {
+    const withYield = html.replace('"recipeCategory":"Breakfast"', '"recipeCategory":"Breakfast","recipeYield":"4 servings"');
+    await expect(parseRecipeHtml(url, withYield)).resolves.toMatchObject({ servings: 4 });
+
+    const withItems = html.replace('"recipeCategory":"Breakfast"', '"recipeCategory":"Breakfast","recipeYield":"12 cookies"');
+    await expect(parseRecipeHtml(url, withItems)).resolves.not.toHaveProperty("servings");
+  });
+
   it("removes existing step numbers and bullets without changing step order", async () => {
     const numberedHtml = html.replace(
       '"recipeInstructions":["Mix","Bake"]',

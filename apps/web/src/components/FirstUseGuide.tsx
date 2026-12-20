@@ -216,7 +216,12 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
       setTargetStatus(target.matches(":disabled") ? "disabled" : "highlighted");
       highlightedRef.current = target;
       target.classList.add("first-use-guide-highlight");
-      target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      const headerHeight = document.querySelector<HTMLElement>("[data-signed-in-header]")?.getBoundingClientRect().height ?? 0;
+      const targetTop = window.scrollY + target.getBoundingClientRect().top;
+      window.scrollTo({
+        top: Math.max(0, targetTop - headerHeight - 24),
+        behavior: "smooth",
+      });
       target.focus({ preventScroll: true });
       timerRef.current = window.setTimeout(() => {
         target.classList.remove("first-use-guide-highlight");
@@ -241,7 +246,7 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
       <dialog
         aria-describedby="first-use-guide-description"
         aria-labelledby="first-use-guide-title"
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-[1.5rem] border border-[#d6dfd3] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_28px_80px_rgba(24,42,29,0.25)] backdrop:bg-[#182c20]/55"
+        className="pantry-dialog"
         onCancel={(event) => {
           event.preventDefault();
           setIsOpen(false);
@@ -263,11 +268,11 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
             </div>
             <button
               aria-label="Close guide instructions"
-              className="rounded-lg px-2 py-1 text-lg font-bold text-[#35644f] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-dialog-close"
               onClick={() => setIsOpen(false)}
               type="button"
             >
-              ×
+              Close
             </button>
           </div>
           <ol aria-label="Guide progress" className="mt-5 flex gap-1.5">
@@ -323,14 +328,14 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
             </button>
             {nextStep ? (
               <Link
-                className="inline-flex min-h-10 items-center rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                className="pantry-button-primary"
                 href={`${nextStep.href}?guide=1`}
               >
                 Next: {nextStep.title}
               </Link>
             ) : (
               <Link
-                className="inline-flex min-h-10 items-center rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                className="pantry-button-primary"
                 href={exitHref}
                 onClick={finishGuide}
               >
@@ -342,7 +347,7 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
       </dialog>
 
       {!isOpen ? (
-        <aside aria-label="Pantry guide controls" className="fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 rounded-2xl border border-[#c5d8c7] bg-white p-3 text-[#24342b] shadow-[0_16px_45px_rgba(24,42,29,0.2)] sm:bottom-6 sm:right-6">
+        <aside aria-label="Pantry guide controls" className="mb-6 flex w-full flex-wrap items-center gap-2 rounded-2xl border border-[#c5d8c7] bg-white p-3 text-[#24342b] shadow-[0_8px_24px_rgba(24,42,29,0.08)] sm:p-4">
           <span className="px-1 text-xs font-bold text-[#526558]">Guide {stepIndex + 1} of {steps.length}</span>
           {targetStatus === "locating" ? <span className="text-xs text-[#526558]" role="status">Finding the control...</span> : null}
           {targetStatus === "highlighted" ? <span className="text-xs text-[#526558]" role="status">Highlighted: {step.actions[0].control}</span> : null}
@@ -363,14 +368,14 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
           </button>
           {nextStep ? (
             <Link
-              className="inline-flex min-h-10 items-center rounded-xl bg-[#35644f] px-3 text-sm font-bold text-white hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-button-primary"
               href={`${nextStep.href}?guide=1`}
             >
               Next: {nextStep.title}
             </Link>
           ) : (
             <Link
-              className="inline-flex min-h-10 items-center rounded-xl bg-[#35644f] px-3 text-sm font-bold text-white hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-button-primary"
               href={exitHref}
               onClick={finishGuide}
             >

@@ -1,8 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fbfaf6;
+  --foreground: #24342b;
+  --pantry-cream: #fbfaf6;
+  --pantry-green: #35644f;
+  --pantry-border: #ded9cf;
 }
 
 @theme inline {
@@ -12,18 +15,110 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.pantry-page {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.pantry-page-form {
+  max-width: 48rem;
+}
+
+.pantry-page-title {
+  color: var(--foreground);
+  font-family: Georgia, serif;
+  font-size: clamp(2.25rem, 4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.pantry-page-content {
+  margin-top: 1.5rem;
+}
+
+.pantry-button-primary,
+.pantry-button-secondary,
+.pantry-button-destructive,
+.pantry-dialog-close {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+
+.pantry-button-primary { background: var(--pantry-green); color: white; }
+.pantry-button-primary:hover { background: #2d5644; }
+.pantry-button-secondary,
+.pantry-dialog-close { border: 1px solid var(--pantry-border); background: white; color: var(--pantry-green); }
+.pantry-button-secondary:hover,
+.pantry-dialog-close:hover { background: #edf3ed; }
+.pantry-button-destructive { background: #a74336; color: white; }
+.pantry-button-destructive:hover { background: #8c352b; }
+.pantry-button-primary:focus-visible,
+.pantry-button-secondary:focus-visible,
+.pantry-button-destructive:focus-visible,
+.pantry-dialog-close:focus-visible { outline: 2px solid var(--pantry-green); outline-offset: 2px; }
+.pantry-button-primary:disabled,
+.pantry-button-secondary:disabled,
+.pantry-button-destructive:disabled,
+.pantry-dialog-close:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.pantry-dialog {
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--pantry-border);
+  border-radius: 1rem;
+  background: var(--pantry-cream);
+  padding: 0;
+  color: var(--foreground);
+  box-shadow: 0 24px 60px rgb(42 48 38 / 18%);
+}
+.pantry-dialog::backdrop { background: rgb(36 52 43 / 35%); }
+.pantry-dialog-compact { width: min(36rem, calc(100vw - 2rem)); }
+.pantry-dialog-wide { width: min(48rem, calc(100vw - 2rem)); }
+.pantry-dialog-scroll { overflow: hidden; }
+.pantry-dialog-inset { padding: 1.25rem; }
+.pantry-dialog-close { min-height: 2.5rem; padding: 0.5rem 0.75rem; }
+
+.pantry-loading {
+  border: 1px solid #e5e1d8;
+  border-radius: 1rem;
+  background: white;
+  padding: 1.25rem;
+  color: #69736b;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pantry-progress {
+  display: block;
+  height: 0.5rem;
+  width: 100%;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  background: #d7e5d8;
+}
+.pantry-progress::-webkit-progress-bar { border-radius: 9999px; background: #d7e5d8; }
+.pantry-progress::-webkit-progress-value { border-radius: 9999px; background: var(--pantry-green); }
+.pantry-progress::-moz-progress-bar { border-radius: 9999px; background: var(--pantry-green); }
 
 .first-use-guide-highlight {
   position: relative;

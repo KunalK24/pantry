@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -100,7 +100,6 @@ export default function PantryItemEditor({
           return;
         }
 
-        setItem(null);
         setError(
           requestError instanceof Error
             ? requestError.message
@@ -112,9 +111,8 @@ export default function PantryItemEditor({
   }, [pantryItemId, requestNumber]);
 
   function retry() {
-    setItem(null);
     setError(null);
-    clearClientCache();
+    invalidateClientCache(["/api/pantry-items/"]);
     setRequestNumber((current) => current + 1);
   }
 
@@ -126,7 +124,7 @@ export default function PantryItemEditor({
         </p>
         <div className="flex flex-wrap gap-3">
           <button
-            className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+            className="pantry-button-secondary"
             onClick={retry}
             type="button"
           >

@@ -58,6 +58,7 @@ const plannedMealInputSchema = z.object({
   dayOffset: z.number().int().min(0).max(6),
   position: z.number().int().nonnegative(),
   mealSlot: z.enum(MEAL_SLOTS).nullable().optional(),
+  plannedServings: z.number().int().min(1).max(10_000).nullable().optional(),
 });
 
 export const weeklyPlanInputSchema = z

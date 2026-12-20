@@ -19,6 +19,7 @@ const weeklyPlanSelect = {
       dayOffset: true,
       position: true,
       mealSlot: true,
+      plannedServings: true,
     },
   },
 } satisfies Prisma.WeeklyPlanSelect;
@@ -31,6 +32,13 @@ export class WeeklyPlanReferenceError extends Error {
   constructor() {
     super("Weekly plan references an unknown recipe");
     this.name = "WeeklyPlanReferenceError";
+  }
+}
+
+export class WeeklyPlanServingsError extends Error {
+  constructor() {
+    super("Planned servings require a recipe serving yield");
+    this.name = "WeeklyPlanServingsError";
   }
 }
 
@@ -91,6 +99,17 @@ export async function saveWeeklyPlan(
 
         if (recipeCount !== recipeIds.length) {
           throw new WeeklyPlanReferenceError();
+        }
+        const scaledRecipeIds = [...new Set(input.meals
+          .filter((meal) => meal.plannedServings != null)
+          .map((meal) => meal.recipeId))];
+        if (scaledRecipeIds.length > 0) {
+          const recipesWithYield = await transaction.recipe.count({
+            where: { userId, id: { in: scaledRecipeIds }, servings: { not: null } },
+          });
+          if (recipesWithYield !== scaledRecipeIds.length) {
+            throw new WeeklyPlanServingsError();
+          }
         }
       }
 

@@ -36,6 +36,7 @@ import {
   getWeeklyPlan,
   saveWeeklyPlan,
   WeeklyPlanReferenceError,
+  WeeklyPlanServingsError,
   WeeklyPlanRevisionConflictError,
 } from "@/services/weekly-plan-service";
 
@@ -76,6 +77,7 @@ const weeklyPlanSelect = {
       dayOffset: true,
       position: true,
       mealSlot: true,
+      plannedServings: true,
     },
   },
 };
@@ -132,12 +134,12 @@ describe("saveWeeklyPlan", () => {
     const input = {
       expectedRevision: null,
       meals: [
-        { recipeId, dayOffset: 0, position: 0, mealSlot: "breakfast" as const },
+        { recipeId, dayOffset: 0, position: 0, mealSlot: "breakfast" as const, plannedServings: 2 },
         { recipeId, dayOffset: 2, position: 0, mealSlot: "lunch" as const },
         { recipeId: secondRecipeId, dayOffset: 2, position: 1, mealSlot: "dinner" as const },
       ],
     };
-    countRecipesMock.mockResolvedValue(2);
+    countRecipesMock.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
     createWeeklyPlanMock.mockResolvedValue({ id: planId });
     findSavedWeeklyPlanMock.mockResolvedValue(persistedPlan);
 
@@ -187,6 +189,16 @@ describe("saveWeeklyPlan", () => {
       }),
     ).rejects.toBeInstanceOf(WeeklyPlanReferenceError);
 
+    expect(createWeeklyPlanMock).not.toHaveBeenCalled();
+    expect(deleteMealsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects planned servings when the recipe has no serving yield", async () => {
+    countRecipesMock.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    await expect(saveWeeklyPlan(userId, weekStart, {
+      expectedRevision: null,
+      meals: [{ recipeId, dayOffset: 0, position: 0, plannedServings: 2 }],
+    })).rejects.toBeInstanceOf(WeeklyPlanServingsError);
     expect(createWeeklyPlanMock).not.toHaveBeenCalled();
     expect(deleteMealsMock).not.toHaveBeenCalled();
   });

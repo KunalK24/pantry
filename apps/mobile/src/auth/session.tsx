@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { Alert, AppState, Platform } from "react-native";
 
 import { ApiError, clearApiCache, postJson, postNoContent } from "@/api/client";
+import { clearRecipeImportWork } from "@/recipes/import";
 
 export type PublicUser = { id: string; email: string };
 export type Session = { user: PublicUser; token: string; expiresAt: string };
@@ -68,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     clearApiCache();
+    clearRecipeImportWork();
     setSession(null);
     setSignOutNotice({ kind: "confirmed", message: "Your session ended. Sign in again." });
     void writeStoredSession(null).catch(() => {
@@ -82,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSignOutNotice({ kind: "confirmed", message: "Your session expired. Sign in again." });
       setSession(null);
       clearApiCache();
+      clearRecipeImportWork();
       void writeStoredSession(null).catch(() => {
         setSignOutNotice({ kind: "unconfirmed", message: "Your session expired, but the saved sign-in could not be removed from this device." });
       });
@@ -107,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signIn(email: string, password: string) {
     clearApiCache();
+    clearRecipeImportWork();
     const result = await postJson(
       "/api/mobile/auth/sign-in",
       { email, password },
@@ -123,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signUp(email: string, password: string, inviteToken: string) {
     clearApiCache();
+    clearRecipeImportWork();
     const result = await postJson(
       "/api/mobile/auth/sign-up",
       { email, password, inviteToken },
@@ -140,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signOut() {
     if (!session) return;
     clearApiCache();
+    clearRecipeImportWork();
     const token = session.token;
     let notice: SignOutNotice = {
       kind: "confirmed",

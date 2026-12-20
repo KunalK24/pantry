@@ -22,6 +22,7 @@ export type RecipeFormValues = {
   instructions: string[];
   mealType?: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
   timeMinutes?: number | null;
+  servings?: number | null;
   ingredients: RecipeIngredientValue[];
 };
 
@@ -41,6 +42,9 @@ type RecipeFormProps = (
   imageCandidate?: RecipeImageCandidate | null;
   onSubmittingChange?: (isSubmitting: boolean) => void;
   onSuccess?: () => void;
+  onCancel?: () => void;
+  draftState?: RecipeFormDraft | null;
+  onDraftChange?: (draft: RecipeFormDraft) => void;
 };
 
 type IngredientRow = {
@@ -69,6 +73,18 @@ const MAX_INSTRUCTIONS = 100;
 const MAX_TIME_MINUTES = 2_147_483_647;
 const supportedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 type ImageChoice = "keep" | "omit" | "upload" | "suggested";
+
+export type RecipeFormDraft = {
+  name: string;
+  description: string;
+  instructions: InstructionRow[];
+  mealType: RecipeFormValues["mealType"] | "";
+  timeMinutes: string;
+  servings: string;
+  ingredients: IngredientRow[];
+  imageChoice: ImageChoice;
+  imageFile: File | null;
+};
 
 const emptyIngredient = (id: number): IngredientRow => ({
   id,
@@ -130,31 +146,38 @@ function responseErrorMessage(payload: unknown) {
 export default function RecipeForm(props: RecipeFormProps) {
   const mode = props.mode ?? "create";
   const initialValues = props.initialValues;
-  const initialRows = initialIngredientRows(initialValues);
-  const nextIngredientId = useRef(initialRows.length);
-  const initialSteps = initialInstructionRows(initialValues);
-  const nextInstructionId = useRef(initialSteps.length);
+  const initialRows = props.draftState?.ingredients ?? initialIngredientRows(initialValues);
+  const nextIngredientId = useRef(Math.max(0, ...initialRows.map((row) => row.id)) + 1);
+  const initialSteps = props.draftState?.instructions ?? initialInstructionRows(initialValues);
+  const nextInstructionId = useRef(Math.max(0, ...initialSteps.map((row) => row.id)) + 1);
   const submittingRef = useRef(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(initialValues?.name ?? "");
+  const [name, setName] = useState(props.draftState?.name ?? initialValues?.name ?? "");
   const [description, setDescription] = useState(
-    initialValues?.description ?? "",
+    props.draftState?.description ?? initialValues?.description ?? "",
   );
   const [instructions, setInstructions] = useState<InstructionRow[]>(initialSteps);
-  const [mealType, setMealType] = useState(initialValues?.mealType ?? "");
+  const [mealType, setMealType] = useState(props.draftState?.mealType ?? initialValues?.mealType ?? "");
   const [timeMinutes, setTimeMinutes] = useState(
-    initialValues?.timeMinutes?.toString() ?? "",
+    props.draftState?.timeMinutes ?? initialValues?.timeMinutes?.toString() ?? "",
+  );
+  const [servings, setServings] = useState(
+    props.draftState?.servings ?? initialValues?.servings?.toString() ?? "",
   );
   const [ingredients, setIngredients] = useState<IngredientRow[]>(initialRows);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState<SubmissionStatus>(null);
-  const [imageChoice, setImageChoice] = useState<ImageChoice>(props.imageCandidate ? "omit" : "keep");
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageChoice, setImageChoice] = useState<ImageChoice>(props.draftState?.imageChoice ?? (props.imageCandidate ? "omit" : "keep"));
+  const [imageFile, setImageFile] = useState<File | null>(props.draftState?.imageFile ?? null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [candidateImagePreview, setCandidateImagePreview] = useState<string | null>(null);
   const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
   const [pendingImageSave, setPendingImageSave] = useState(false);
   const router = useRouter();
+  const onDraftChange = props.onDraftChange;
+  useEffect(() => {
+    onDraftChange?.({ name, description, instructions, mealType, timeMinutes, servings, ingredients, imageChoice, imageFile });
+  }, [onDraftChange, name, description, instructions, mealType, timeMinutes, servings, ingredients, imageChoice, imageFile]);
 
   useEffect(() => {
     const previewFile = imageChoice === "upload" ? imageFile : null;
@@ -262,6 +285,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       if (mode === "create") {
         setName("");
         setDescription("");
+        setServings("");
         setInstructions([{ id: nextInstructionId.current++, text: "" }]);
         setIngredients([emptyIngredient(nextIngredientId.current++)]);
         setImageFile(null);
@@ -379,6 +403,7 @@ export default function RecipeForm(props: RecipeFormProps) {
     const trimmedDescription = description.trim();
     const trimmedInstructions = instructions.map((step) => step.text.trim());
     const parsedTimeMinutes = timeMinutes === "" ? null : Number(timeMinutes);
+    const parsedServings = servings === "" ? null : Number(servings);
     const normalizedIngredients = ingredients.map((ingredient) => {
       const unit = ingredient.unit.trim();
       const brand = ingredient.brand.trim();
@@ -442,6 +467,11 @@ export default function RecipeForm(props: RecipeFormProps) {
       return;
     }
 
+    if (parsedServings !== null && (!Number.isSafeInteger(parsedServings) || parsedServings < 1 || parsedServings > 10_000)) {
+      setStatus({ type: "error", message: "Servings must be a whole number between 1 and 10,000." });
+      return;
+    }
+
     if (
       trimmedName.length > 200 ||
       trimmedDescription.length > 2000 ||
@@ -474,6 +504,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       instructions: trimmedInstructions,
       mealType: mealType || null,
       timeMinutes: parsedTimeMinutes,
+      servings: parsedServings,
       ingredients: normalizedIngredients,
     };
     let wasSuccessful = false;
@@ -518,6 +549,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       if (mode === "create") {
         setName("");
         setDescription("");
+        setServings("");
         setInstructions([{ id: nextInstructionId.current++, text: "" }]);
         setIngredients([emptyIngredient(nextIngredientId.current++)]);
         setSavedRecipeId(null);
@@ -622,6 +654,11 @@ export default function RecipeForm(props: RecipeFormProps) {
             <label className={labelClasses} htmlFor="recipe-time-minutes">Total time in minutes <span className={optionalClasses}>(optional)</span></label>
             <input className={inputClasses} id="recipe-time-minutes" max={MAX_TIME_MINUTES} min={1} name="timeMinutes" onChange={(event) => { setStatus(null); setTimeMinutes(event.target.value); }} step={1} type="number" value={timeMinutes} />
           </div>
+          <div>
+            <label className={labelClasses} htmlFor="recipe-servings">Servings <span className={optionalClasses}>(optional)</span></label>
+            <input className={inputClasses} id="recipe-servings" max={10000} min={1} name="servings" onChange={(event) => { setStatus(null); setServings(event.target.value); }} step={1} type="number" value={servings} />
+            <p className="mt-1 text-xs text-[#6f7a71]">How many people one full recipe batch serves.</p>
+          </div>
         </div>
 
         <fieldset className="space-y-3">
@@ -666,7 +703,7 @@ export default function RecipeForm(props: RecipeFormProps) {
           </legend>
           <div className="flex justify-end">
             <button
-              className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+              className="pantry-button-secondary"
               onClick={addIngredient}
               disabled={ingredients.length >= MAX_INGREDIENTS}
               type="button"
@@ -859,35 +896,30 @@ export default function RecipeForm(props: RecipeFormProps) {
                   value={step.text}
                 />
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button aria-label={`Move step ${index + 1} up`} className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] disabled:opacity-50" disabled={index === 0} onClick={() => moveInstruction(index, -1)} type="button">Move up</button>
-                  <button aria-label={`Move step ${index + 1} down`} className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] disabled:opacity-50" disabled={index === instructions.length - 1} onClick={() => moveInstruction(index, 1)} type="button">Move down</button>
+                  <button aria-label={`Move step ${index + 1} up`} className="pantry-button-secondary" disabled={index === 0} onClick={() => moveInstruction(index, -1)} type="button">Move up</button>
+                  <button aria-label={`Move step ${index + 1} down`} className="pantry-button-secondary" disabled={index === instructions.length - 1} onClick={() => moveInstruction(index, 1)} type="button">Move down</button>
                   <button aria-label={`Remove step ${index + 1}`} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" disabled={instructions.length === 1} onClick={() => removeInstruction(step.id)} type="button">Remove</button>
                 </div>
               </li>
             ))}
           </ol>
-          <button className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] disabled:opacity-50" disabled={instructions.length >= MAX_INSTRUCTIONS} onClick={addInstruction} type="button">Add step</button>
+          <button className="pantry-button-secondary" disabled={instructions.length >= MAX_INSTRUCTIONS} onClick={addInstruction} type="button">Add step</button>
           {instructions.length >= MAX_INSTRUCTIONS ? <p className="text-sm font-semibold text-[#6f7a71]" role="status">Maximum of 100 steps reached.</p> : null}
         </fieldset>
 
-        <button
-          className="min-h-11 rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.16)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
-          type="submit"
-        >
-          {isSubmitting
-            ? mode === "edit"
-              ? "Updating..."
-              : "Saving..."
-            : mode === "edit"
-              ? "Update recipe"
-              : "Save recipe"}
-        </button>
       </fieldset>
+
+      <div className={props.onCancel ? "sticky bottom-0 z-20 -mx-5 flex flex-wrap gap-3 border-t border-[#e5e1d8] bg-[#fbfaf6] px-5 py-4 shadow-[0_-8px_20px_rgba(36,52,43,0.06)] sm:-mx-7 sm:px-7" : ""}>
+        <button className="pantry-button-primary" disabled={isSubmitting} type="submit">
+          {isSubmitting ? mode === "edit" ? "Updating..." : "Saving..." : mode === "edit" ? "Update recipe" : "Save recipe"}
+        </button>
+        {props.onCancel ? <button className="pantry-button-secondary" disabled={isSubmitting} onClick={props.onCancel} type="button">Cancel</button> : null}
+      </div>
 
       {pendingImageSave ? (
         <div className="flex flex-wrap gap-3">
           <button
-            className="min-h-11 rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white disabled:opacity-60"
+            className="pantry-button-primary"
             disabled={isSubmitting}
             onClick={() => void retryImageSave()}
             type="button"

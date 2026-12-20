@@ -11,13 +11,15 @@ import {
 } from "react";
 import { z } from "zod";
 
-import RecipeForm, { type RecipeFormValues, type RecipeImageCandidate } from "@/components/RecipeForm";
+import RecipeForm, { type RecipeFormDraft, type RecipeFormValues, type RecipeImageCandidate } from "@/components/RecipeForm";
 import { MAX_RECIPE_SOURCE_BYTES, prepareRecipeImage } from "@/lib/recipe-import-image";
 import { recipeInputSchema, videoRecipeDraftSchema } from "@/schemas/recipe";
 import { aiJobIdSchema } from "@/schemas/ai-job";
 
 type ImportRecipeDialogProps = {
   onRecipeCreated: () => void;
+  autoOpen?: boolean;
+  onAutoOpened?: () => void;
   triggerClassName?: string;
   triggerLabel?: string;
 };
@@ -32,6 +34,47 @@ const importModeOptions = [
   { value: "url", label: "URL" },
 ] as const;
 const importTimeoutMs = 100_000;
+const draftStoragePrefix = "pantry.recipe-import.draft.";
+
+export type SavedImport = {
+  step: DialogStep;
+  importMode: ImportMode;
+  sourceText: string;
+  sourceUrl: string;
+  hadSourceImage: boolean;
+  draft: RecipeFormValues | null;
+  formDraft: RecipeFormDraft | null;
+  draftJobId: string | null;
+  draftKey: string;
+  missingFields: string[];
+  imageCandidate: RecipeImageCandidate | null;
+};
+
+// Files survive client-side navigation, while the JSON copy also survives a reload.
+const volatileDrafts = new Map<string, SavedImport & { sourceImage: File | null }>();
+export function clearRecipeImportDraftMemory() { volatileDrafts.clear(); }
+
+export function restorableDraft(saved: SavedImport & { sourceImage?: File | null }): SavedImport {
+  return {
+    step: saved.step,
+    importMode: saved.importMode,
+    sourceText: saved.sourceText,
+    sourceUrl: saved.sourceUrl,
+    hadSourceImage: saved.hadSourceImage,
+    draft: saved.draft,
+    draftJobId: saved.draftJobId,
+    draftKey: saved.draftKey,
+    missingFields: saved.missingFields,
+    formDraft: saved.formDraft ? {
+      ...saved.formDraft,
+      imageFile: null,
+      imageChoice: saved.formDraft.imageChoice === "upload" ||
+        (saved.formDraft.imageChoice === "suggested" && saved.imageCandidate?.kind === "source_upload")
+        ? "omit" : saved.formDraft.imageChoice,
+    } : null,
+    imageCandidate: saved.imageCandidate?.kind === "source_upload" ? null : saved.imageCandidate,
+  };
+}
 
 function isSupportedImageType(
   type: string,
@@ -94,6 +137,8 @@ function readFileAsDataUrl(file: File) {
 
 export default function ImportRecipeDialog({
   onRecipeCreated,
+  autoOpen = false,
+  onAutoOpened,
   triggerClassName,
   triggerLabel = "Import recipe",
 }: ImportRecipeDialogProps) {
@@ -103,6 +148,7 @@ export default function ImportRecipeDialog({
   const parsingRef = useRef(false);
   const requestAbortRef = useRef<AbortController | null>(null);
   const importGenerationRef = useRef(0);
+  const hasLocalChangesRef = useRef(false);
   const savingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const keepWorkingRef = useRef<HTMLButtonElement>(null);
@@ -114,6 +160,9 @@ export default function ImportRecipeDialog({
   const [sourceImage, setSourceImage] = useState<File | null>(null);
   const preparedImageRef = useRef<File | null>(null);
   const [draft, setDraft] = useState<RecipeFormValues | null>(null);
+  const [formDraft, setFormDraft] = useState<RecipeFormDraft | null>(null);
+  const [draftKey, setDraftKey] = useState("");
+  const [draftUserId, setDraftUserId] = useState<string | null>(null);
   const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [missingFields, setMissingFields] = useState<string[]>([]);
   const [imageCandidate, setImageCandidate] = useState<RecipeImageCandidate | null>(null);
@@ -122,6 +171,80 @@ export default function ImportRecipeDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [stage, setStage] = useState<string | null>(null);
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false);
+
+  useEffect(() => {
+    if (!isParsing) {return;}
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - started) / 1000);
+      if (elapsed >= 40) {setStage("Still converting the recipe. Videos and large pages can take a little longer...");}
+      else if (elapsed >= 15) {setStage("Extracting ingredients and instructions with Gemini...");}
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isParsing]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void clientFetch("/api/auth/me", { cache: "no-store", signal: controller.signal }).then(async (response) => {
+      if (!response.ok || controller.signal.aborted) { return; }
+      const payload: unknown = await response.json().catch(() => null);
+      if (controller.signal.aborted || typeof payload !== "object" || payload === null ||
+          !("user" in payload) || typeof payload.user !== "object" || payload.user === null ||
+          !("id" in payload.user) || typeof payload.user.id !== "string") { return; }
+      const userId = payload.user.id;
+      let saved: (SavedImport & { sourceImage?: File | null }) | null = volatileDrafts.get(userId) ?? null;
+      if (!saved) {
+        try {
+          const serialized = window.sessionStorage.getItem(`${draftStoragePrefix}${userId}`);
+          if (serialized) {
+            const parsed: unknown = JSON.parse(serialized);
+            if (typeof parsed === "object" && parsed !== null && "step" in parsed &&
+              (parsed.step === "paste" || parsed.step === "review") &&
+              "sourceText" in parsed && typeof parsed.sourceText === "string" &&
+              "sourceUrl" in parsed && typeof parsed.sourceUrl === "string" &&
+              "draft" in parsed && (parsed.draft === null || typeof parsed.draft === "object")) {
+              saved = restorableDraft(parsed as SavedImport);
+            }
+          }
+        } catch { /* A corrupt or unavailable browser store leaves the current dialog usable. */ }
+      }
+      if (saved && !hasLocalChangesRef.current) {
+        setStep(saved.step);
+        setImportMode(saved.importMode);
+        setSourceText(saved.sourceText);
+        setSourceUrl(saved.sourceUrl);
+        setSourceImage(saved.sourceImage ?? null);
+        setDraft(saved.draft);
+        setFormDraft(saved.formDraft);
+        setDraftJobId(saved.draftJobId);
+        setDraftKey(saved.draftKey);
+        setMissingFields(saved.missingFields);
+        setImageCandidate(saved.imageCandidate);
+        if (saved.hadSourceImage && !saved.sourceImage && !saved.draft) {
+          setError("Choose the recipe image again to continue importing.");
+        }
+      }
+      setDraftUserId(userId);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!draftUserId) { return; }
+    if (!sourceText && !sourceUrl && !sourceImage && !draft) {
+      volatileDrafts.delete(draftUserId);
+      try { window.sessionStorage.removeItem(`${draftStoragePrefix}${draftUserId}`); } catch { /* No stored copy. */ }
+      return;
+    }
+    const saved: SavedImport & { sourceImage: File | null } = {
+      step, importMode, sourceText, sourceUrl, hadSourceImage: Boolean(sourceImage), sourceImage,
+      draft, formDraft, draftJobId, draftKey, missingFields, imageCandidate,
+    };
+    volatileDrafts.set(draftUserId, saved);
+    try {
+      window.sessionStorage.setItem(`${draftStoragePrefix}${draftUserId}`, JSON.stringify(restorableDraft(saved)));
+    } catch { /* Navigation still retains the in-memory copy. */ }
+  }, [draftUserId, step, importMode, sourceText, sourceUrl, sourceImage, draft, formDraft, draftJobId, draftKey, missingFields, imageCandidate]);
 
   useEffect(() => {
     if (isConfirmingDiscard) {
@@ -157,6 +280,14 @@ export default function ImportRecipeDialog({
     });
   }
 
+  useEffect(() => {
+    if (!autoOpen || dialogRef.current?.open) {
+      return;
+    }
+    triggerRef.current?.click();
+    onAutoOpened?.();
+  }, [autoOpen, onAutoOpened]);
+
   function closeDialog() {
     if (savingRef.current) {
       return;
@@ -175,10 +306,12 @@ export default function ImportRecipeDialog({
     dialogRef.current?.close();
   }
 
-  function discardImport() {
-    if (savingRef.current) {
+  function discardImport(force = false) {
+    if (savingRef.current && !force) {
       return;
     }
+
+    hasLocalChangesRef.current = true;
 
     importGenerationRef.current += 1;
     requestAbortRef.current?.abort();
@@ -193,11 +326,17 @@ export default function ImportRecipeDialog({
     setSourceImage(null);
     preparedImageRef.current = null;
     setDraft(null);
+    setFormDraft(null);
+    setDraftKey("");
     setDraftJobId(null);
     setMissingFields([]);
     setImageCandidate(null);
     setError(null);
     setIsConfirmingDiscard(false);
+    if (draftUserId) {
+      volatileDrafts.delete(draftUserId);
+      try { window.sessionStorage.removeItem(`${draftStoragePrefix}${draftUserId}`); } catch { /* No stored copy. */ }
+    }
     dialogRef.current?.close();
   }
 
@@ -225,6 +364,7 @@ export default function ImportRecipeDialog({
   }
 
   function handleImportModeChange(mode: ImportMode) {
+    hasLocalChangesRef.current = true;
     setImportMode(mode);
     setError(null);
     requestAnimationFrame(() => {
@@ -241,6 +381,7 @@ export default function ImportRecipeDialog({
   }
 
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+    hasLocalChangesRef.current = true;
     const file = event.target.files?.[0] ?? null;
     setSourceImage(file);
     preparedImageRef.current = null;
@@ -302,6 +443,7 @@ export default function ImportRecipeDialog({
 
   async function handleParse(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    hasLocalChangesRef.current = true;
 
     if (parsingRef.current) {
       return;
@@ -348,6 +490,8 @@ export default function ImportRecipeDialog({
         return;
       }
 
+      setStage("Reading source and converting recipe with Gemini...");
+
       const response = await clientFetch("/api/recipe-imports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -369,6 +513,8 @@ export default function ImportRecipeDialog({
         return;
       }
       setDraft(result.data.draft);
+      setFormDraft(null);
+      setDraftKey(crypto.randomUUID());
       setMissingFields(result.data.status === "needs_input" ? result.data.missingFields : []);
       setDraftJobId(result.data.importJobId);
       setImageCandidate(
@@ -451,7 +597,7 @@ export default function ImportRecipeDialog({
   }
 
   function handleCreated() {
-    discardImport();
+    discardImport(true);
     onRecipeCreated();
   }
 
@@ -472,7 +618,8 @@ export default function ImportRecipeDialog({
 
       <dialog
         aria-labelledby="import-recipe-dialog-title"
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+        className="pantry-dialog pantry-dialog-wide"
+        style={{ width: "min(64rem, calc(100vw - 2rem))" }}
         onCancel={(event) => {
           event.preventDefault();
           closeDialog();
@@ -490,7 +637,7 @@ export default function ImportRecipeDialog({
             </h2>
             <button
               aria-label="Close import recipe dialog"
-              className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+              className="pantry-dialog-close"
               disabled={isSaving}
               onClick={closeDialog}
               type="button"
@@ -573,6 +720,7 @@ export default function ImportRecipeDialog({
                     id="recipe-source-text"
                     maxLength={20000}
                     onChange={(event) => {
+                      hasLocalChangesRef.current = true;
                       setSourceText(event.target.value);
                       setError(null);
                     }}
@@ -595,7 +743,7 @@ export default function ImportRecipeDialog({
                     id="recipe-source-image"
                     onChange={handleImageChange}
                     ref={fileInputRef}
-                    required
+                    required={!sourceImage}
                     type="file"
                   />
                 ) : null}
@@ -611,6 +759,7 @@ export default function ImportRecipeDialog({
                     id="recipe-source-url"
                     maxLength={2048}
                     onChange={(event) => {
+                      hasLocalChangesRef.current = true;
                       setSourceUrl(event.target.value);
                       setError(null);
                     }}
@@ -642,7 +791,7 @@ export default function ImportRecipeDialog({
               ) : null}
 
               <button
-                className="min-h-11 rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.16)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+                className="pantry-button-primary"
                 disabled={isParsing}
                 type="submit"
               >
@@ -650,7 +799,7 @@ export default function ImportRecipeDialog({
               </button>
               {draft ? (
                 <button
-                  className="ml-3 min-h-11 rounded-xl border border-[#ded9cf] bg-white px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="pantry-button-secondary ml-3"
                   disabled={isParsing}
                   onClick={returnToDraft}
                   type="button"
@@ -669,7 +818,7 @@ export default function ImportRecipeDialog({
                 </p>
               ) : null}
               <button
-                className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+                className="pantry-button-secondary"
                 disabled={isSaving}
                 onClick={returnToPaste}
                 type="button"
@@ -677,34 +826,37 @@ export default function ImportRecipeDialog({
                 Back to import source
               </button>
               <RecipeForm
+                draftState={formDraft}
                 imageCandidate={imageCandidate}
                 initialValues={draft}
-                key={draftJobId}
+                key={draftKey}
+                onDraftChange={setFormDraft}
                 onSubmittingChange={handleSavingChange}
                 onSuccess={handleCreated}
+                onCancel={requestDiscard}
               />
             </div>
           ) : null}
 
-          <div className="mt-6 border-t border-[#e5e1d8] pt-4">
+          {step === "paste" ? <div className="mt-6 border-t border-[#e5e1d8] pt-4">
             <button
-              className="rounded-lg border border-[#ded9cf] bg-white px-4 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+              className="pantry-button-secondary"
               disabled={isSaving}
               onClick={requestDiscard}
               type="button"
             >
               Cancel
             </button>
-          </div>
+          </div> : null}
           {isConfirmingDiscard ? (
             <div aria-live="polite" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4" role="group">
               <p className="text-sm font-semibold text-[#24342b]">
                 {isParsing ? "Cancel this import and discard your progress?" : "Discard this import and your draft?"}
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
-                <button className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f]" onClick={keepWorking} ref={keepWorkingRef} type="button">Keep working</button>
-                {!isParsing ? <button className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f]" onClick={closeDialog} type="button">Close and keep draft</button> : null}
-                <button className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white" onClick={discardImport} type="button">Discard import</button>
+                <button className="pantry-button-secondary" onClick={keepWorking} ref={keepWorkingRef} type="button">Keep working</button>
+                {!isParsing ? <button className="pantry-button-secondary" onClick={closeDialog} type="button">Close and keep draft</button> : null}
+                <button className="pantry-button-destructive" onClick={() => discardImport()} type="button">Discard import</button>
               </div>
             </div>
           ) : null}

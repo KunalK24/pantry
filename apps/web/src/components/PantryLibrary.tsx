@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -81,11 +81,13 @@ function expirationLabel(expiresOn: string) {
 }
 
 type PantryLibraryProps = {
+  onImportRequested?: () => void;
   onPantryItemCreated?: () => void;
   refreshSignal?: number;
 };
 
 export default function PantryLibrary({
+  onImportRequested,
   onPantryItemCreated,
   refreshSignal = 0,
 }: PantryLibraryProps) {
@@ -192,9 +194,8 @@ export default function PantryLibrary({
   }, [requestNumber, refreshSignal]);
 
   function retry() {
-    setItems(null);
     setError(null);
-    clearClientCache();
+    invalidateClientCache(["/api/pantry-items"]);
     setRequestNumber((current) => current + 1);
   }
 
@@ -263,7 +264,7 @@ export default function PantryLibrary({
   if (items === null) {
     return (
       <p
-        className="border-y border-[#e5e1d8] py-6 text-sm font-semibold text-[#69736b]"
+        className="pantry-loading"
         role="status"
       >
         Loading pantry...
@@ -274,7 +275,7 @@ export default function PantryLibrary({
   return (
     <>
       <div className="grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-        <aside aria-label="Pantry filters" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-6">
+        <aside aria-label="Pantry filters" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
           <label className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]" htmlFor="pantry-search">
             Search pantry
           </label>
@@ -346,14 +347,25 @@ export default function PantryLibrary({
                 Your pantry is ready.
               </h2>
               <p className="mx-auto max-w-md text-sm leading-6 text-[#6f7a71]">
-                Your pantry is empty. Add an ingredient you have on hand.
+                Your pantry is empty. Add an ingredient you have on hand or import a photo of your groceries.
               </p>
-              <CreatePantryItemDialog
-                onPantryItemCreated={() => {
-                  retry();
-                  onPantryItemCreated?.();
-                }}
-              />
+              <div className="flex flex-wrap justify-center gap-3">
+                <CreatePantryItemDialog
+                  onPantryItemCreated={() => {
+                    retry();
+                    onPantryItemCreated?.();
+                  }}
+                />
+                {onImportRequested && (
+                  <button
+                    className="min-h-11 rounded-xl border border-[#35644f] bg-white px-5 py-3 text-sm font-bold text-[#35644f] hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                    onClick={onImportRequested}
+                    type="button"
+                  >
+                    Import from image
+                  </button>
+                )}
+              </div>
             </div>
           ) : visibleItems.length === 0 ? (
             <div className="border-y border-dashed border-[#d8d3c8] py-8 text-center">

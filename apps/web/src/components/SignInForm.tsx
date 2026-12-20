@@ -148,7 +148,7 @@ export default function SignInForm() {
         </div>
 
         <button
-          className="min-h-11 rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+          className="pantry-button-primary"
           type="submit"
         >
           {isSubmitting ? "Signing in..." : "Sign in"}

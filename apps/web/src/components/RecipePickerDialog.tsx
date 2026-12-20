@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -73,6 +73,8 @@ function isRecipeOption(value: unknown): value is RecipePickerOption {
     "imageUrl" in value && isNullableString(value.imageUrl) &&
     "mealType" in value && isNullableString(value.mealType) &&
     "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
+    (!("servings" in value) || value.servings === null ||
+      (typeof value.servings === "number" && Number.isInteger(value.servings) && value.servings >= 1 && value.servings <= 10_000)) &&
     "ingredients" in value &&
     Array.isArray(value.ingredients) &&
     value.ingredients.every(isIngredient)
@@ -151,7 +153,6 @@ export default function RecipePickerDialog({
           return;
         }
 
-        setRecipes(null);
         setError("Unable to load your recipes. Please try again.");
         onLoadStateChange({ status: "error" });
       });
@@ -211,10 +212,9 @@ export default function RecipePickerDialog({
   }
 
   function retry() {
-    setRecipes(null);
     setError(null);
     onLoadStateChange({ status: "loading" });
-    clearClientCache();
+    invalidateClientCache(["/api/recipes"]);
     setRequestNumber((current) => current + 1);
   }
 
@@ -234,7 +234,7 @@ export default function RecipePickerDialog({
       <dialog
         aria-describedby="recipe-picker-description"
         aria-labelledby="recipe-picker-title"
-        className="m-auto max-h-[min(38rem,calc(100dvh-2rem))] w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+        className="pantry-dialog pantry-dialog-compact pantry-dialog-scroll"
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             closeDialog();
@@ -261,7 +261,7 @@ export default function RecipePickerDialog({
             </div>
             <button
               aria-label="Close recipe picker"
-              className="rounded-lg px-2 py-1 text-sm font-bold text-[#6f7a71] hover:bg-[#edf3ed] hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-dialog-close"
               onClick={closeDialog}
               ref={closeRef}
               type="button"
@@ -279,7 +279,7 @@ export default function RecipePickerDialog({
                   {error}
                 </p>
                 <button
-                  className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                  className="pantry-button-secondary"
                   onClick={retry}
                   type="button"
                 >
@@ -346,14 +346,14 @@ export default function RecipePickerDialog({
 
           <div className="flex flex-wrap justify-end gap-3 border-t border-[#e5e1d8] px-5 py-4">
             <button
-              className="rounded-lg border border-[#ded9cf] bg-white px-4 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-button-secondary"
               onClick={closeDialog}
               type="button"
             >
               Cancel
             </button>
             <button
-              className="rounded-xl bg-[#35644f] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-50"
+              className="pantry-button-primary"
               disabled={disabled || recipes === null || error !== null}
               onClick={commitSelection}
               type="button"

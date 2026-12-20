@@ -73,7 +73,7 @@ it("normalizes manual grocery names and decimal quantities across save and read"
   const parsed = namedGroceryListSaveSchema.parse({ ...input, items: [rawItem] });
   expect(parsed.items[0]).toMatchObject({ name: "Apples", baseQuantity: "1 1/2", quantityOverride: "1/4" });
 
-  mocks.findOwnedList.mockResolvedValue({ id, items: [rawItem] });
+  mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], items: [{ ...rawItem, purchaseInstanceId: "instance-1" }] });
   await expect(getGroceryList("user-1", id)).resolves.toMatchObject({
     items: [{ name: "Apples", baseQuantity: "1 1/2", quantityOverride: "1/4" }],
   });
@@ -82,7 +82,7 @@ it("normalizes manual grocery names and decimal quantities across save and read"
 describe("renameGroceryList", () => {
   it("increments the revision only when the loaded version still matches", async () => {
     mocks.renameList.mockResolvedValue({ count: 1 });
-    mocks.findRenamedList.mockResolvedValue({ id, name: "Market", revision: 2 });
+    mocks.findRenamedList.mockResolvedValue({ id, name: "Market", revision: 2, shoppingCycle: 1, pantryTransfers: [], items: [] });
     await expect(renameGroceryList("user-1", id, "Market", 1))
       .resolves.toMatchObject({ name: "Market", revision: 2 });
     expect(mocks.renameList).toHaveBeenCalledWith({
@@ -101,9 +101,9 @@ describe("renameGroceryList", () => {
 
 describe("saveGroceryList", () => {
   it("replaces a user's list and saves manual items", async () => {
-    mocks.findList.mockResolvedValue({ id });
+    mocks.findList.mockResolvedValue({ id, items: [] });
     mocks.updateList.mockResolvedValue({ count: 1 });
-    mocks.findSavedList.mockResolvedValue({ id, name: "Weekly", ...input });
+    mocks.findSavedList.mockResolvedValue({ id, name: "Weekly", shoppingCycle: 1, pantryTransfers: [], ...input, items: input.items.map((item) => ({ ...item, purchaseInstanceId: "instance-1" })) });
 
     await expect(saveGroceryList("user-1", id, input)).resolves.toMatchObject({
       id,
@@ -111,15 +111,36 @@ describe("saveGroceryList", () => {
     });
     expect(mocks.findList).toHaveBeenCalledWith({
       where: { userId: "user-1", id },
-      select: { id: true },
+      select: { id: true, items: { select: {
+        lineKey: true, name: true, baseQuantity: true, baseUnit: true,
+        pantryItemId: true, purchaseInstanceId: true,
+      } } },
     });
     expect(mocks.createItems).toHaveBeenCalledWith({
-      data: [{ groceryListId: id, ...input.items[0] }],
+      data: [{ groceryListId: id, ...input.items[0], purchaseInstanceId: expect.any(String) }],
     });
     expect(mocks.updateList).toHaveBeenCalledWith({
       where: { id, userId: "user-1", revision: 0 },
       data: { importedWeeklyPlanId: null, revision: { increment: 1 } },
     });
+  });
+
+  it("keeps a transferred line's identity when pantry recalculation changes its base amount", async () => {
+    const prior = { ...input.items[0], baseQuantity: "2", purchaseInstanceId: "purchase-before-recalculation" };
+    const recalculated = { ...input.items[0], baseQuantity: "1" };
+    mocks.findList.mockResolvedValue({ id, items: [prior] });
+    mocks.updateList.mockResolvedValue({ count: 1 });
+    mocks.findSavedList.mockResolvedValue({
+      id, name: "Weekly", shoppingCycle: 1,
+      pantryTransfers: [{ shoppingCycle: 1, purchaseInstanceId: prior.purchaseInstanceId }],
+      recipes: [], items: [{ ...recalculated, purchaseInstanceId: prior.purchaseInstanceId }],
+    });
+
+    const saved = await saveGroceryList("user-1", id, { ...input, items: [recalculated] });
+    expect(mocks.createItems).toHaveBeenCalledWith({ data: [{
+      groceryListId: id, ...recalculated, purchaseInstanceId: prior.purchaseInstanceId,
+    }] });
+    expect(saved.items[0].transferred).toBe(true);
   });
 
   it("does not modify another user's list", async () => {

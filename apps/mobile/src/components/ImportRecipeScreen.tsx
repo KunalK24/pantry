@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
-import { isRecipeImportResponse, type RecipeImportResponse } from "@/recipes/import";
+import { clearRecipeImportWork, getRecipeImportWork, isRecipeImportResponse, setRecipeImportWork, type RecipeEditorDraft, type RecipeImportResponse } from "@/recipes/import";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -16,11 +16,16 @@ type ImportMode = "text" | "url" | "photo";
 
 export default function ImportRecipeScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
-  const [mode, setMode] = useState<ImportMode>("text");
-  const [sourceText, setSourceText] = useState("");
-  const [sourceUrl, setSourceUrl] = useState("");
-  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
-  const [draft, setDraft] = useState<RecipeImportResponse | null>(null);
+  const sessionKey = `${session.user.id}:${session.token}`;
+  const [saved] = useState(() => getRecipeImportWork(sessionKey));
+  const [mode, setMode] = useState<ImportMode>(saved?.mode ?? "text");
+  const [sourceText, setSourceText] = useState(saved?.sourceText ?? "");
+  const [sourceUrl, setSourceUrl] = useState(saved?.sourceUrl ?? "");
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(saved?.photo ?? null);
+  const [draft, setDraft] = useState<RecipeImportResponse | null>(saved?.response ?? null);
+  const [reviewing, setReviewing] = useState(saved?.reviewing ?? false);
+  const [edited, setEdited] = useState<RecipeEditorDraft | null>(saved?.edited ?? null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [loading, setLoading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +34,27 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
   const busy = loading || preparing;
   const sourceReady = mode === "text" ? sourceText.trim().length > 0
     : mode === "url" ? sourceUrl.trim().length > 0 : photo !== null;
+
+  useEffect(() => {
+    if (!sourceText && !sourceUrl && !photo && !draft) {
+      clearRecipeImportWork(sessionKey);
+      return;
+    }
+    setRecipeImportWork(sessionKey, { mode, sourceText, sourceUrl, photo, response: draft, reviewing, edited });
+  }, [sessionKey, mode, sourceText, sourceUrl, photo, draft, reviewing, edited]);
+
+  function discard() {
+    clearRecipeImportWork(sessionKey);
+    setMode("text");
+    setSourceText("");
+    setSourceUrl("");
+    setPhoto(null);
+    setDraft(null);
+    setEdited(null);
+    setReviewing(false);
+    setConfirmDiscard(false);
+    router.dismissTo("/recipes");
+  }
 
   async function selectPhoto(source: "library" | "camera") {
     if (loadingRef.current || preparingRef.current) return;
@@ -82,6 +108,8 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
         : { type: "url" as const, url: source };
       const result = await postJson("/api/recipe-imports", body, isRecipeImportResponse, session.token, IMPORT_TIMEOUT_MS);
       setDraft(result);
+      setEdited(null);
+      setReviewing(true);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
       setError(caught instanceof Error ? caught.message : "Unable to import this recipe.");
@@ -91,9 +119,11 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
     }
   }
 
-  if (draft) return <CreateRecipeScreen session={session} importDraft={draft.draft}
+  if (draft && reviewing) return <CreateRecipeScreen session={session} importDraft={draft.draft}
+    initialEditorDraft={edited} onEditorDraftChange={setEdited}
+    onImportedSave={() => clearRecipeImportWork(sessionKey)}
     importNeedsInput={draft.status === "needs_input"}
-    imageCandidateAvailable={draft.imageCandidate !== null} onBack={() => setDraft(null)} />;
+    imageCandidateAvailable={draft.imageCandidate !== null} onBack={() => setReviewing(false)} />;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -101,6 +131,17 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Close import recipe" disabled={busy} onPress={() => router.dismissTo("/recipes")}>
           <Text style={styles.link}>Done</Text>
         </Pressable>
+        {draft ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setReviewing(true)}>
+          <Text style={styles.link}>Return to edited draft</Text>
+        </Pressable> : null}
+        {(sourceText || sourceUrl || photo || draft) ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setConfirmDiscard(true)}>
+          <Text style={styles.error}>Discard import</Text>
+        </Pressable> : null}
+        {confirmDiscard ? <View style={styles.group}>
+          <Text style={styles.hint}>Discard this import and its edits?</Text>
+          <Pressable accessibilityRole="button" onPress={() => setConfirmDiscard(false)}><Text style={styles.link}>Keep working</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={discard}><Text style={styles.error}>Discard import</Text></Pressable>
+        </View> : null}
         <Text style={styles.title}>Import recipe</Text>
         <Text style={styles.hint}>Import from text, a recipe link, a public YouTube Short, or a photo. Review the result before saving it to your recipe book.</Text>
         <View style={styles.row}>
@@ -164,6 +205,7 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 220 },
   photoButton: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 12 },
   photoPreview: { gap: 8 },
+  group: { borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, gap: 8, padding: 12 },
   photo: { alignSelf: "flex-start", borderRadius: 9, height: 180, width: 180 },
   error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   action: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, padding: 12 },

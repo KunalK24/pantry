@@ -12,15 +12,15 @@ export default async function EditRecipePage({
 
   return (
     <SignedInShell activeSection="recipes">
-      <div className="mx-auto w-full max-w-3xl">
-        <header className="mb-8">
+      <div className="pantry-page pantry-page-form">
+        <header className="mb-6">
           <Link
             className="inline-flex rounded-lg text-sm font-bold text-[#35644f] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
             href="/recipes"
           >
             Back to recipe book
           </Link>
-          <h1 className="mt-3 [font-family:Georgia,serif] text-[3rem] font-bold leading-none tracking-normal text-[#24342b] sm:text-[3.6rem]">
+          <h1 className="pantry-page-title mt-3">
             Edit recipe
           </h1>
         </header>

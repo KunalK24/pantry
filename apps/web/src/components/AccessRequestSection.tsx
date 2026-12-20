@@ -125,7 +125,7 @@ export default function AccessRequestSection() {
       <dialog
         aria-describedby="access-request-disclaimer"
         aria-labelledby="access-request-title"
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-left text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+        className="pantry-dialog pantry-dialog-compact text-left"
         onCancel={(event) => {
           if (submittingRef.current) {
             event.preventDefault();
@@ -144,7 +144,7 @@ export default function AccessRequestSection() {
             </h2>
             <button
               aria-label="Close access request"
-              className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-60"
+              className="pantry-dialog-close"
               disabled={isSubmitting}
               onClick={closeDialog}
               type="button"
@@ -232,7 +232,7 @@ export default function AccessRequestSection() {
                   />
                 </div>
                 <button
-                  className="min-h-11 rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="pantry-button-primary"
                   type="submit"
                 >
                   {isSubmitting ? "Sending request..." : "Send request"}

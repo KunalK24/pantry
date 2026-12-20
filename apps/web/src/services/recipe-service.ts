@@ -25,6 +25,7 @@ function flattenRecipe(recipe: CompleteRecipe) {
     instructions: recipe.instructions,
     mealType: recipe.mealType,
     timeMinutes: recipe.timeMinutes,
+    servings: recipe.servings,
     isFavorite: recipe.isFavorite,
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
@@ -84,6 +85,7 @@ export async function createRecipe(userId: string, input: RecipeInput) {
       instructions: input.instructions,
       mealType: input.mealType ?? null,
       timeMinutes: input.timeMinutes ?? null,
+      servings: input.servings ?? null,
       ingredients: {
         create: ingredientCreates(input),
       },
@@ -108,6 +110,7 @@ export async function listRecipes(userId: string) {
       description: true,
       mealType: true,
       timeMinutes: true,
+      servings: true,
       isFavorite: true,
       updatedAt: true,
       image: { select: { recipeId: true } },
@@ -202,6 +205,7 @@ export async function updateRecipe(
           instructions: input.instructions,
           mealType: input.mealType ?? null,
           timeMinutes: input.timeMinutes ?? null,
+          ...(input.servings !== undefined ? { servings: input.servings } : {}),
           ingredients: {
             deleteMany: {},
             create: ingredientCreates(input),

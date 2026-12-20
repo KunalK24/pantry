@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import RecipeLibrary, { filterRecipes } from "@/components/RecipeLibrary";
+import RecipeLibrary, { filterRecipes, isRecipeReadyToCook } from "@/components/RecipeLibrary";
+import RecipeCard from "@/components/RecipeCard";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -24,11 +25,19 @@ function recipe(id: string, name: string, mealType: RecipeSummary["mealType"], i
 }
 
 describe("recipe library UI", () => {
+  it("opens a recipe from the full card while keeping its action separate", () => {
+    const markup = renderToStaticMarkup(<RecipeCard id="r1" name="Soup" imageUrl={null} timeMinutes={20} availability="1/2 ingredients available" actions={<button type="button">Favorite</button>} />);
+    expect(markup).toContain('href="/recipes/r1"');
+    expect(markup).toContain("after:inset-0");
+    expect(markup).toContain("1/2 ingredients available");
+    expect(markup).toContain("Favorite</button>");
+  });
+
   it("renders all recipe filter choices as accessible buttons", () => {
     const markup = renderToStaticMarkup(<RecipeLibrary />);
 
     expect(markup).toContain('aria-label="Filter recipes"');
-    for (const label of ["All recipes", "breakfast", "lunch", "dinner", "snack", "dessert", "favorites"]) {
+    for (const label of ["All recipes", "breakfast", "lunch", "dinner", "snack", "dessert", "favorites", "Ready to cook"]) {
       expect(markup).toContain(`>${label}</button>`);
     }
   });
@@ -57,5 +66,16 @@ describe("recipe library UI", () => {
     expect(filterRecipes(recipes, "", "favorites").map((item) => item.id)).toEqual(["2", "3"]);
     expect(filterRecipes(recipes, "berry", "favorites").map((item) => item.id)).toEqual(["2", "3"]);
     expect(filterRecipes(recipes, "chocolate", "favorites")).toEqual([]);
+  });
+
+  it("only marks recipes ready when every ingredient has a comparable pantry amount", () => {
+    const oats = recipe("1", "Oat bowl", "breakfast", "Oats");
+    const pantry = [{ id: "p1", name: "Oats", quantity: "2", unit: null }];
+    expect(isRecipeReadyToCook(oats, pantry)).toBe(true);
+    expect(isRecipeReadyToCook({ ...oats, ingredients: [] }, pantry)).toBe(false);
+    expect(isRecipeReadyToCook({ ...oats, ingredients: [{ name: "Oats", quantity: null, unit: null }] }, pantry)).toBe(false);
+    expect(isRecipeReadyToCook({ ...oats, ingredients: [{ name: "Oats", quantity: "3", unit: null }] }, pantry)).toBe(false);
+    expect(filterRecipes([oats, recipe("2", "Toast", "breakfast", "Bread")], "", "all", new Set(["1"]))
+      .map((item) => item.id)).toEqual(["1"]);
   });
 });

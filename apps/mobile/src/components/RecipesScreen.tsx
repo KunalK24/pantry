@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, getJson, patchJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
-import { isPantryRecipeRecommendationsResponse, type PantryRecipeRecommendation } from "@/recipes/recommendations";
+import { isPantryRecipeRecommendationsResponse, isReadyToCook, type PantryRecipeRecommendationsResponse } from "@/recipes/recommendations";
 import { filterRecipes, formatMealType, isRecipeDetail, isRecipeList, type RecipeSummary } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -18,12 +18,14 @@ export default function RecipesScreen({ session }: { session: Session }) {
   const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson("/api/recipes", isRecipeList, session.token)?.recipes ?? []);
   const [query, setQuery] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [readyOnly, setReadyOnly] = useState(false);
   const [mealType, setMealType] = useState<RecipeSummary["mealType"]>(null);
   const [loading, setLoading] = useState(() => !peekJson("/api/recipes", isRecipeList, session.token));
   const [error, setError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
-  const [availability, setAvailability] = useState<PantryRecipeRecommendation[] | null>(null);
+  const [availability, setAvailability] = useState<PantryRecipeRecommendationsResponse | null>(() =>
+    peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token));
   const [availabilityError, setAvailabilityError] = useState(false);
   const favoritePendingRef = useRef<string | null>(null);
 
@@ -51,7 +53,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
     void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token).then(
       (result) => {
         if (!active) return;
-        setAvailability(result.recommendations);
+        setAvailability(result);
         setAvailabilityError(false);
       },
       (caught: unknown) => {
@@ -67,13 +69,11 @@ export default function RecipesScreen({ session }: { session: Session }) {
     if (loading || favoritePendingRef.current !== null) return;
     setLoading(true);
     setError(null);
-    setAvailability(null);
     setAvailabilityError(false);
     void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token, true).then(
-      (result) => { setAvailability(result.recommendations); setAvailabilityError(false); },
+      (result) => { setAvailability(result); setAvailabilityError(false); },
       (caught: unknown) => {
         if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-        setAvailability(null);
         setAvailabilityError(true);
       },
     );
@@ -122,8 +122,8 @@ export default function RecipesScreen({ session }: { session: Session }) {
   }
 
   const visible = filterRecipes(recipes, query).filter((recipe) =>
-    (!favoritesOnly || recipe.isFavorite) && (!mealType || recipe.mealType === mealType));
-  const availabilityByRecipe = new Map(availability?.map((item) => [item.recipeId, item]) ?? []);
+    (!favoritesOnly || recipe.isFavorite) && (!mealType || recipe.mealType === mealType) &&
+    (!readyOnly || isReadyToCook(availability?.ingredientAvailabilityByRecipe[recipe.id])));
 
   return (
     <SafeAreaView edges={["left", "right"]} style={styles.screen}>
@@ -178,6 +178,10 @@ export default function RecipesScreen({ session }: { session: Session }) {
                 </Pressable>
               ))}
             </ScrollView>
+            <Pressable accessibilityRole="button" accessibilityLabel="Ready to cook with pantry ingredients" accessibilityState={{ selected: readyOnly }} onPress={() => setReadyOnly((current) => !current)}
+              style={[styles.readyFilter, readyOnly && styles.selectedFilter]}>
+              <Text style={readyOnly ? styles.selectedFilterText : styles.filterText}>Ready to cook</Text>
+            </Pressable>
             {loading ? <ActivityIndicator accessibilityLabel="Loading recipes" color="#35644f" /> : null}
             {availability === null && !availabilityError && recipes.length > 0 ? <Text style={styles.meta}>Checking pantry availability…</Text> : null}
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -186,7 +190,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
           </View>
         }
         ListEmptyComponent={!loading ? (
-          <Text style={styles.empty}>{error ? "Pull down to try again." : query.trim() || favoritesOnly || mealType ? "No recipes match these filters." : "No recipes yet. Import one from a link, photo, or text above, or add your own."}</Text>
+          <Text style={styles.empty}>{error ? "Pull down to try again." : readyOnly && !availability && !availabilityError ? "Checking pantry availability…" : query.trim() || favoritesOnly || mealType || readyOnly ? "No recipes match these filters." : "No recipes yet. Import one from a link, photo, or text above, or add your own."}</Text>
         ) : undefined}
         renderItem={({ item }) => (
           <View style={styles.card}>
@@ -202,8 +206,8 @@ export default function RecipesScreen({ session }: { session: Session }) {
                   {item.description ? <Text numberOfLines={2} style={styles.description}>{item.description}</Text> : null}
                   <Text style={styles.meta}>{item.ingredients.length} {item.ingredients.length === 1 ? "ingredient" : "ingredients"}</Text>
                   {availability ? <Text style={styles.availability}>
-                    {availabilityByRecipe.get(item.id)?.pantryCoveredNames.length ?? 0}
-                    {availabilityByRecipe.get(item.id) ? `/${availabilityByRecipe.get(item.id)?.total}` : ""} ingredients available
+                    {isReadyToCook(availability.ingredientAvailabilityByRecipe[item.id]) ? "Ready to cook · " : ""}
+                    {availability.ingredientAvailabilityByRecipe[item.id]?.filter((row) => row.status === "full").length ?? 0}/{item.ingredients.length} ingredients available
                   </Text> : null}
                 </View>
               </Pressable>
@@ -234,6 +238,7 @@ const styles = StyleSheet.create({
   createButton: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 12, justifyContent: "center", minHeight: 46, paddingHorizontal: 12 },
   createButtonText: { color: "#ffffff", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   filterRow: { gap: 8, paddingRight: 20 },
+  readyFilter: { alignSelf: "flex-start", borderColor: "#d8e4d9", borderRadius: 20, borderWidth: 1, justifyContent: "center", minHeight: 40, paddingHorizontal: 13 },
   filterHeading: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: -6 },
   filterLabel: { color: "#526354", fontFamily: sansFont, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
   favoriteToggle: { alignItems: "center", borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 36, paddingHorizontal: 10 },

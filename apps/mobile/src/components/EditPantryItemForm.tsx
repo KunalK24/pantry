@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 
 import { ApiError, putJson } from "@/api/client";
 import ExpirationDateField from "@/components/ExpirationDateField";
-import { isPantryItem, isValidPantryDate, pantryLocations, type PantryItem, type PantryLocation } from "@/pantry/item";
+import { isPantryItem, isValidPantryDate, pantryLocations, pantryModifiers, pantryPackageUnits, validPantryDetails, type PantryItem, type PantryLocation } from "@/pantry/item";
 import { sansFont, serifFont } from "@/theme/typography";
 
 export default function EditPantryItemForm({
@@ -26,6 +26,11 @@ export default function EditPantryItemForm({
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity ?? "");
   const [unit, setUnit] = useState(item.unit ?? "");
+  const [brand, setBrand] = useState(item.brand ?? "");
+  const [modifiers, setModifiers] = useState(item.modifiers.join(", "));
+  const [packageQuantity, setPackageQuantity] = useState(item.packageQuantity ?? "");
+  const [packageUnit, setPackageUnit] = useState(item.packageUnit ?? "");
+  const [detailsTouched, setDetailsTouched] = useState(false);
   const [location, setLocation] = useState<PantryLocation | null>(
     pantryLocations.find((option) => option === item.location) ?? null,
   );
@@ -35,6 +40,11 @@ export default function EditPantryItemForm({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const hasLegacyLocation = item.location !== null && !pantryLocations.some((option) => option === item.location);
+
+  function adjustQuantity(change: number) {
+    const amount = quantity.trim() ? Number(quantity) : 0;
+    if (Number.isFinite(amount)) { setQuantity(String(Math.max(0, amount + change))); setError(null); }
+  }
 
   async function save() {
     if (submittingRef.current) return;
@@ -49,6 +59,11 @@ export default function EditPantryItemForm({
     }
     if (trimmedQuantity.length > 100 || trimmedUnit.length > 100) {
       setError("Quantity and unit must each be 100 characters or less.");
+      return;
+    }
+    const parsedModifiers = pantryModifiers(modifiers);
+    if (!validPantryDetails(brand, parsedModifiers, packageQuantity, packageUnit)) {
+      setError("Check brand, preparation, and package size. Enter a positive size with a unit together.");
       return;
     }
     if (trimmedExpiry && !isValidPantryDate(trimmedExpiry)) {
@@ -73,11 +88,11 @@ export default function EditPantryItemForm({
           ...(trimmedQuantity ? { quantity: trimmedQuantity } : {}),
           ...(trimmedUnit ? { unit: trimmedUnit } : {}),
           // The server reparses these on every PUT; retain web corrections if the name is unchanged.
-          ...(unchangedName ? {
-            brand: item.brand,
-            modifiers: item.modifiers,
-            packageQuantity: item.packageQuantity,
-            packageUnit: item.packageUnit,
+          ...(unchangedName || detailsTouched ? {
+            brand: brand.trim() || null,
+            modifiers: parsedModifiers,
+            packageQuantity: packageQuantity.trim() || null,
+            packageUnit: packageUnit || null,
           } : {}),
           location,
           expiresOn: trimmedExpiry || null,
@@ -127,6 +142,16 @@ export default function EditPantryItemForm({
             onChangeText={(value) => { setUnit(value); setError(null); }} style={styles.input} value={unit} />
         </View>
       </View>
+      <View style={styles.quantityActions}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity by one" disabled={submitting || Boolean(quantity.trim()) && !Number.isFinite(Number(quantity))} onPress={() => adjustQuantity(-1)} style={styles.secondaryButton}><Text style={styles.secondaryText}>−1</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Increase quantity by one" disabled={submitting || Boolean(quantity.trim()) && !Number.isFinite(Number(quantity))} onPress={() => adjustQuantity(1)} style={styles.secondaryButton}><Text style={styles.secondaryText}>+1</Text></Pressable>
+      </View>
+      <Text style={styles.label}>Additional info (optional)</Text>
+      <TextInput accessibilityLabel="Brand" editable={!submitting} maxLength={100} onChangeText={(value) => { setBrand(value); setDetailsTouched(true); setError(null); }} placeholder="Brand" style={styles.input} value={brand} />
+      <TextInput accessibilityLabel="Preparation" editable={!submitting} onChangeText={(value) => { setModifiers(value); setDetailsTouched(true); setError(null); }} placeholder="diced, drained" style={styles.input} value={modifiers} />
+      <TextInput accessibilityLabel="Size per package" editable={!submitting} keyboardType="decimal-pad" maxLength={20} onChangeText={(value) => { setPackageQuantity(value); setDetailsTouched(true); setError(null); }} placeholder="Size per package" style={styles.input} value={packageQuantity} />
+      <Text style={styles.label}>Package size unit</Text>
+      <View style={styles.locations}>{["", ...pantryPackageUnits].map((option) => <Pressable key={option || "none"} accessibilityRole="button" accessibilityState={{ selected: packageUnit === option }} disabled={submitting} onPress={() => { setPackageUnit(option); setDetailsTouched(true); setError(null); }} style={[styles.location, packageUnit === option && styles.selectedLocation]}><Text style={[styles.locationText, packageUnit === option && styles.selectedLocationText]}>{option || "None"}</Text></Pressable>)}</View>
       <Text style={styles.label}>Location</Text>
       {hasLegacyLocation ? (
         <Text style={styles.legacyLocation}>Current location: {item.location}. Choose a listed location to replace it.</Text>
@@ -164,6 +189,7 @@ const styles = StyleSheet.create({
   input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
   row: { flexDirection: "row", gap: 12 },
   half: { flex: 1, gap: 10 },
+  quantityActions: { flexDirection: "row", gap: 8 },
   locations: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   location: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   selectedLocation: { backgroundColor: "#35644f", borderColor: "#35644f" },

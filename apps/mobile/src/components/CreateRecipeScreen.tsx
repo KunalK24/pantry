@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -7,7 +7,7 @@ import { ApiError, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCoverEditor from "@/components/RecipeCoverEditor";
 import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@/recipes/recipe";
-import type { RecipeImportDraft } from "@/recipes/import";
+import type { RecipeEditorDraft, RecipeImportDraft } from "@/recipes/import";
 import { sansFont, serifFont } from "@/theme/typography";
 
 type IngredientDraft = {
@@ -23,33 +23,40 @@ const emptyIngredient = (id: number): IngredientDraft => ({
   modifiers: [], packageQuantity: null, packageUnit: null,
 });
 
-export default function CreateRecipeScreen({ session, initialRecipe, importDraft, onBack, imageCandidateAvailable = false, importNeedsInput = false }: {
+export default function CreateRecipeScreen({ session, initialRecipe, importDraft, initialEditorDraft, onEditorDraftChange, onImportedSave, onBack, imageCandidateAvailable = false, importNeedsInput = false }: {
   session: Session;
   initialRecipe?: RecipeDetail;
   importDraft?: RecipeImportDraft;
+  initialEditorDraft?: RecipeEditorDraft | null;
+  onEditorDraftChange?: (draft: RecipeEditorDraft) => void;
+  onImportedSave?: () => void;
   onBack?: () => void;
   imageCandidateAvailable?: boolean;
   importNeedsInput?: boolean;
 }) {
   const { clearSession } = useAuth();
   const source = initialRecipe ?? importDraft;
-  const [name, setName] = useState(source?.name ?? "");
-  const [description, setDescription] = useState(source?.description ?? "");
-  const [mealType, setMealType] = useState<MealType | null>(source?.mealType ?? null);
-  const [time, setTime] = useState(source?.timeMinutes?.toString() ?? "");
-  const [ingredients, setIngredients] = useState<IngredientDraft[]>(source?.ingredients.map((item, id) => ({
+  const [name, setName] = useState(initialEditorDraft?.name ?? source?.name ?? "");
+  const [description, setDescription] = useState(initialEditorDraft?.description ?? source?.description ?? "");
+  const [mealType, setMealType] = useState<MealType | null>(initialEditorDraft?.mealType ?? source?.mealType ?? null);
+  const [time, setTime] = useState(initialEditorDraft?.time ?? source?.timeMinutes?.toString() ?? "");
+  const [servings, setServings] = useState(initialEditorDraft?.servings ?? source?.servings?.toString() ?? "");
+  const [ingredients, setIngredients] = useState<IngredientDraft[]>(initialEditorDraft?.ingredients ?? source?.ingredients.map((item, id) => ({
     id, name: item.name, quantity: item.quantity ?? "", unit: item.unit ?? "",
     originalName: item.name, brand: item.brand ?? null, modifiers: item.modifiers ?? [],
     packageQuantity: item.packageQuantity ?? null, packageUnit: item.packageUnit ?? null,
   })) ?? [emptyIngredient(0)]);
-  const [steps, setSteps] = useState<StepDraft[]>(source?.instructions.map((text, id) => ({ id, text })) ?? [{ id: 0, text: "" }]);
+  const [steps, setSteps] = useState<StepDraft[]>(initialEditorDraft?.steps ?? source?.instructions.map((text, id) => ({ id, text })) ?? [{ id: 0, text: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverSelected, setCoverSelected] = useState(false);
   const savingRef = useRef(false);
-  const nextId = useRef(source?.ingredients.length ?? 1);
-  const nextStepId = useRef(source?.instructions.length ?? 1);
+  const nextId = useRef(Math.max(0, ...ingredients.map((item) => item.id)) + 1);
+  const nextStepId = useRef(Math.max(0, ...steps.map((item) => item.id)) + 1);
+  useEffect(() => {
+    onEditorDraftChange?.({ name, description, mealType, time, servings, ingredients, steps });
+  }, [onEditorDraftChange, name, description, mealType, time, servings, ingredients, steps]);
 
   function updateIngredient(id: number, field: "name" | "quantity" | "unit", value: string) {
     setIngredients((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
@@ -69,6 +76,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
       } : {}),
     }));
     const minutes = time.trim() === "" ? null : Number(time.trim());
+    const yieldCount = servings.trim() === "" ? null : Number(servings.trim());
 
     if (!recipeName || recipeName.length > 200) {
       setError("Enter a recipe name of up to 200 characters."); return;
@@ -78,6 +86,9 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
     }
     if (minutes !== null && (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 2_147_483_647)) {
       setError("Enter a whole number of minutes greater than zero."); return;
+    }
+    if (yieldCount !== null && (!Number.isSafeInteger(yieldCount) || yieldCount < 1 || yieldCount > 10_000)) {
+      setError("Enter 1–10,000 servings, or leave the yield blank."); return;
     }
     if (parsedIngredients.length < 1 || parsedIngredients.length > 100 || parsedIngredients.some((item) =>
       !item.name || item.name.length > 200 || !item.quantity || item.quantity.length > 100 || item.unit.length > 100)) {
@@ -98,6 +109,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         instructions,
         mealType,
         timeMinutes: minutes,
+        servings: yieldCount,
         ingredients: parsedIngredients.map((item) => ({
           name: item.name, quantity: item.quantity, ...(item.unit ? { unit: item.unit } : {}),
           ...("brand" in item ? { brand: item.brand, modifiers: item.modifiers, packageQuantity: item.packageQuantity, packageUnit: item.packageUnit } : {}),
@@ -108,6 +120,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         router.dismissTo({ pathname: "/recipes/[id]", params: { id: initialRecipe.id } });
       } else {
         const created = await postJson("/api/recipes", body, isRecipeDetail, session.token);
+        if (importDraft) onImportedSave?.();
         router.replace({ pathname: "/recipes/[id]", params: { id: created.id } });
       }
     } catch (caught) {
@@ -158,6 +171,8 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         </View>
         <Text style={styles.label}>Time in minutes (optional)</Text>
         <TextInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime} style={styles.input} value={time} />
+        <Text style={styles.label}>Servings this recipe makes (optional)</Text>
+        <TextInput accessibilityLabel="Recipe servings" editable={!saving} keyboardType="number-pad" onChangeText={(value) => { setServings(value); setError(null); }} placeholder="Leave blank for one full recipe batch" style={styles.input} value={servings} />
         </View>
         {initialRecipe ? <RecipeCoverEditor recipe={initialRecipe} token={session.token}
           onBusyChange={setCoverBusy} onSelectionChange={setCoverSelected} /> : null}
@@ -183,6 +198,24 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
             <TextInput accessibilityLabel={`Step ${index + 1} instructions`} editable={!saving} maxLength={20000} multiline
               onChangeText={(value) => setSteps((current) => current.map((item) => item.id === step.id ? { ...item, text: value } : item))}
               style={[styles.input, styles.steps]} value={step.text} />
+            <View style={styles.row}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Move step ${index + 1} up`} disabled={saving || index === 0}
+                onPress={() => setSteps((current) => {
+                  const position = current.findIndex((item) => item.id === step.id);
+                  if (position <= 0) return current;
+                  const reordered = [...current];
+                  [reordered[position - 1], reordered[position]] = [reordered[position], reordered[position - 1]];
+                  return reordered;
+                })} style={styles.secondary}><Text style={styles.link}>Move up</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Move step ${index + 1} down`} disabled={saving || index === steps.length - 1}
+                onPress={() => setSteps((current) => {
+                  const position = current.findIndex((item) => item.id === step.id);
+                  if (position < 0 || position >= current.length - 1) return current;
+                  const reordered = [...current];
+                  [reordered[position], reordered[position + 1]] = [reordered[position + 1], reordered[position]];
+                  return reordered;
+                })} style={styles.secondary}><Text style={styles.link}>Move down</Text></Pressable>
+            </View>
             {steps.length > 1 ? <Pressable accessibilityRole="button" disabled={saving} onPress={() => setSteps((current) => current.filter((item) => item.id !== step.id))}><Text style={styles.remove}>Remove step</Text></Pressable> : null}
           </View>
         ))}

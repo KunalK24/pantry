@@ -5,12 +5,13 @@ import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react
 import type { GroceryItem } from "@/grocery/list";
 import { sansFont } from "@/theme/typography";
 
-export default function GroceryShopRow({ item, quantity, unit, warning, sourceLabel, disabled, onToggle, onEdit, onDelete }: {
+export default function GroceryShopRow({ item, quantity, unit, warning, sourceLabel, pantryAmounts, disabled, onToggle, onEdit, onDelete }: {
   item: GroceryItem;
   quantity: string;
   unit: string;
   warning?: string;
   sourceLabel?: string;
+  pantryAmounts?: string[];
   disabled: boolean;
   onToggle: () => void;
   onEdit: () => void;
@@ -54,6 +55,7 @@ export default function GroceryShopRow({ item, quantity, unit, warning, sourceLa
         <View style={styles.strikeTextBlock}>
           <Text style={[styles.itemName, item.checked && styles.checked, item.checked && styles.struck]}>{item.name}</Text>
           <Text style={[styles.quantity, item.checked && styles.checked]}>{[quantity, unit].filter(Boolean).join(" ") || "No quantity"}</Text>
+          {pantryAmounts?.length ? <Text style={styles.pantryAmount}>In pantry: {pantryAmounts.join(" · ")}</Text> : null}
           {sourceLabel ? <Text style={[styles.source, item.checked && styles.checked]} numberOfLines={1}>{sourceLabel}</Text> : null}
         </View>
         {warning ? <Text style={[styles.warning, item.checked && styles.checked]}>{warning}</Text> : null}
@@ -76,6 +78,7 @@ const styles = StyleSheet.create({
   itemName: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   quantity: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
   source: { color: "#526354", fontFamily: sansFont, fontSize: 12 },
+  pantryAmount: { color: "#35644f", fontFamily: sansFont, fontSize: 12, fontWeight: "700" },
   checked: { color: "#89978c" },
   struck: { textDecorationLine: "line-through" },
   warning: { color: "#946326", fontFamily: sansFont, fontSize: 12, fontWeight: "600" },

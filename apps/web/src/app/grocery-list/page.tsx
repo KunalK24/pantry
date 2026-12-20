@@ -6,18 +6,18 @@ import SignedInShell from "@/components/SignedInShell";
 export default function GroceryListPage() {
   return (
     <SignedInShell activeSection="grocery-list">
-      <div className="mx-auto w-full max-w-[82rem]">
+      <div className="pantry-page">
         <header>
-          <h1 className="[font-family:Georgia,serif] text-[3rem] font-bold leading-none tracking-normal text-[#24342b] sm:text-[3.6rem]">
+          <h1 className="pantry-page-title">
             Grocery lists
           </h1>
         </header>
 
-        <div className="mt-9">
+        <div className="pantry-page-content">
           <Suspense
             fallback={
               <p
-                className="border-y border-[#e5e1d8] py-6 text-sm font-semibold text-[#69736b]"
+                className="pantry-loading"
                 role="status"
               >
                 Loading grocery list...

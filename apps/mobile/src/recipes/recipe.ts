@@ -14,6 +14,7 @@ export type RecipeSummary = {
   description: string | null;
   mealType: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
   timeMinutes: number | null;
+  servings: number | null;
   isFavorite: boolean;
   imageUrl: string | null;
   ingredients: RecipeIngredient[];
@@ -49,6 +50,8 @@ export function isRecipeSummary(value: unknown): value is RecipeSummary {
       (typeof value.mealType === "string" && ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(value.mealType))) &&
     "timeMinutes" in value && (value.timeMinutes === null ||
       (typeof value.timeMinutes === "number" && Number.isSafeInteger(value.timeMinutes) && value.timeMinutes > 0)) &&
+    "servings" in value && (value.servings === null ||
+      (typeof value.servings === "number" && Number.isSafeInteger(value.servings) && value.servings >= 1 && value.servings <= 10_000)) &&
     "isFavorite" in value && typeof value.isFavorite === "boolean" &&
     "imageUrl" in value && (value.imageUrl === null ||
       value.imageUrl === `/api/recipes/${value.id}/image`) &&

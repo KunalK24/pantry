@@ -10,6 +10,7 @@ const optionalValue = (maximum: number) =>
 const groceryListRecipeInputSchema = z.object({
   recipeId: z.cuid(),
   source: z.enum(["MANUAL", "WEEKLY_PLAN"]),
+  plannedServings: z.number().int().min(1).max(10_000).nullable().optional(),
 });
 
 const groceryItemInputSchema = z.object({

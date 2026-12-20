@@ -62,6 +62,7 @@ const groceryListSelect = {
     select: {
       recipeId: true,
       source: true,
+      plannedServings: true,
     },
   },
   items: {

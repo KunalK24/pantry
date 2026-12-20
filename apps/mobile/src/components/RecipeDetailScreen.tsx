@@ -9,6 +9,7 @@ import { useAuth, type Session } from "@/auth/session";
 import { getActiveGroceryListId } from "@/components/GroceryListScreen";
 import RecipeCover from "@/components/RecipeCover";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@/grocery/list";
+import { availabilityNote, isPantryRecipeRecommendationsResponse, type IngredientAvailability } from "@/recipes/recommendations";
 import { formatMealType, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -17,6 +18,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const { clearSession } = useAuth();
   const recipePath = `/api/recipes/${encodeURIComponent(id)}` as const;
   const [recipe, setRecipe] = useState<RecipeDetail | null>(() => peekJson(recipePath, isRecipeDetail, session.token));
+  const [ingredientAvailability, setIngredientAvailability] = useState<IngredientAvailability[] | null>(() =>
+    peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token)?.ingredientAvailabilityByRecipe[id] ?? null);
+  const [availabilityRecipeId, setAvailabilityRecipeId] = useState(id);
+  const [availabilityError, setAvailabilityError] = useState(false);
   const [loading, setLoading] = useState(() => !peekJson(recipePath, isRecipeDetail, session.token));
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -74,6 +79,25 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     );
     return () => { active = false; };
   }, [clearSession, invalidId, recipePath, retryCount, session.token]));
+
+  useFocusEffect(useCallback(() => {
+    if (invalidId) return;
+    let active = true;
+    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token).then(
+      (result) => {
+        if (!active) return;
+        setIngredientAvailability(result.ingredientAvailabilityByRecipe[id] ?? null);
+        setAvailabilityRecipeId(id);
+        setAvailabilityError(false);
+      },
+      (caught: unknown) => {
+        if (!active) return;
+        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
+        setAvailabilityError(true);
+      },
+    );
+    return () => { active = false; };
+  }, [clearSession, id, invalidId, session.token]));
 
   function retry() {
     setRecipe(null);
@@ -220,6 +244,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
           <Text style={styles.meta}>{[
             formatMealType(recipe.mealType),
             recipe.timeMinutes ? `${recipe.timeMinutes} min` : null,
+            recipe.servings ? `${recipe.servings} servings` : "One recipe batch",
           ].filter(Boolean).join(" · ")}</Text>
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" accessibilityLabel={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"}
@@ -265,9 +290,16 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         <RecipeCover recipe={recipe} token={session.token} large refreshKey={coverVersion} />
         {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
         <Text style={styles.heading}>Ingredients</Text>
-        {recipe.ingredients.map((ingredient, index) => <Text key={`${index}-${ingredient.name}`} style={styles.line}>
-          • {[ingredient.quantity, ingredient.unit, ingredient.name].filter(Boolean).join(" ")}
-        </Text>)}
+        {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
+        {recipe.ingredients.map((ingredient, index) => {
+          const row = availabilityRecipeId === id ? ingredientAvailability?.[index] : null;
+          return <View key={`${index}-${ingredient.name}`} style={styles.ingredientRow}>
+            <Text style={styles.line}>• {[ingredient.quantity, ingredient.unit, ingredient.name].filter(Boolean).join(" ")}</Text>
+            {row ? <Text style={[styles.availability, row.status === "partial" && styles.partial, row.status === "missing" && styles.missing, row.status === "unknown" && styles.unknown]}>
+              {availabilityNote(row)}
+            </Text> : null}
+          </View>;
+        })}
         <Text style={styles.heading}>Instructions</Text>
         {recipe.instructions.map((step, index) => <Text key={index} style={styles.line}>{index + 1}. {step}</Text>)}
       </View> : null}
@@ -306,4 +338,9 @@ const styles = StyleSheet.create({
   description: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
   heading: { color: "#244c38", fontFamily: serifFont, fontSize: 24, fontWeight: "700", marginTop: 10 },
   line: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
+  ingredientRow: { gap: 2 },
+  availability: { color: "#35644f", fontFamily: sansFont, fontSize: 13, fontWeight: "600", paddingLeft: 14 },
+  partial: { color: "#8a6b2f" },
+  missing: { color: "#9b4f40" },
+  unknown: { color: "#69736b" },
 });

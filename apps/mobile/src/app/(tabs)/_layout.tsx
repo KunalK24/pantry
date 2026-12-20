@@ -19,7 +19,7 @@ export default function TabLayout() {
       tabBarLabelStyle: { fontFamily: sansFont, fontSize: 12, fontWeight: "600" },
       tabBarStyle: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9" },
     }}>
-      <Tabs.Screen name="home" options={{ title: "Today", tabBarLabel: "Home", tabBarIcon: ({ color }) => <SymbolView name={{ ios: "house", android: "home", web: "home" }} tintColor={color} size={24} /> }} />
+      <Tabs.Screen name="home" options={{ title: "Home", headerShown: false, tabBarLabel: "Home", tabBarIcon: ({ color }) => <SymbolView name={{ ios: "house", android: "home", web: "home" }} tintColor={color} size={24} /> }} />
       <Tabs.Screen name="recipes" options={{ title: "Recipe book", tabBarLabel: "Recipes", tabBarIcon: ({ color }) => <SymbolView name={{ ios: "book.closed", android: "menu_book", web: "menu_book" }} tintColor={color} size={24} /> }} />
       <Tabs.Screen name="pantry" options={{ title: "Pantry", tabBarIcon: ({ color }) => <SymbolView name={{ ios: "tray.full", android: "kitchen", web: "kitchen" }} tintColor={color} size={24} /> }} />
       <Tabs.Screen name="meal-planner" options={{ title: "Meal Plan", tabBarLabel: "Meal Plan", tabBarIcon: ({ color }) => <SymbolView name={{ ios: "calendar", android: "calendar_month", web: "calendar_month" }} tintColor={color} size={24} /> }} />

@@ -3,7 +3,7 @@
 import { clientFetch } from "@/lib/client-cache";
 
 import { useRouter } from "next/navigation";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 
 export type PantryItemFormValues = {
   name: string;
@@ -36,7 +36,7 @@ type PantryItemFormProps =
 type PantryItemFormCallbacks = {
   hideIntro?: boolean;
   onSubmittingChange?: (isSubmitting: boolean) => void;
-  onSuccess?: () => void;
+  onSuccess?: (addAnother: boolean) => void;
 };
 
 type SubmissionStatus =
@@ -78,7 +78,47 @@ export default function PantryItemForm(
   const [expiresOn, setExpiresOn] = useState(initialValues?.expiresOn ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState<SubmissionStatus>(null);
+  const [nameSuggestions, setNameSuggestions] = useState<string[]>([]);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    if (mode !== "create") {return;}
+    const controller = new AbortController();
+    async function loadSuggestions() {
+      const results = await Promise.allSettled([
+        clientFetch("/api/pantry-items", { signal: controller.signal }),
+        clientFetch("/api/recipes", { signal: controller.signal }),
+      ]);
+      if (controller.signal.aborted) {return;}
+      const names = new Map<string, string>();
+      for (const [index, result] of results.entries()) {
+        if (result.status !== "fulfilled" || !result.value.ok) {continue;}
+        const payload: unknown = await result.value.json().catch(() => null);
+        if (!payload || typeof payload !== "object") {continue;}
+        const list = index === 0 && "items" in payload ? payload.items : index === 1 && "recipes" in payload ? payload.recipes : null;
+        if (!Array.isArray(list)) {continue;}
+        for (const item of list) {
+          const candidates = index === 0 ? [item] : item && typeof item === "object" && Array.isArray(item.ingredients) ? item.ingredients : [];
+          for (const candidate of candidates) {
+            if (candidate && typeof candidate === "object" && typeof candidate.name === "string") {
+              const suggested = candidate.name.trim();
+              if (suggested) {names.set(suggested.toLocaleLowerCase(), suggested);}
+            }
+          }
+        }
+      }
+      if (!controller.signal.aborted) {setNameSuggestions([...names.values()].sort((a, b) => a.localeCompare(b)).slice(0, 300));}
+    }
+    void loadSuggestions();
+    return () => controller.abort();
+  }, [mode]);
+
+  function adjustQuantity(change: number) {
+    const current = quantity.trim() === "" ? 0 : Number(quantity);
+    if (!Number.isFinite(current)) {return;}
+    updateField(setQuantity, String(Math.max(0, current + change)));
+  }
 
   function updateField(setter: (value: string) => void, value: string) {
     setStatus(null);
@@ -93,6 +133,7 @@ export default function PantryItemForm(
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setStatus(null);
+    const addAnother = mode === "create" && (event.nativeEvent as Event & { submitter?: HTMLElement | null }).submitter?.getAttribute("data-add-another") === "true";
 
     const trimmedName = name.trim();
     const trimmedQuantity = quantity.trim();
@@ -181,7 +222,7 @@ export default function PantryItemForm(
         setPackageQuantity("");
         setPackageUnit("");
         setEditedStructuredFields([]);
-        setLocation("");
+        if (!addAnother) {setLocation("");}
         setExpiresOn("");
         setStatus({
           type: "success",
@@ -205,7 +246,8 @@ export default function PantryItemForm(
     }
 
     if (wasSuccessful) {
-      props.onSuccess?.();
+      props.onSuccess?.(addAnother);
+      if (addAnother) {requestAnimationFrame(() => nameInputRef.current?.focus());}
       if (mode === "edit" && !props.onSuccess) {
         router.replace("/pantry");
       }
@@ -244,13 +286,16 @@ export default function PantryItemForm(
             autoComplete="off"
             className={inputClasses}
             id="pantry-item-name"
+            list={mode === "create" ? "pantry-name-suggestions" : undefined}
             maxLength={200}
             name="name"
             onChange={(event) => updateField(setName, event.target.value)}
             required
+            ref={nameInputRef}
             type="text"
             value={name}
           />
+          {mode === "create" ? <datalist id="pantry-name-suggestions">{nameSuggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist> : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -268,6 +313,10 @@ export default function PantryItemForm(
               type="text"
               value={quantity}
             />
+            <div className="mt-2 flex gap-2">
+              <button aria-label="Decrease quantity by one" className="pantry-button-secondary" disabled={quantity.trim() !== "" && !Number.isFinite(Number(quantity))} onClick={() => adjustQuantity(-1)} type="button">−1</button>
+              <button aria-label="Increase quantity by one" className="pantry-button-secondary" disabled={quantity.trim() !== "" && !Number.isFinite(Number(quantity))} onClick={() => adjustQuantity(1)} type="button">+1</button>
+            </div>
           </div>
 
           <div>
@@ -277,6 +326,7 @@ export default function PantryItemForm(
             <input
               className={inputClasses}
               id="pantry-item-unit"
+              list="pantry-unit-suggestions"
               maxLength={100}
               name="unit"
               onChange={(event) => updateField(setUnit, event.target.value)}
@@ -284,6 +334,7 @@ export default function PantryItemForm(
               type="text"
               value={unit}
             />
+            <datalist id="pantry-unit-suggestions">{["piece", "cup", "tbsp", "tsp", "oz", "lb", "g", "kg", "ml", "l", "can", "bottle", "bag", "clove"].map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>
           </div>
         </div>
 
@@ -390,7 +441,7 @@ export default function PantryItemForm(
 
         <div className="flex flex-wrap items-center gap-3 border-t border-[#e5e1d8] pt-5">
           <button
-            className="min-h-11 rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.16)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pantry-button-primary"
             type="submit"
           >
             {isSubmitting
@@ -401,6 +452,7 @@ export default function PantryItemForm(
                 ? "Update ingredient"
                 : "Add ingredient"}
           </button>
+          {mode === "create" ? <button className="pantry-button-secondary" data-add-another="true" type="submit">Save & add another</button> : null}
         </div>
       </fieldset>
 

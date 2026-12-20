@@ -44,7 +44,7 @@ export default function SignedInShell({
 }) {
   return (
     <div className="min-h-dvh bg-[#fbfaf6] text-[#24342b]">
-      <header className="sticky top-0 z-30 border-b border-[#e5e1d8] bg-[#f4f1e8]">
+      <header className="sticky top-0 z-30 border-b border-[#e5e1d8] bg-[#f4f1e8]" data-signed-in-header>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 sm:px-8 lg:flex-nowrap lg:px-10 xl:px-12">
           <Link
             className="flex w-full items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f] lg:w-auto lg:shrink-0"

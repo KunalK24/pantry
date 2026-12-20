@@ -1,4 +1,4 @@
-import { calculateRecipeRecommendations } from "@/lib/grocery-list";
+import { calculateIngredientAvailability, calculateRecipeRecommendations } from "@/lib/grocery-list";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
 
@@ -17,5 +17,13 @@ export async function listPantryRecipeRecommendations(userId: string) {
       missingNames,
       total,
     }));
-  return { pantryCount: pantryItems.length, recipeCount: recipes.length, recommendations };
+  const ingredientAvailabilityByRecipe = Object.fromEntries(
+    recipes.map((recipe) => [recipe.id, calculateIngredientAvailability(recipe, pantryItems)]),
+  );
+  return {
+    pantryCount: pantryItems.length,
+    recipeCount: recipes.length,
+    recommendations,
+    ingredientAvailabilityByRecipe,
+  };
 }

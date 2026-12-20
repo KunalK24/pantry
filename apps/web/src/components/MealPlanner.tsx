@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,6 +12,7 @@ import MealRecipeDialog, {
 import RemoveIcon from "@/components/RemoveIcon";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
 import { isMealSlot, MEAL_SLOTS, mealSlotLabel, type MealSlot } from "@/lib/meal-slots";
+import { duplicateMealAcrossDays, type PlannerDraftMeal } from "@/lib/meal-planner-draft";
 import {
   formatLocalDate,
   getLocalWeekStart,
@@ -21,19 +22,13 @@ import {
 } from "@/lib/week";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
 
-type DraftMeal = {
-  key: string;
-  recipeId: string;
-  dayOffset: number;
-  mealSlot: MealSlot | null;
-};
-
 type WeeklyPlanMeal = {
   id: string;
   recipeId: string;
   dayOffset: number;
   position: number;
   mealSlot: MealSlot | null;
+  plannedServings: number | null;
 };
 
 type WeeklyPlan = {
@@ -48,6 +43,11 @@ type PlanLoadState = "loading" | "ready" | "error";
 type RecipeLoadState = "loading" | "ready" | "error";
 
 const MAX_MEALS_PER_WEEK = 70;
+const MAX_SERVINGS = 10_000;
+
+function validServingsInput(value: string) {
+  return value === "" || (/^[1-9]\d*$/u.test(value) && Number(value) <= MAX_SERVINGS);
+}
 
 const dayFormatter = new Intl.DateTimeFormat("en-US", { weekday: "long" });
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -67,10 +67,17 @@ function isRecipe(value: unknown): value is MealPlannerRecipe {
     typeof value.id === "string" &&
     "name" in value &&
     typeof value.name === "string" &&
+    "mealType" in value &&
+    (value.mealType === null ||
+      (typeof value.mealType === "string" &&
+        ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(value.mealType))) &&
     "updatedAt" in value &&
     typeof value.updatedAt === "string" &&
     "imageUrl" in value && isNullableString(value.imageUrl) &&
     "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
+    "servings" in value &&
+    (value.servings === null ||
+      (typeof value.servings === "number" && Number.isInteger(value.servings) && value.servings >= 1 && value.servings <= MAX_SERVINGS)) &&
     "ingredients" in value &&
     Array.isArray(value.ingredients) &&
     value.ingredients.every(
@@ -117,7 +124,11 @@ function isWeeklyPlanMeal(value: unknown): value is WeeklyPlanMeal {
     Number.isInteger(value.position) &&
     value.position >= 0 &&
     "mealSlot" in value &&
-    (value.mealSlot === null || isMealSlot(value.mealSlot))
+    (value.mealSlot === null || isMealSlot(value.mealSlot)) &&
+    "plannedServings" in value &&
+    (value.plannedServings === null ||
+      (typeof value.plannedServings === "number" &&
+        Number.isInteger(value.plannedServings) && value.plannedServings > 0))
   );
 }
 
@@ -152,16 +163,17 @@ function isWeeklyPlanResponse(
   );
 }
 
-function toDraftMeals(plan: WeeklyPlan | null): DraftMeal[] {
+function toDraftMeals(plan: WeeklyPlan | null): PlannerDraftMeal[] {
   return (plan?.meals ?? []).map((meal) => ({
     key: meal.id,
     recipeId: meal.recipeId,
     dayOffset: meal.dayOffset,
     mealSlot: meal.mealSlot,
+    plannedServings: meal.plannedServings,
   }));
 }
 
-function toPlanInput(meals: DraftMeal[]) {
+function toPlanInput(meals: PlannerDraftMeal[]) {
   return meals.flatMap((meal, index, allMeals) => {
     const position = allMeals
       .slice(0, index)
@@ -172,6 +184,7 @@ function toPlanInput(meals: DraftMeal[]) {
       dayOffset: meal.dayOffset,
       position,
       mealSlot: meal.mealSlot,
+      plannedServings: meal.plannedServings,
     }];
   });
 }
@@ -186,7 +199,7 @@ function PlannedRecipeDetails({
   weekStart: string;
 }) {
   return (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-0 w-full flex-1">
       <Link
         className="break-words rounded-sm [font-family:Georgia,serif] text-base font-bold leading-snug text-[#24342b] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
         href={`/recipes/${recipeId}?from=meal-planner&week=${weekStart}`}
@@ -199,6 +212,7 @@ function PlannedRecipeDetails({
           <span>
             {recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}
           </span>
+          {recipe.servings ? <span>Recipe yields {recipe.servings}</span> : null}
         </p>
       ) : null}
     </div>
@@ -222,7 +236,8 @@ export default function MealPlanner() {
   const [recipeLoadState, setRecipeLoadState] =
     useState<RecipeLoadState>(() => cachedRecipes ? "ready" : "loading");
   const [recipeRequestNumber, setRecipeRequestNumber] = useState(0);
-  const [draftMeals, setDraftMeals] = useState<DraftMeal[]>(() => toDraftMeals(cachedPlan?.plan ?? null));
+  const [draftMeals, setDraftMeals] = useState<PlannerDraftMeal[]>(() => toDraftMeals(cachedPlan?.plan ?? null));
+  const [servingsInputs, setServingsInputs] = useState<Record<string, string>>({});
   const [planLoadState, setPlanLoadState] = useState<PlanLoadState>(() => cachedPlan ? "ready" : "loading");
   const [loadedWeek, setLoadedWeek] = useState<string | null>(() => cachedPlan ? weekStart : null);
   const [planRevision, setPlanRevision] = useState<number | null>(() => cachedPlan?.plan?.revision ?? null);
@@ -235,10 +250,42 @@ export default function MealPlanner() {
     dayOffset: number;
     mealSlot: MealSlot;
   } | null>(null);
+  const [duplicateTarget, setDuplicateTarget] = useState<PlannerDraftMeal | null>(null);
+  const [duplicateDays, setDuplicateDays] = useState<number[]>([]);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const duplicateDialogRef = useRef<HTMLDialogElement>(null);
   const recipesRef = useRef<MealPlannerRecipe[]>(cachedRecipes ?? []);
   const recipesReadyRef = useRef(Boolean(cachedRecipes));
   const planReadyRef = useRef(Boolean(cachedPlan));
   const dirtyRef = useRef(false);
+  const hasInvalidServings = draftMeals.some((meal) =>
+    !validServingsInput(servingsInputs[meal.key] ?? String(meal.plannedServings ?? "")),
+  );
+
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>("[data-signed-in-header]");
+    if (!header) {
+      return;
+    }
+
+    const measure = () => setHeaderHeight(header.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const dialog = duplicateDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (duplicateTarget && !dialog.open) {
+      dialog.showModal();
+    } else if (!duplicateTarget && dialog.open) {
+      dialog.close();
+    }
+  }, [duplicateTarget]);
 
   useEffect(() => {
     if (requestedWeek !== weekStart) {
@@ -313,6 +360,7 @@ export default function MealPlanner() {
         }
         planReadyRef.current = true;
         setDraftMeals(availableMeals);
+        setServingsInputs({});
         setPlanRevision(payload.plan?.revision ?? null);
         dirtyRef.current = availableMeals.length !== loadedMeals.length;
         setDirty(dirtyRef.current);
@@ -354,6 +402,10 @@ export default function MealPlanner() {
       setSaveError("A weekly plan can have at most 70 meals.");
       return false;
     }
+    if (hasInvalidServings) {
+      setSaveError("Enter 1 to 10,000 planned servings, or leave the field empty for one recipe batch.");
+      return false;
+    }
 
     setSaving(true);
     setSaveError(null);
@@ -375,6 +427,7 @@ export default function MealPlanner() {
       }
 
       setDraftMeals(toDraftMeals(payload.plan));
+      setServingsInputs({});
       setPlanRevision(payload.plan.revision);
       dirtyRef.current = false;
     setDirty(false);
@@ -385,7 +438,7 @@ export default function MealPlanner() {
     } finally {
       setSaving(false);
     }
-  }, [draftMeals, loadedWeek, planLoadState, planRevision, saving, weekStart]);
+  }, [draftMeals, hasInvalidServings, loadedWeek, planLoadState, planRevision, saving, weekStart]);
 
   function navigateToWeek(nextWeek: string) {
     if (nextWeek === weekStart) {
@@ -401,10 +454,12 @@ export default function MealPlanner() {
     setLoadedWeek(null);
     setPlanRevision(null);
     setDraftMeals([]);
+    setServingsInputs({});
     dirtyRef.current = false;
     setDirty(false);
     setSaveError(null);
     setPickerTarget(null);
+    setDuplicateTarget(null);
     router.push(`/meal-planner?week=${nextWeek}${requestedRecipeId ? `&recipeId=${encodeURIComponent(requestedRecipeId)}` : ""}${guideQuery}`);
   }
 
@@ -424,6 +479,7 @@ export default function MealPlanner() {
         recipeId,
         dayOffset: pickerTarget.dayOffset,
         mealSlot: pickerTarget.mealSlot,
+        plannedServings: null,
       },
     ]);
     dirtyRef.current = true;
@@ -437,7 +493,7 @@ export default function MealPlanner() {
       return;
     }
     setDraftMeals((current) => [...current, {
-      key: crypto.randomUUID(), recipeId: quickRecipe.id, dayOffset, mealSlot,
+      key: crypto.randomUUID(), recipeId: quickRecipe.id, dayOffset, mealSlot, plannedServings: null,
     }]);
     dirtyRef.current = true;
     setDirty(true);
@@ -462,6 +518,51 @@ export default function MealPlanner() {
         `[data-meal-remove-key="${key}"]`,
       )?.focus();
     });
+  }
+
+  function changePlannedServings(key: string, rawValue: string) {
+    if (saving) {return;}
+    setServingsInputs((current) => ({ ...current, [key]: rawValue }));
+    if (!validServingsInput(rawValue)) {return;}
+    const plannedServings = rawValue === "" ? null : Number(rawValue);
+    setDraftMeals((current) => current.map((meal) =>
+      meal.key === key ? { ...meal, plannedServings } : meal,
+    ));
+    dirtyRef.current = true;
+    setDirty(true);
+    setSaveError(null);
+  }
+
+  function plannedServingsField(meal: PlannerDraftMeal) {
+    const recipe = recipeById.get(meal.recipeId);
+    if (!recipe?.servings && meal.plannedServings === null) {
+      return <p className="text-xs text-[#69766c]">One recipe batch. Add a recipe yield to plan servings.</p>;
+    }
+    const value = servingsInputs[meal.key] ?? String(meal.plannedServings ?? "");
+    const invalid = !validServingsInput(value);
+    return (
+      <div className="min-w-0">
+        <label className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#526258]">
+          Planned servings
+          <input
+            aria-invalid={invalid}
+            className="h-9 w-20 rounded-lg border border-[#ded9cf] bg-white px-2 text-sm text-[#24342b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
+            disabled={mutationsDisabled}
+            inputMode="numeric"
+            max={MAX_SERVINGS}
+            min={1}
+            onChange={(event) => changePlannedServings(meal.key, event.target.value)}
+            type="number"
+            value={value}
+          />
+        </label>
+        <p className={`mt-1 text-xs ${invalid ? "text-red-800" : "text-[#78837b]"}`}>
+          {invalid ? "Enter 1 to 10,000, or leave blank." : recipe?.servings
+            ? `Blank uses one batch (${recipe.servings} servings).`
+            : "This recipe needs a yield before planned servings can scale it. Clear the field to use one batch."}
+        </p>
+      </div>
+    );
   }
 
   function removeMeal(key: string) {
@@ -501,7 +602,36 @@ export default function MealPlanner() {
     });
   }
 
+  function duplicateMeal() {
+    if (!duplicateTarget || saving || !planReadyRef.current ||
+        duplicateDays.length === 0 ||
+        duplicateDays.length > MAX_MEALS_PER_WEEK - draftMeals.length) {
+      return;
+    }
+
+    const result = duplicateMealAcrossDays(
+      draftMeals,
+      duplicateTarget.key,
+      duplicateDays,
+      () => crypto.randomUUID(),
+      MAX_MEALS_PER_WEEK,
+    );
+    if (result.added > 0) {
+      setDraftMeals(result.meals);
+      dirtyRef.current = true;
+      setDirty(true);
+      setSaveError(null);
+      setPlacementNotice(`Copied ${recipeById.get(duplicateTarget.recipeId)?.name ?? "meal"} to ${result.added} ${result.added === 1 ? "day" : "days"}. Save your plan to keep it.`);
+    }
+    setDuplicateTarget(null);
+    setDuplicateDays([]);
+  }
+
   async function addWeekToGroceryList() {
+    if (hasInvalidServings) {
+      setSaveError("Correct planned servings before adding this week to your grocery list.");
+      return;
+    }
     if (dirty && !(await savePlan())) {
       return;
     }
@@ -533,7 +663,7 @@ export default function MealPlanner() {
   if (recipeLoadState === "loading" || visiblePlanLoadState === "loading") {
     return (
       <p
-        className="border-y border-[#e5e1d8] py-6 text-sm font-semibold text-[#69736b]"
+        className="pantry-loading"
         role="status"
       >
         Loading meal planner...
@@ -579,7 +709,12 @@ export default function MealPlanner() {
             <span aria-hidden="true">→</span>
           </button>
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#ebe9e1] pt-4">
+      </section>
+      <div
+        aria-label="Plan actions"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e2e4da] bg-[#fbfaf6] px-4 py-3 shadow-[0_8px_24px_rgba(36,52,43,0.06)] lg:sticky lg:z-20"
+        style={{ top: headerHeight + 8 }}
+      >
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span
               aria-live="polite"
@@ -600,7 +735,7 @@ export default function MealPlanner() {
           </div>
           <div className="flex flex-wrap gap-3">
             <button
-              className="min-h-10 rounded-xl border border-[#ded9cf] bg-white px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-50"
+              className="pantry-button-secondary"
               disabled={!dirty || !planReady || saving}
               onClick={() => void savePlan()}
               type="button"
@@ -608,7 +743,7 @@ export default function MealPlanner() {
               {saving ? "Saving..." : "Save plan"}
             </button>
             <button
-              className="min-h-10 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.12)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-50"
+              className="pantry-button-primary"
               disabled={groceryDisabled}
               onClick={() => void addWeekToGroceryList()}
               type="button"
@@ -616,8 +751,7 @@ export default function MealPlanner() {
               Add week to grocery list
             </button>
           </div>
-        </div>
-      </section>
+      </div>
 
       {saveError && planReady ? (
         <div className="flex flex-wrap items-center gap-3" role="alert">
@@ -642,8 +776,8 @@ export default function MealPlanner() {
             className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
             onClick={() => {
               recipesReadyRef.current = false;
-              setRecipeLoadState("loading");
-              clearClientCache();
+              setRecipeLoadState(recipesRef.current.length ? "ready" : "loading");
+              invalidateClientCache(["/api/recipes"]);
               setRecipeRequestNumber((current) => current + 1);
             }}
             type="button"
@@ -669,9 +803,11 @@ export default function MealPlanner() {
             className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
             onClick={() => {
               planReadyRef.current = false;
-              setPlanLoadState("loading");
-              setLoadedWeek(null);
-              clearClientCache();
+              setPlanLoadState(loadedWeek === weekStart ? "ready" : "loading");
+              if (loadedWeek !== weekStart) {
+                setLoadedWeek(null);
+              }
+              invalidateClientCache([`/api/weekly-plans/${weekStart}`]);
               setPlanRequestNumber((current) => current + 1);
             }}
             type="button"
@@ -680,7 +816,7 @@ export default function MealPlanner() {
           </button>
         </div>
       ) : (
-        <ol className="space-y-4">
+        <ol className="space-y-4 xl:grid xl:grid-cols-7 xl:gap-2 xl:space-y-0">
           {weekDates.map((date, dayOffset) => {
             const dayMeals = draftMeals.filter(
               (meal) => meal.dayOffset === dayOffset,
@@ -690,7 +826,7 @@ export default function MealPlanner() {
 
             return (
               <li
-                className={`min-w-0 rounded-[1.5rem] border bg-white p-4 shadow-[0_8px_24px_rgba(36,52,43,0.04)] sm:p-5 ${isToday ? "border-[#8bb69a] ring-1 ring-[#dcebdd]" : "border-[#e2e4da]"}`}
+                className={`min-w-0 rounded-[1.5rem] border bg-white p-4 shadow-[0_8px_24px_rgba(36,52,43,0.04)] sm:p-5 xl:rounded-xl xl:p-2.5 ${isToday ? "border-[#8bb69a] ring-1 ring-[#dcebdd]" : "border-[#e2e4da]"}`}
                 key={date.toISOString()}
               >
                 <div className="flex items-start justify-between gap-3 border-b border-[#ebe9e1] pb-4">
@@ -699,20 +835,20 @@ export default function MealPlanner() {
                       {dayName}
                       {isToday ? <span className="rounded-full bg-[#e8f0e8] px-2 py-0.5 text-[0.625rem] text-[#35644f]">Today</span> : null}
                     </p>
-                    <h2 className="mt-1 [font-family:Georgia,serif] text-[1.75rem] font-bold leading-tight text-[#24342b]">
+                    <h2 className="mt-1 [font-family:Georgia,serif] text-[1.75rem] font-bold leading-tight text-[#24342b] xl:text-lg">
                       {dateFormatter.format(date)}
                     </h2>
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:mt-2 xl:grid-cols-1 xl:gap-2">
                   {MEAL_SLOTS.map((slot) => {
                     const slotMeals = dayMeals.filter((meal) => meal.mealSlot === slot);
                     const slotLabel = mealSlotLabel(slot);
 
                     return (
-                      <section aria-label={`${slotLabel} on ${dayName}`} className="min-w-0 rounded-xl border border-[#e7e7df] bg-[#fbfaf6] p-3" key={slot}>
-                        <div className="flex items-center justify-between gap-3">
+                      <section aria-label={`${slotLabel} on ${dayName}`} className="min-w-0 rounded-xl border border-[#e7e7df] bg-[#fbfaf6] p-3 xl:p-2" key={slot}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#69766c]">{slotLabel}</h3>
                           <button
                             aria-label={`Add ${slotLabel.toLowerCase()} to ${dayName}`}
@@ -732,9 +868,22 @@ export default function MealPlanner() {
                         ) : (
                           <ol className="mt-3 space-y-2">
                             {slotMeals.map((meal) => (
-                              <li className="flex min-w-0 items-start gap-3 rounded-lg bg-white p-3" key={meal.key}>
-                                <RecipeThumbnail className="h-16 w-16 shrink-0" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
-                                <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
+                              <li className="flex min-w-0 items-start gap-3 rounded-lg bg-white p-3 xl:flex-col xl:items-stretch xl:gap-2 xl:p-2" key={meal.key}>
+                                <RecipeThumbnail className="h-16 w-16 shrink-0 xl:hidden" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
+                                <div className="min-w-0 flex-1 xl:w-full">
+                                  <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
+                                  <div className="mt-2">{plannedServingsField(meal)}</div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  aria-label={`Copy ${recipeById.get(meal.recipeId)?.name ?? "meal"} to other days`}
+                                  className="min-h-9 rounded-lg px-2 text-xs font-bold text-[#35644f] transition-colors hover:bg-[#e8f0e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-50"
+                                  disabled={mutationsDisabled || draftMeals.length >= MAX_MEALS_PER_WEEK}
+                                  onClick={() => { setDuplicateTarget(meal); setDuplicateDays([]); }}
+                                  type="button"
+                                >
+                                  Copy
+                                </button>
                                 <button
                                   aria-label={`Remove ${recipeById.get(meal.recipeId)?.name ?? "meal"} from ${slotLabel.toLowerCase()} on ${dayName}`}
                                   className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[#9b4f40] transition-colors hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] disabled:cursor-not-allowed disabled:opacity-50"
@@ -747,6 +896,7 @@ export default function MealPlanner() {
                                 >
                                   <RemoveIcon className="h-4 w-4" />
                                 </button>
+                                </div>
                               </li>
                             ))}
                           </ol>
@@ -763,7 +913,10 @@ export default function MealPlanner() {
                       {dayMeals.filter((meal) => meal.mealSlot === null).map((meal) => (
                         <li className="flex flex-wrap items-start gap-3 rounded-lg bg-white p-3" key={meal.key}>
                           <RecipeThumbnail className="h-12 w-12" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
-                          <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
+                          <div className="min-w-0 flex-1">
+                            <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
+                            <div className="mt-2">{plannedServingsField(meal)}</div>
+                          </div>
                           <select
                             aria-label={`Meal type for ${recipeById.get(meal.recipeId)?.name ?? "meal"} on ${dayName}`}
                             className="min-h-9 rounded-lg border border-[#ded9cf] bg-white px-2 text-sm text-[#24342b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
@@ -816,6 +969,67 @@ export default function MealPlanner() {
         open={pickerTarget !== null}
         recipes={recipes}
       />
+      <dialog
+        aria-labelledby="duplicate-meal-title"
+        className="pantry-dialog pantry-dialog-compact pantry-dialog-inset"
+        onClose={() => { setDuplicateTarget(null); setDuplicateDays([]); }}
+        ref={duplicateDialogRef}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="[font-family:Georgia,serif] text-2xl font-bold" id="duplicate-meal-title">Copy meal to days</h2>
+          <button aria-label="Close copy meal dialog" className="pantry-dialog-close" onClick={() => duplicateDialogRef.current?.close()} type="button">Close</button>
+        </div>
+        {duplicateTarget ? (
+          <>
+            <p className="mt-2 text-sm text-[#69736b]">
+              {recipeById.get(duplicateTarget.recipeId)?.name ?? "Meal"} · {duplicateTarget.mealSlot ? mealSlotLabel(duplicateTarget.mealSlot) : "Unassigned"}
+            </p>
+            <fieldset className="mt-5 grid grid-cols-2 gap-2">
+              <legend className="mb-2 text-sm font-bold">Choose destination days</legend>
+              {weekDates.map((date, dayOffset) => {
+                const unavailable = dayOffset === duplicateTarget.dayOffset ||
+                  draftMeals.some((meal) =>
+                    meal.dayOffset === dayOffset &&
+                    meal.recipeId === duplicateTarget.recipeId &&
+                    meal.mealSlot === duplicateTarget.mealSlot,
+                  );
+                return (
+                  <label className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold ${unavailable ? "border-[#ebe9e1] text-[#a0a69e]" : "border-[#d8d3c8] bg-white"}`} key={dayOffset}>
+                    <input
+                      checked={duplicateDays.includes(dayOffset)}
+                      disabled={unavailable}
+                      onChange={(event) => setDuplicateDays((current) =>
+                        event.target.checked
+                          ? [...current, dayOffset]
+                          : current.filter((selected) => selected !== dayOffset),
+                      )}
+                      type="checkbox"
+                    />
+                    {dayFormatter.format(date)}
+                  </label>
+                );
+              })}
+            </fieldset>
+            <p className="mt-3 text-xs text-[#69736b]">
+              {MAX_MEALS_PER_WEEK - draftMeals.length} meal {MAX_MEALS_PER_WEEK - draftMeals.length === 1 ? "space" : "spaces"} left this week.
+            </p>
+            {duplicateDays.length > MAX_MEALS_PER_WEEK - draftMeals.length ? (
+              <p className="mt-2 text-sm font-semibold text-red-800" role="alert">Choose fewer days to stay within the 70-meal limit.</p>
+            ) : null}
+          </>
+        ) : null}
+        <div className="mt-6 flex justify-end gap-2">
+          <button className="pantry-button-secondary" onClick={() => duplicateDialogRef.current?.close()} type="button">Cancel</button>
+          <button
+            className="pantry-button-primary"
+            disabled={duplicateDays.length === 0 || duplicateDays.length > MAX_MEALS_PER_WEEK - draftMeals.length || saving}
+            onClick={duplicateMeal}
+            type="button"
+          >
+            Copy to {duplicateDays.length} {duplicateDays.length === 1 ? "day" : "days"}
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import Link from "next/link";
 import Image from "next/image";
@@ -9,6 +9,9 @@ import { useEffect, useRef, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
 import FavoriteHeart from "@/components/FavoriteHeart";
+import IngredientAvailabilityNote from "@/components/IngredientAvailabilityNote";
+import { usePantryAvailability } from "@/hooks/usePantryAvailability";
+import { calculateIngredientAvailability } from "@/lib/grocery-list";
 import { addRecipeToGroceryList, listGroceryChoices, type GroceryListChoice } from "@/lib/recipe-grocery-handoff";
 import { formatLocalDate, getLocalWeekStart } from "@/lib/week";
 
@@ -20,6 +23,7 @@ type Recipe = {
   imageUrl: string | null;
   mealType: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
   timeMinutes: number | null;
+  servings: number | null;
   isFavorite: boolean;
   ingredients: Array<{
     name: string;
@@ -68,6 +72,7 @@ function isRecipe(value: unknown): value is Recipe {
     "imageUrl" in value && isNullableString(value.imageUrl) &&
     "mealType" in value && (value.mealType === null || ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(value.mealType as string)) &&
     "timeMinutes" in value && (value.timeMinutes === null || (typeof value.timeMinutes === "number" && Number.isSafeInteger(value.timeMinutes) && value.timeMinutes > 0)) &&
+    "servings" in value && (value.servings === null || (typeof value.servings === "number" && Number.isSafeInteger(value.servings) && value.servings >= 1 && value.servings <= 10_000)) &&
     "isFavorite" in value && typeof value.isFavorite === "boolean" &&
     "ingredients" in value && Array.isArray(value.ingredients) &&
     value.ingredients.every((ingredient) =>
@@ -103,6 +108,10 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [groceryMessage, setGroceryMessage] = useState<string | null>(null);
   const [groceryError, setGroceryError] = useState<string | null>(null);
   const [savedGroceryListId, setSavedGroceryListId] = useState<string | null>(null);
+  const pantry = usePantryAvailability();
+  const availability = recipe && pantry.items
+    ? calculateIngredientAvailability(recipe, pantry.items)
+    : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,9 +146,8 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   }, [recipeId, requestNumber]);
 
   function retry() {
-    setRecipe(null);
     setError(null);
-    clearClientCache();
+    invalidateClientCache(["/api/recipes/"]);
     setRequestNumber((current) => current + 1);
   }
 
@@ -217,7 +225,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="pantry-page">
       <Link className="inline-flex rounded-lg text-sm font-bold text-[#35644f] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={backHref}>
         ← Back to {backLabel}
       </Link>
@@ -230,28 +238,28 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           ) : null}
         </div>
       ) : recipe === null ? (
-        <p className="mt-8 text-sm font-semibold text-[#69736b]" role="status">Loading recipe...</p>
+        <p className="pantry-loading mt-6" role="status">Loading recipe...</p>
       ) : (
         <article>
-          <header className="mt-8 flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="[font-family:Georgia,serif] text-[2.5rem] font-bold leading-tight text-[#24342b] sm:text-[3.5rem]">{recipe.name}</h1>
-              {recipe.description ? <p className="mt-4 max-w-2xl whitespace-pre-line text-lg leading-7 text-[#6f7a71]">{recipe.description}</p> : null}
+          <header className="mt-8">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:gap-4">
+              <h1 className="pantry-page-title min-w-0 [overflow-wrap:anywhere]">{recipe.name}</h1>
+              <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                <button aria-label={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"} aria-pressed={recipe.isFavorite} className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-[#c5745a] hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c5745a]" disabled={favoritePending} onClick={() => void handleFavorite()} type="button"><FavoriteHeart className="h-7 w-7" filled={recipe.isFavorite} /></button>
+                <Link aria-label={`Edit ${recipe.name}`} className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#d9d4c9] bg-white text-[#35644f] transition-colors hover:bg-[#f4f1e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}/edit`} title="Edit recipe"><ActionIcon action="edit" className="h-6 w-6" /></Link>
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <button aria-label={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"} aria-pressed={recipe.isFavorite} className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-[#c5745a] hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c5745a]" disabled={favoritePending} onClick={() => void handleFavorite()} type="button"><FavoriteHeart className="h-7 w-7" filled={recipe.isFavorite} /></button>
-              <Link aria-label={`Edit ${recipe.name}`} className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#d9d4c9] bg-white text-[#35644f] transition-colors hover:bg-[#f4f1e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}/edit`} title="Edit recipe"><ActionIcon action="edit" className="h-6 w-6" /></Link>
-            </div>
+            {recipe.description ? <p className="mt-4 max-w-2xl whitespace-pre-line text-lg leading-7 text-[#6f7a71]">{recipe.description}</p> : null}
           </header>
-          {recipe.mealType || recipe.timeMinutes !== null ? <p className="mt-4 flex flex-wrap gap-3 text-sm font-semibold text-[#69736b]">{recipe.mealType ? <span className="capitalize text-[#c5745a]">{recipe.mealType}</span> : null}{recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}</p> : null}
+          {recipe.mealType || recipe.timeMinutes !== null || recipe.servings !== null ? <p className="mt-4 flex flex-wrap gap-3 text-sm font-semibold text-[#69736b]">{recipe.mealType ? <span className="capitalize text-[#c5745a]">{recipe.mealType}</span> : null}{recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}{recipe.servings !== null ? <span>Serves {recipe.servings}</span> : null}</p> : null}
           {favoriteError ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{favoriteError}</p> : null}
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#35644f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/meal-planner?week=${formatLocalDate(getLocalWeekStart())}&recipeId=${encodeURIComponent(recipe.id)}`}>Plan this recipe</Link>
-            <button className="min-h-11 rounded-xl border border-[#35644f] bg-white px-5 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" disabled={groceryPending} onClick={() => void handleAddToGroceryList()} type="button">{groceryPending ? "Adding..." : "Add ingredients to Grocery List"}</button>
+            <Link className="pantry-button-primary" href={`/meal-planner?week=${formatLocalDate(getLocalWeekStart())}&recipeId=${encodeURIComponent(recipe.id)}`}>Plan this recipe</Link>
+            <button className="pantry-button-secondary" disabled={groceryPending} onClick={() => void handleAddToGroceryList()} type="button">{groceryPending ? "Adding..." : "Add ingredients to Grocery List"}</button>
           </div>
           {groceryChoices?.length === 0 ? <p className="mt-3 text-sm text-[#6f7a71]">Create a <Link className="font-bold text-[#35644f] underline" href="/grocery-list">grocery list</Link> first, then add this recipe.</p> : null}
-          {groceryChoices && groceryChoices.length > 1 ? <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-[#e2e4da] bg-white p-4"><label className="min-w-48 flex-1 text-sm font-bold text-[#344b3a]" htmlFor="recipe-grocery-list-choice">Choose a grocery list<select className="mt-2 block h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-normal" disabled={groceryPending} id="recipe-grocery-list-choice" onChange={(event) => setSelectedGroceryListId(event.target.value)} value={selectedGroceryListId}>{groceryChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></label><button className="min-h-11 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white disabled:opacity-50" disabled={groceryPending || !selectedGroceryListId} onClick={() => void saveToGroceryList(selectedGroceryListId)} type="button">Add to list</button><button className="min-h-11 px-2 text-sm font-bold text-[#69766c]" onClick={() => setGroceryChoices(null)} type="button">Cancel</button></div> : null}
+          {groceryChoices && groceryChoices.length > 1 ? <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-[#e2e4da] bg-white p-4"><label className="min-w-48 flex-1 text-sm font-bold text-[#344b3a]" htmlFor="recipe-grocery-list-choice">Choose a grocery list<select className="mt-2 block h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-normal" disabled={groceryPending} id="recipe-grocery-list-choice" onChange={(event) => setSelectedGroceryListId(event.target.value)} value={selectedGroceryListId}>{groceryChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></label><button className="pantry-button-primary" disabled={groceryPending || !selectedGroceryListId} onClick={() => void saveToGroceryList(selectedGroceryListId)} type="button">Add to list</button><button className="min-h-11 px-2 text-sm font-bold text-[#69766c]" onClick={() => setGroceryChoices(null)} type="button">Cancel</button></div> : null}
           {groceryError ? <p className="mt-3 text-sm font-semibold text-red-800" role="alert">{groceryError}</p> : null}
           {groceryMessage ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#e2e4da] bg-white p-4" role="status">
@@ -260,7 +268,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
                 <p className="text-sm font-semibold text-[#344b3a]">{groceryMessage}</p>
               </div>
               {savedGroceryListId ? (
-                <Link className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/grocery-list?listId=${encodeURIComponent(savedGroceryListId)}`}>
+                <Link className="pantry-button-primary" href={`/grocery-list?listId=${encodeURIComponent(savedGroceryListId)}`}>
                   View list →
                 </Link>
               ) : null}
@@ -274,6 +282,13 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
             <section aria-labelledby="recipe-ingredients">
               <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]" id="recipe-ingredients">Ingredients</h2>
+              {pantry.error ? (
+                <p className="mt-3 text-xs font-semibold text-[#8a6b2f]" role="alert">
+                  Pantry availability could not be refreshed. <button className="underline" onClick={pantry.retry} type="button">Try again</button>
+                </p>
+              ) : !pantry.items ? (
+                <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
+              ) : null}
               {recipe.ingredients.length ? (
                 <ul className="mt-4 divide-y divide-[#e5e1d8] border-y border-[#e5e1d8]">
                   {recipe.ingredients.map((ingredient, index) => {
@@ -282,6 +297,9 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
                       <li className="py-3 text-sm leading-6" key={`${ingredient.name}-${index}`}>
                         {amount ? <><span className="font-semibold text-[#35644f]">{amount}</span>{" "}</> : null}
                         {ingredient.name}
+                        {availability?.[index] ? (
+                          <span className="mt-1 block"><IngredientAvailabilityNote row={availability[index]} /></span>
+                        ) : null}
                       </li>
                     );
                   })}

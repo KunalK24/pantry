@@ -1,3 +1,5 @@
+import { isPantryItem, type PantryItem } from "@/pantry/item";
+
 export type GroceryItem = {
   lineKey: string;
   name: string;
@@ -8,15 +10,18 @@ export type GroceryItem = {
   checked: boolean;
   dismissed: boolean;
   pantryItemId: string | null;
+  purchaseInstanceId?: string;
+  transferred?: boolean;
 };
 
 export type GroceryList = {
   id: string;
   name: string;
   revision: number;
+  shoppingCycle?: number;
   importedWeeklyPlanId: string | null;
   updatedAt: string;
-  recipes: { recipeId: string; source: "MANUAL" | "WEEKLY_PLAN" }[];
+  recipes: { recipeId: string; source: "MANUAL" | "WEEKLY_PLAN"; plannedServings?: number | null }[];
   items: GroceryItem[];
 };
 
@@ -72,12 +77,16 @@ function isGroceryItem(value: unknown): value is GroceryItem {
     typeof value.baseQuantity === "string" && typeof value.baseUnit === "string" &&
     isNullableString(value.quantityOverride) && isNullableString(value.unitOverride) &&
     typeof value.checked === "boolean" && typeof value.dismissed === "boolean" &&
-    isNullableString(value.pantryItemId);
+    isNullableString(value.pantryItemId) &&
+    (value.purchaseInstanceId === undefined || typeof value.purchaseInstanceId === "string") &&
+    (value.transferred === undefined || typeof value.transferred === "boolean");
 }
 
 function isRecipeOccurrence(value: unknown): value is GroceryRecipe {
   return isObject(value) && typeof value.recipeId === "string" &&
-    (value.source === "MANUAL" || value.source === "WEEKLY_PLAN");
+    (value.source === "MANUAL" || value.source === "WEEKLY_PLAN") &&
+    (value.plannedServings === undefined || value.plannedServings === null ||
+      (typeof value.plannedServings === "number" && Number.isSafeInteger(value.plannedServings) && value.plannedServings >= 1 && value.plannedServings <= 10_000));
 }
 
 function isStringList(value: unknown): value is string[] {
@@ -87,6 +96,7 @@ function isStringList(value: unknown): value is string[] {
 function isGroceryList(value: unknown): value is GroceryList {
   return isObject(value) && typeof value.id === "string" && typeof value.name === "string" &&
     typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision >= 0 &&
+    (value.shoppingCycle === undefined || (typeof value.shoppingCycle === "number" && Number.isSafeInteger(value.shoppingCycle) && value.shoppingCycle >= 1)) &&
     isNullableString(value.importedWeeklyPlanId) && typeof value.updatedAt === "string" &&
     Array.isArray(value.recipes) && value.recipes.every(isRecipeOccurrence) &&
     Array.isArray(value.items) && value.items.every(isGroceryItem);
@@ -101,6 +111,20 @@ export function isGroceryListsResponse(value: unknown): value is { lists: Grocer
 
 export function isGroceryListResponse(value: unknown): value is { list: GroceryList } {
   return isObject(value) && isGroceryList(value.list);
+}
+
+export type GroceryTransferResponse = {
+  list: GroceryList;
+  pantryItems: PantryItem[];
+  transferred: { lineKey: string; purchaseInstanceId: string; pantryItemId: string }[];
+};
+
+export function isGroceryTransferResponse(value: unknown): value is GroceryTransferResponse {
+  return isObject(value) && isGroceryList(value.list) &&
+    Array.isArray(value.pantryItems) && value.pantryItems.every(isPantryItem) &&
+    Array.isArray(value.transferred) && value.transferred.every((entry) =>
+      isObject(entry) && typeof entry.lineKey === "string" &&
+      typeof entry.purchaseInstanceId === "string" && typeof entry.pantryItemId === "string");
 }
 
 export function isGroceryPreviewResponse(value: unknown): value is GroceryPreview {

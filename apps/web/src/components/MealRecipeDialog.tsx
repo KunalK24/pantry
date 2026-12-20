@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
+import { usePantryAvailability } from "@/hooks/usePantryAvailability";
+import { calculateIngredientAvailability } from "@/lib/grocery-list";
 
 export type MealPlannerRecipe = {
   id: string;
   name: string;
+  mealType: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
   updatedAt: string;
   imageUrl: string | null;
   timeMinutes: number | null;
+  servings: number | null;
   ingredients: Array<{
     name: string;
     quantity: string | null;
@@ -36,8 +40,11 @@ export default function MealRecipeDialog({
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [search, setSearch] = useState("");
+  const [mealType, setMealType] = useState("all");
+  const pantry = usePantryAvailability(open);
   const filteredRecipes = recipes.filter((recipe) =>
-    recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) &&
+    (mealType === "all" || recipe.mealType === mealType),
   );
 
   useEffect(() => {
@@ -49,6 +56,7 @@ export default function MealRecipeDialog({
 
     if (open && !dialog.open) {
       setSearch("");
+      setMealType("all");
       returnFocusRef.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -75,7 +83,7 @@ export default function MealRecipeDialog({
     <dialog
       aria-describedby="meal-recipe-dialog-description"
       aria-labelledby="meal-recipe-dialog-title"
-      className="m-auto max-h-[min(38rem,calc(100dvh-2rem))] w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+      className="pantry-dialog pantry-dialog-compact pantry-dialog-scroll"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           closeDialog();
@@ -102,7 +110,7 @@ export default function MealRecipeDialog({
           </div>
           <button
             aria-label="Close recipe picker"
-            className="rounded-lg px-2 py-1 text-sm font-bold text-[#6f7a71] hover:bg-[#edf3ed] hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+            className="pantry-dialog-close"
             onClick={closeDialog}
             ref={closeRef}
             type="button"
@@ -127,20 +135,49 @@ export default function MealRecipeDialog({
             type="search"
             value={search}
           />
+          <label
+            className="mt-4 block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]"
+            htmlFor="meal-recipe-type"
+          >
+            Meal type
+          </label>
+          <select
+            className="mt-2 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] focus:border-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+            id="meal-recipe-type"
+            onChange={(event) => setMealType(event.target.value)}
+            value={mealType}
+          >
+            <option value="all">All meal types</option>
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="dinner">Dinner</option>
+            <option value="snack">Snack</option>
+            <option value="dessert">Dessert</option>
+          </select>
+          {pantry.error ? (
+            <p className="mt-3 text-xs font-semibold text-[#8a6b2f]" role="alert">
+              Pantry availability could not be refreshed. <button className="underline" onClick={pantry.retry} type="button">Try again</button>
+            </p>
+          ) : !pantry.items ? (
+            <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
+          ) : null}
           {filteredRecipes.length === 0 ? (
             <p className="py-6 text-sm text-[#6f7a71]" role="status">
               {recipes.length === 0
                 ? "No recipes yet. Add a recipe to use it in your meal plan."
-                : "No recipes match your search."}
+                : "No recipes match these filters."}
             </p>
           ) : (
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-              {filteredRecipes.map((recipe) => (
+            <ul className="mt-4 space-y-3">
+              {filteredRecipes.map((recipe) => {
+                const availability = pantry.items ? calculateIngredientAvailability(recipe, pantry.items) : null;
+                const availableCount = availability?.filter((row) => row.status === "full").length ?? 0;
+                return (
                 <li
-                  className="flex flex-col gap-3 rounded-xl border border-[#e5e1d8] bg-white p-3"
+                  className="flex items-center gap-3 rounded-xl border border-[#e5e1d8] bg-white p-3"
                   key={recipe.id}
                 >
-                  <RecipeThumbnail className="aspect-[4/3] w-full" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
+                  <RecipeThumbnail className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-[#24342b]">
                       {recipe.name}
@@ -149,16 +186,19 @@ export default function MealRecipeDialog({
                       {recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}
                       <span>{recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}</span>
                     </p>
+                    {availability && recipe.ingredients.length > 0 ? (
+                      <p className="mt-1 text-xs font-bold text-[#35644f]">{availableCount}/{availability.length} ingredients available</p>
+                    ) : null}
                   </div>
                   <button
-                    className="min-h-10 rounded-xl bg-[#e8f0e8] px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#dcebdd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                    className="min-h-10 shrink-0 rounded-xl bg-[#e8f0e8] px-4 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#dcebdd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
                     onClick={() => onAdd(recipe.id)}
                     type="button"
                   >
                     Add
                   </button>
                 </li>
-              ))}
+              );})}
             </ul>
           )}
         </div>

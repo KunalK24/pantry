@@ -275,6 +275,7 @@ describe("createRecipe", () => {
         instructions: ["Simmer until warm."],
         mealType: "lunch",
         timeMinutes: 30,
+        servings: null,
         ingredients: {
           create: [
             {
@@ -432,6 +433,7 @@ describe("listRecipes", () => {
         description: true,
         mealType: true,
         timeMinutes: true,
+        servings: true,
         isFavorite: true,
         updatedAt: true,
         image: { select: { recipeId: true } },
@@ -518,6 +520,7 @@ describe("updateRecipe", () => {
       },
     });
     expect(transactionUpdateRecipeMock).toHaveBeenCalledOnce();
+    expect(transactionUpdateRecipeMock.mock.calls[0][0].data).not.toHaveProperty("servings");
     expect(transactionUpdateRecipeMock).toHaveBeenCalledWith({
       where: { id: completeRecipe.id, userId },
       data: {
@@ -563,6 +566,21 @@ describe("updateRecipe", () => {
         recipes: { none: {} },
       },
     });
+  });
+
+  it("updates or clears servings only when the caller explicitly supplies it", async () => {
+    transactionFindRecipeMock.mockResolvedValue({ ingredients: [] });
+    transactionUpdateRecipeMock.mockResolvedValue(completeRecipe);
+    const input = {
+      name: "Tomato Soup", instructions: ["Simmer"],
+      ingredients: [{ name: "Tomato", quantity: "1" }],
+    } satisfies RecipeInput;
+
+    await updateRecipe(userId, completeRecipe.id, { ...input, servings: 4 });
+    expect(transactionUpdateRecipeMock.mock.calls[0][0].data.servings).toBe(4);
+
+    await updateRecipe(userId, completeRecipe.id, { ...input, servings: null });
+    expect(transactionUpdateRecipeMock.mock.calls[1][0].data.servings).toBeNull();
   });
 
   it("throws before writing when the recipe does not exist", async () => {

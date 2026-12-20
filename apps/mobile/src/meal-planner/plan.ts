@@ -7,6 +7,7 @@ export type PlannedMeal = {
   dayOffset: number;
   position: number;
   mealSlot: MealSlot | null;
+  plannedServings: number | null;
 };
 
 export type WeeklyPlan = {
@@ -32,7 +33,9 @@ export function isWeeklyPlanResponse(value: unknown): value is { plan: WeeklyPla
       "recipeId" in meal && typeof meal.recipeId === "string" &&
       "dayOffset" in meal && typeof meal.dayOffset === "number" && Number.isInteger(meal.dayOffset) && meal.dayOffset >= 0 && meal.dayOffset <= 6 &&
       "position" in meal && typeof meal.position === "number" && Number.isInteger(meal.position) && meal.position >= 0 &&
-      "mealSlot" in meal && (meal.mealSlot === null || (typeof meal.mealSlot === "string" && mealSlots.some((slot) => slot === meal.mealSlot))));
+      "mealSlot" in meal && (meal.mealSlot === null || (typeof meal.mealSlot === "string" && mealSlots.some((slot) => slot === meal.mealSlot))) &&
+      "plannedServings" in meal && (meal.plannedServings === null ||
+        (typeof meal.plannedServings === "number" && Number.isSafeInteger(meal.plannedServings) && meal.plannedServings >= 1 && meal.plannedServings <= 10_000)));
 }
 
 export function formatCalendarDate(date: Date): string {

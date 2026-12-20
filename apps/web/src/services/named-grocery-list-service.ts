@@ -5,21 +5,24 @@ import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
 import type { NamedGroceryListSaveInput } from "@/schemas/grocery-list";
+import type { GroceryItemCheckedInput } from "@/schemas/named-grocery-list";
 
 const listSelect = {
   id: true,
   name: true,
   revision: true,
+  shoppingCycle: true,
   importedWeeklyPlanId: true,
   updatedAt: true,
   recipes: {
     orderBy: [{ source: "asc" }, { recipeId: "asc" }, { id: "asc" }],
-    select: { recipeId: true, source: true },
+    select: { recipeId: true, source: true, plannedServings: true },
   },
   items: {
     orderBy: { lineKey: "asc" },
     select: {
       lineKey: true,
+      purchaseInstanceId: true,
       name: true,
       baseQuantity: true,
       baseUnit: true,
@@ -30,7 +33,29 @@ const listSelect = {
       pantryItemId: true,
     },
   },
+  pantryTransfers: {
+    select: { shoppingCycle: true, purchaseInstanceId: true },
+  },
 } satisfies Prisma.GroceryListSelect;
+
+type SelectedGroceryList = Prisma.GroceryListGetPayload<{ select: typeof listSelect }>;
+
+function serializeGroceryList(list: SelectedGroceryList) {
+  const { pantryTransfers, ...rest } = list;
+  const transferred = new Set(pantryTransfers
+    .filter((entry) => entry.shoppingCycle === list.shoppingCycle)
+    .map((entry) => entry.purchaseInstanceId));
+  return {
+    ...rest,
+    items: list.items.map((item) => ({
+      ...item,
+      transferred: transferred.has(item.purchaseInstanceId),
+      name: titleCaseIngredientName(item.name),
+      baseQuantity: formatIngredientQuantity(item.baseQuantity) ?? "",
+      quantityOverride: formatIngredientQuantity(item.quantityOverride),
+    })),
+  };
+}
 
 export class NamedGroceryListNotFoundError extends Error {
   constructor() {
@@ -41,6 +66,12 @@ export class NamedGroceryListNotFoundError extends Error {
 export class NamedGroceryListReferenceError extends Error {
   constructor() {
     super("Grocery list references an unknown record");
+  }
+}
+
+export class NamedGroceryListItemNotFoundError extends Error {
+  constructor() {
+    super("Grocery item not found");
   }
 }
 
@@ -70,10 +101,11 @@ export async function listGroceryLists(userId: string) {
 }
 
 export async function createGroceryList(userId: string, name: string) {
-  return prisma.groceryList.create({
+  const list = await prisma.groceryList.create({
     data: { userId, key: `list:${randomUUID()}`, name },
     select: listSelect,
   });
+  return serializeGroceryList(list);
 }
 
 export async function getGroceryList(userId: string, id: string) {
@@ -81,15 +113,7 @@ export async function getGroceryList(userId: string, id: string) {
     where: { userId, id },
     select: listSelect,
   });
-  return list && {
-    ...list,
-    items: list.items.map((item) => ({
-      ...item,
-      name: titleCaseIngredientName(item.name),
-      baseQuantity: formatIngredientQuantity(item.baseQuantity) ?? "",
-      quantityOverride: formatIngredientQuantity(item.quantityOverride),
-    })),
-  };
+  return list ? serializeGroceryList(list) : null;
 }
 
 export async function renameGroceryList(userId: string, id: string, name: string, expectedRevision: number) {
@@ -106,7 +130,7 @@ export async function renameGroceryList(userId: string, id: string, name: string
     throw new NamedGroceryListRevisionConflictError();
   }
 
-  return prisma.groceryList.findUniqueOrThrow({ where: { id }, select: listSelect });
+  return serializeGroceryList(await prisma.groceryList.findUniqueOrThrow({ where: { id }, select: listSelect }));
 }
 
 export async function deleteGroceryList(userId: string, id: string) {
@@ -126,7 +150,14 @@ export async function saveGroceryList(
     return await prisma.$transaction(async (transaction) => {
       const list = await transaction.groceryList.findFirst({
         where: { userId, id },
-        select: { id: true },
+        select: { id: true, items: { select: {
+          lineKey: true,
+          name: true,
+          baseQuantity: true,
+          baseUnit: true,
+          pantryItemId: true,
+          purchaseInstanceId: true,
+        } } },
       });
 
       if (!list) {
@@ -181,12 +212,22 @@ export async function saveGroceryList(
         });
       }
       if (input.items.length > 0) {
+        const previous = new Map(list.items.map((item) => [item.lineKey, item]));
         await transaction.groceryItem.createMany({
-          data: input.items.map((item) => ({ groceryListId: id, ...item })),
+          data: input.items.map((item) => {
+            const prior = previous.get(item.lineKey);
+            return {
+              groceryListId: id,
+              ...item,
+              // Pantry recalculation may change a line's base amount after transfer.
+              // The same line remains part of this shopping cycle until removed or a new trip starts.
+              purchaseInstanceId: prior?.purchaseInstanceId ?? randomUUID(),
+            };
+          }),
         });
       }
 
-      return transaction.groceryList.findUniqueOrThrow({ where: { id }, select: listSelect });
+      return serializeGroceryList(await transaction.groceryList.findUniqueOrThrow({ where: { id }, select: listSelect }));
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
@@ -194,4 +235,51 @@ export async function saveGroceryList(
     }
     throw error;
   }
+}
+
+export async function setGroceryItemChecked(
+  userId: string,
+  listId: string,
+  lineKey: string,
+  input: GroceryItemCheckedInput,
+) {
+  return prisma.$transaction(async (transaction) => {
+    const list = await transaction.groceryList.findFirst({
+      where: { userId, id: listId },
+      select: { id: true },
+    });
+    if (!list) {
+      throw new NamedGroceryListNotFoundError();
+    }
+
+    const item = await transaction.groceryItem.findFirst({
+      where: { groceryListId: listId, lineKey },
+      select: { id: true },
+    });
+    if (!item) {
+      throw new NamedGroceryListItemNotFoundError();
+    }
+
+    const changed = await transaction.groceryList.updateMany({
+      where: { id: listId, userId, revision: input.expectedRevision },
+      data: { revision: { increment: 1 } },
+    });
+    if (changed.count !== 1) {
+      throw new NamedGroceryListRevisionConflictError();
+    }
+
+    const updated = await transaction.groceryItem.updateMany({
+      where: { id: item.id, groceryListId: listId },
+      data: { checked: input.checked },
+    });
+    if (updated.count !== 1) {
+      throw new NamedGroceryListItemNotFoundError();
+    }
+
+    return {
+      lineKey,
+      checked: input.checked,
+      revision: input.expectedRevision + 1,
+    };
+  });
 }

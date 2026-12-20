@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   calculateGroceryLines,
+  calculateIngredientAvailability,
   calculateRecipeAvailability,
   calculateRecipeRecommendations,
   formatIngredientQuantity,
@@ -47,6 +48,15 @@ describe("normalizeGroceryText", () => {
 });
 
 describe("calculateGroceryLines quantity arithmetic", () => {
+  it("scales a recipe by an exact fractional serving ratio", () => {
+    const [line] = calculateGroceryLines(
+      [recipe("recipe-a", [{ name: "Flour", quantity: "1/3", unit: "cup" }])],
+      [],
+      new Set(),
+      new Map([["recipe-a", { numerator: BigInt(3), denominator: BigInt(2) }]]),
+    );
+    expect(line).toMatchObject({ quantity: "1/2", unit: "cup" });
+  });
   it.each([
     ["2", "2"],
     ["1.5", "1 1/2"],
@@ -848,6 +858,49 @@ describe("calculateRecipeAvailability", () => {
       total: 1,
       availableNames: ["Garlic Cloves"],
     });
+  });
+});
+
+describe("calculateIngredientAvailability", () => {
+  it("allocates shared stock once across repeated ingredients", () => {
+    const candidate = recipe("repeat", [
+      { name: "Eggs", quantity: "2", unit: null },
+      { name: "Eggs", quantity: "2", unit: null },
+    ]);
+    expect(calculateIngredientAvailability(candidate, [pantryItem("eggs", "Eggs", "3", null)]))
+      .toMatchObject([
+        { index: 0, status: "full", availableQuantity: "3", remainingQuantity: "0" },
+        { index: 1, status: "partial", availableQuantity: "1", remainingQuantity: "1" },
+      ]);
+  });
+
+  it("converts compatible units and distinguishes missing from unknown amounts", () => {
+    const candidate = recipe("units", [
+      { name: "Flour", quantity: "1", unit: "kg" },
+      { name: "Salt", quantity: "1", unit: "tsp" },
+      { name: "Pepper", quantity: "to taste", unit: null },
+      { name: "Beans", quantity: "1", unit: "cup" },
+    ]);
+    expect(calculateIngredientAvailability(candidate, [
+      pantryItem("flour", "Flour", "500", "g"),
+      pantryItem("beans", "Beans", "1", "can"),
+    ])).toMatchObject([
+      { status: "partial", availableQuantity: "1/2", remainingQuantity: "1/2" },
+      { status: "missing", availableQuantity: "0", remainingQuantity: "1" },
+      { status: "unknown", availableQuantity: null, remainingQuantity: null },
+      { status: "unknown", availableQuantity: "0", remainingQuantity: "1" },
+    ]);
+  });
+
+  it("does not mark an unknown-size package as fully available", () => {
+    const candidate = recipe("packages", [{
+      name: "Black Beans", quantity: "1", unit: "can",
+      packageQuantity: "15", packageUnit: "oz",
+    }]);
+    const rows = calculateIngredientAvailability(candidate, [
+      pantryItem("beans", "Black Beans", "1", "can"),
+    ]);
+    expect(rows).toMatchObject([{ status: "unknown", availableQuantity: "0" }]);
   });
 });
 

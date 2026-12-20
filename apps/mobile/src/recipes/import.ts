@@ -1,10 +1,12 @@
 import type { RecipeSummary } from "@/recipes/recipe";
+import type { PreparedPhoto } from "@/images/photo";
 
 export type RecipeImportDraft = {
   name: string;
   description?: string;
   mealType?: RecipeSummary["mealType"];
   timeMinutes?: number | null;
+  servings?: number | null;
   ingredients: {
     name: string;
     quantity: string;
@@ -25,6 +27,35 @@ export type RecipeImportResponse = {
   missingFields?: string[];
 };
 
+export type RecipeEditorDraft = {
+  name: string;
+  description: string;
+  mealType: RecipeSummary["mealType"];
+  time: string;
+  servings: string;
+  ingredients: { id: number; name: string; quantity: string; unit: string; originalName: string;
+    brand: string | null; modifiers: string[]; packageQuantity: string | null; packageUnit: string | null }[];
+  steps: { id: number; text: string }[];
+};
+
+export type RecipeImportWork = {
+  mode: "text" | "url" | "photo";
+  sourceText: string;
+  sourceUrl: string;
+  photo: PreparedPhoto | null;
+  response: RecipeImportResponse | null;
+  reviewing: boolean;
+  edited: RecipeEditorDraft | null;
+};
+
+const importWork = new Map<string, RecipeImportWork>();
+export function getRecipeImportWork(sessionKey: string) { return importWork.get(sessionKey) ?? null; }
+export function setRecipeImportWork(sessionKey: string, work: RecipeImportWork) { importWork.set(sessionKey, work); }
+export function clearRecipeImportWork(sessionKey?: string) {
+  if (sessionKey) importWork.delete(sessionKey);
+  else importWork.clear();
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const isOptionalString = (value: unknown) => value === undefined || typeof value === "string";
@@ -39,6 +70,8 @@ export function isRecipeImportResponse(value: unknown): value is RecipeImportRes
       ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(String(draft.mealType))) ||
     !(draft.timeMinutes === undefined || draft.timeMinutes === null ||
       (typeof draft.timeMinutes === "number" && Number.isSafeInteger(draft.timeMinutes) && draft.timeMinutes > 0)) ||
+    !(draft.servings === undefined || draft.servings === null ||
+      (typeof draft.servings === "number" && Number.isSafeInteger(draft.servings) && draft.servings >= 1 && draft.servings <= 10_000)) ||
     !Array.isArray(draft.instructions) || !draft.instructions.every((step) => typeof step === "string") ||
     !Array.isArray(draft.ingredients) || !draft.ingredients.every((item: unknown) =>
       isObject(item) && typeof item.name === "string" && typeof item.quantity === "string" &&

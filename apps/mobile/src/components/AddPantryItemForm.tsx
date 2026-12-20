@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 
 import { ApiError, postJson } from "@/api/client";
 import ExpirationDateField from "@/components/ExpirationDateField";
-import { isPantryItem, isValidPantryDate, pantryLocations, type PantryItem, type PantryLocation } from "@/pantry/item";
+import { isPantryItem, isValidPantryDate, pantryLocations, pantryModifiers, pantryPackageUnits, validPantryDetails, type PantryItem, type PantryLocation } from "@/pantry/item";
 import { sansFont, serifFont } from "@/theme/typography";
 
 export default function AddPantryItemForm({
@@ -12,19 +12,28 @@ export default function AddPantryItemForm({
   onUnauthorized,
 }: {
   token: string;
-  onCreated: (item: PantryItem) => void;
+  onCreated: (item: PantryItem, addAnother: boolean) => void;
   onUnauthorized: () => void;
 }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("");
+  const [brand, setBrand] = useState("");
+  const [modifiers, setModifiers] = useState("");
+  const [packageQuantity, setPackageQuantity] = useState("");
+  const [packageUnit, setPackageUnit] = useState("");
   const [location, setLocation] = useState<PantryLocation | null>(null);
   const [expiresOn, setExpiresOn] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
-  async function save() {
+  function adjustQuantity(change: number) {
+    const amount = quantity.trim() ? Number(quantity) : 0;
+    if (Number.isFinite(amount)) { setQuantity(String(Math.max(0, amount + change))); setError(null); }
+  }
+
+  async function save(addAnother = false) {
     if (submittingRef.current) return;
 
     const trimmedName = name.trim().replace(/\s+/gu, " ");
@@ -38,6 +47,11 @@ export default function AddPantryItemForm({
     }
     if (trimmedQuantity.length > 100 || trimmedUnit.length > 100) {
       setError("Quantity and unit must each be 100 characters or less.");
+      return;
+    }
+    const parsedModifiers = pantryModifiers(modifiers);
+    if (!validPantryDetails(brand, parsedModifiers, packageQuantity, packageUnit)) {
+      setError("Check brand, preparation, and package size. Enter a positive size with a unit together.");
       return;
     }
     if (trimmedExpiry && !isValidPantryDate(trimmedExpiry)) {
@@ -55,13 +69,20 @@ export default function AddPantryItemForm({
           name: trimmedName,
           ...(trimmedQuantity ? { quantity: trimmedQuantity } : {}),
           ...(trimmedUnit ? { unit: trimmedUnit } : {}),
+          ...(brand.trim() ? { brand: brand.trim() } : {}),
+          ...(parsedModifiers.length ? { modifiers: parsedModifiers } : {}),
+          ...(packageQuantity.trim() ? { packageQuantity: packageQuantity.trim(), packageUnit } : {}),
           location,
           expiresOn: trimmedExpiry || null,
         },
         isPantryItem,
         token,
       );
-      onCreated(created);
+      onCreated(created, addAnother);
+      if (addAnother) {
+        setName(""); setQuantity(""); setUnit(""); setBrand(""); setModifiers("");
+        setPackageQuantity(""); setPackageUnit(""); setExpiresOn("");
+      }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         onUnauthorized();
@@ -98,6 +119,18 @@ export default function AddPantryItemForm({
             onChangeText={(value) => { setUnit(value); setError(null); }} placeholder="e.g. cartons" style={styles.input} value={unit} />
         </View>
       </View>
+      <View style={styles.quantityActions}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity by one" disabled={submitting || Boolean(quantity.trim()) && !Number.isFinite(Number(quantity))} onPress={() => adjustQuantity(-1)} style={styles.quantityButton}><Text style={styles.quantityButtonText}>−1</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Increase quantity by one" disabled={submitting || Boolean(quantity.trim()) && !Number.isFinite(Number(quantity))} onPress={() => adjustQuantity(1)} style={styles.quantityButton}><Text style={styles.quantityButtonText}>+1</Text></Pressable>
+      </View>
+      <Text style={styles.label}>Additional info (optional)</Text>
+      <TextInput accessibilityLabel="Brand" editable={!submitting} maxLength={100} onChangeText={setBrand} placeholder="Brand" style={styles.input} value={brand} />
+      <TextInput accessibilityLabel="Preparation" editable={!submitting} onChangeText={setModifiers} placeholder="diced, drained" style={styles.input} value={modifiers} />
+      <View style={styles.row}>
+        <TextInput accessibilityLabel="Size per package" editable={!submitting} keyboardType="decimal-pad" maxLength={20} onChangeText={setPackageQuantity} placeholder="Size per package" style={[styles.input, styles.half]} value={packageQuantity} />
+        <Text style={styles.label}>Package unit</Text>
+      </View>
+      <View style={styles.locations}>{["", ...pantryPackageUnits].map((option) => <Pressable key={option || "none"} accessibilityRole="button" accessibilityState={{ selected: packageUnit === option }} disabled={submitting} onPress={() => setPackageUnit(option)} style={[styles.location, packageUnit === option && styles.selectedLocation]}><Text style={[styles.locationText, packageUnit === option && styles.selectedLocationText]}>{option || "None"}</Text></Pressable>)}</View>
       <Text style={styles.label}>Location</Text>
       <View style={styles.locations}>
         {[null, ...pantryLocations].map((option) => (
@@ -116,6 +149,7 @@ export default function AddPantryItemForm({
           style={[styles.primaryButton, submitting && styles.disabledButton]}>
           {submitting ? <ActivityIndicator accessibilityLabel="Saving item" color="#ffffff" /> : <Text style={styles.primaryText}>Save item</Text>}
         </Pressable>
+        <Pressable accessibilityRole="button" disabled={submitting} onPress={() => void save(true)} style={[styles.quantityButton, submitting && styles.disabledButton]}><Text style={styles.quantityButtonText}>Save & add another</Text></Pressable>
       </View>
     </View>
   );
@@ -128,12 +162,15 @@ const styles = StyleSheet.create({
   input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
   row: { flexDirection: "row", gap: 12 },
   half: { flex: 1, gap: 10 },
+  quantityActions: { flexDirection: "row", gap: 8 },
+  quantityButton: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
+  quantityButtonText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   locations: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   location: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   selectedLocation: { backgroundColor: "#35644f", borderColor: "#35644f" },
   locationText: { color: "#35644f", fontFamily: sansFont, fontSize: 14 },
   selectedLocationText: { color: "#ffffff", fontWeight: "600" },
-  actions: { marginTop: 16 },
+  actions: { gap: 8, marginTop: 16 },
   primaryButton: { backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, paddingHorizontal: 16, paddingVertical: 11 },
   primaryText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "600", textAlign: "center" },
   disabledButton: { opacity: 0.6 },

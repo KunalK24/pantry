@@ -19,6 +19,7 @@ model Recipe {
   instructions String[] @default([])
   mealType     String?
   timeMinutes  Int?
+  servings     Int?
   isFavorite   Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -84,7 +85,8 @@ model PantryItem {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  groceryItems GroceryItem[]
+  groceryItems           GroceryItem[]
+  groceryPantryTransfers GroceryPantryTransfer[]
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -110,12 +112,13 @@ model WeeklyPlan {
 }
 
 model PlannedMeal {
-  id           String  @id @default(cuid())
-  weeklyPlanId String
-  recipeId     String
-  dayOffset    Int
-  position     Int
-  mealSlot     String?
+  id              String  @id @default(cuid())
+  weeklyPlanId    String
+  recipeId        String
+  dayOffset       Int
+  position        Int
+  mealSlot        String?
+  plannedServings Int?
 
   weeklyPlan WeeklyPlan @relation(fields: [weeklyPlanId], references: [id], onDelete: Cascade)
   recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
@@ -129,13 +132,15 @@ model GroceryList {
   key                  String
   name                 String   @default("Grocery list")
   revision             Int      @default(0)
+  shoppingCycle        Int      @default(1)
   importedWeeklyPlanId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  importedWeeklyPlan WeeklyPlan?         @relation(fields: [importedWeeklyPlanId], references: [id], onDelete: SetNull)
+  importedWeeklyPlan WeeklyPlan?             @relation(fields: [importedWeeklyPlanId], references: [id], onDelete: SetNull)
   recipes            GroceryListRecipe[]
   items              GroceryItem[]
+  pantryTransfers    GroceryPantryTransfer[]
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -164,10 +169,11 @@ enum AiJobStatus {
 }
 
 model GroceryListRecipe {
-  id            String              @id @default(cuid())
-  groceryListId String
-  recipeId      String
-  source        GroceryRecipeSource
+  id              String              @id @default(cuid())
+  groceryListId   String
+  recipeId        String
+  source          GroceryRecipeSource
+  plannedServings Int?
 
   groceryList GroceryList @relation(fields: [groceryListId], references: [id], onDelete: Cascade)
   recipe      Recipe      @relation(fields: [recipeId], references: [id], onDelete: Cascade)
@@ -177,22 +183,41 @@ model GroceryListRecipe {
 }
 
 model GroceryItem {
-  id               String  @id @default(cuid())
-  groceryListId    String
-  pantryItemId     String?
-  lineKey          String
-  name             String
-  baseQuantity     String
-  baseUnit         String
-  quantityOverride String?
-  unitOverride     String?
-  checked          Boolean @default(false)
-  dismissed        Boolean @default(false)
+  id                 String  @id @default(cuid())
+  groceryListId      String
+  pantryItemId       String?
+  lineKey            String
+  purchaseInstanceId String  @default(dbgenerated("gen_random_uuid()::text"))
+  name               String
+  baseQuantity       String
+  baseUnit           String
+  quantityOverride   String?
+  unitOverride       String?
+  checked            Boolean @default(false)
+  dismissed          Boolean @default(false)
 
   groceryList GroceryList @relation(fields: [groceryListId], references: [id], onDelete: Cascade)
   pantryItem  PantryItem? @relation(fields: [pantryItemId], references: [id], onDelete: SetNull)
 
   @@unique([groceryListId, lineKey])
+  @@index([pantryItemId])
+}
+
+model GroceryPantryTransfer {
+  id                 String   @id @default(cuid())
+  groceryListId      String
+  shoppingCycle      Int
+  purchaseInstanceId String
+  lineKey            String
+  pantryItemId       String?
+  quantity           String
+  unit               String
+  createdAt          DateTime @default(now())
+
+  groceryList GroceryList @relation(fields: [groceryListId], references: [id], onDelete: Cascade)
+  pantryItem  PantryItem? @relation(fields: [pantryItemId], references: [id], onDelete: SetNull)
+
+  @@unique([groceryListId, shoppingCycle, purchaseInstanceId])
   @@index([pantryItemId])
 }
 

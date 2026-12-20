@@ -81,7 +81,7 @@ export default function RecipeRecommendationsDialog({
       <dialog
         aria-describedby="recipe-recommendations-description"
         aria-labelledby="recipe-recommendations-title"
-        className="m-auto max-h-[min(42rem,calc(100dvh-2rem))] w-[min(40rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+        className="pantry-dialog pantry-dialog-scroll"
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             closeDialog();
@@ -108,7 +108,7 @@ export default function RecipeRecommendationsDialog({
             </div>
             <button
               aria-label="Close recipe recommendations"
-              className="rounded-lg px-2 py-1 text-sm font-bold text-[#6f7a71] hover:bg-[#edf3ed] hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-dialog-close"
               onClick={closeDialog}
               ref={closeRef}
               type="button"
@@ -152,7 +152,7 @@ export default function RecipeRecommendationsDialog({
                           ) : null}
                         </div>
                         <button
-                          className="min-h-10 shrink-0 rounded-xl bg-[#35644f] px-3 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                          className="pantry-button-primary shrink-0"
                           onClick={() => addRecipe(recommendation.recipe.id)}
                           ref={index === 0 ? firstAddRef : undefined}
                           type="button"

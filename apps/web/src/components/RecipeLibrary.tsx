@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -9,8 +9,9 @@ import ActionIcon from "@/components/ActionIcon";
 import CreateRecipeDialog from "@/components/CreateRecipeDialog";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import ImportRecipeDialog from "@/components/ImportRecipeDialog";
-import RecipeThumbnail from "@/components/RecipeThumbnail";
+import RecipeCard from "@/components/RecipeCard";
 import {
+  calculateIngredientAvailability,
   calculateRecipeAvailability,
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
@@ -113,9 +114,12 @@ function isLibraryResponse(payload: unknown): payload is LibraryResponse {
   );
 }
 
-export function filterRecipes(recipes: RecipeSummary[], searchQuery: string, mealFilter: MealFilter) {
+export function filterRecipes(recipes: RecipeSummary[], searchQuery: string, mealFilter: MealFilter, readyRecipeIds?: ReadonlySet<string>) {
   const query = searchQuery.trim().toLowerCase();
   return recipes.filter((recipe) => {
+    if (readyRecipeIds && !readyRecipeIds.has(recipe.id)) {
+      return false;
+    }
     if (mealFilter === "favorites" && !recipe.isFavorite) {
       return false;
     }
@@ -134,6 +138,11 @@ export function filterRecipes(recipes: RecipeSummary[], searchQuery: string, mea
   });
 }
 
+export function isRecipeReadyToCook(recipe: RecipeSummary, pantryItems: PantryItemForGroceryList[]) {
+  const rows = calculateIngredientAvailability(recipe, pantryItems);
+  return rows.length > 0 && rows.every((row) => row.status === "full");
+}
+
 export default function RecipeLibrary() {
   const [recipes, setRecipes] = useState<RecipeSummary[] | null>(() => peekClientCache("/api/recipes", isLibraryResponse)?.recipes ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -147,9 +156,25 @@ export default function RecipeLibrary() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mealFilter, setMealFilter] = useState<MealFilter>("all");
+  const [readyOnly, setReadyOnly] = useState(false);
+  const [compactView, setCompactView] = useState(false);
+  const [importRequested, setImportRequested] = useState(false);
   const [favoritePendingIds, setFavoritePendingIds] = useState<Set<string>>(() => new Set());
   const favoritePendingRef = useRef(new Set<string>());
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("import") !== "1") {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setImportRequested(true);
+      url.searchParams.delete("import");
+      window.history.replaceState(window.history.state, "", url);
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -218,16 +243,14 @@ export default function RecipeLibrary() {
   }, [pantryRequestNumber]);
 
   function retry() {
-    setRecipes(null);
     setError(null);
-    clearClientCache();
+    invalidateClientCache(["/api/recipes"]);
     setRequestNumber((current) => current + 1);
   }
 
   function retryPantry() {
-    setPantryItems(null);
     setPantryError(false);
-    clearClientCache();
+    invalidateClientCache(["/api/pantry-items"]);
     setPantryRequestNumber((current) => current + 1);
   }
 
@@ -308,12 +331,19 @@ export default function RecipeLibrary() {
     }
   }
 
+  const readyRecipeIds = useMemo(() => {
+    if (!pantryItems) {
+      return null;
+    }
+    return new Set((recipes ?? []).filter((recipe) => isRecipeReadyToCook(recipe, pantryItems)).map((recipe) => recipe.id));
+  }, [recipes, pantryItems]);
+
   const visibleRecipes = useMemo(() => {
     if (recipes === null) {
       return null;
     }
-    return filterRecipes(recipes, searchQuery, mealFilter);
-  }, [recipes, searchQuery, mealFilter]);
+    return filterRecipes(recipes, searchQuery, mealFilter, readyOnly ? readyRecipeIds ?? new Set<string>() : undefined);
+  }, [recipes, searchQuery, mealFilter, readyOnly, readyRecipeIds]);
 
   function handleSearchChange(event: ChangeEvent<HTMLInputElement>) {
     setSearchQuery(event.target.value);
@@ -335,12 +365,21 @@ export default function RecipeLibrary() {
         >
           Try again
         </button>
+        {(!recipes || recipes.length === 0) ? (
+          <div className="mt-3">
+            <ImportRecipeDialog
+              autoOpen={importRequested}
+              onAutoOpened={() => setImportRequested(false)}
+              onRecipeCreated={retry}
+            />
+          </div>
+        ) : null}
       </div>
     );
   } else if (recipes === null) {
     libraryContent = (
       <p
-        className="rounded-2xl border border-[#e3dfd4] bg-white px-5 py-6 text-sm font-semibold text-[#69736b]"
+        className="pantry-loading"
         role="status"
       >
         Loading recipes...
@@ -356,8 +395,8 @@ export default function RecipeLibrary() {
           Create a recipe manually or import one from text, a URL, or an image.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-3">
-          <CreateRecipeDialog onRecipeCreated={retry} triggerLabel="Add a recipe" />
-          <ImportRecipeDialog onRecipeCreated={retry} />
+          <ImportRecipeDialog autoOpen={importRequested} onAutoOpened={() => setImportRequested(false)} onRecipeCreated={retry} triggerClassName="pantry-button-primary" triggerLabel="+ Import recipe" />
+          <CreateRecipeDialog onRecipeCreated={retry} triggerClassName="pantry-button-secondary" triggerLabel="Add manually" />
         </div>
       </div>
     );
@@ -370,14 +409,14 @@ export default function RecipeLibrary() {
         <p className="mt-3 text-sm text-[#6f7a71]">
           Try another filter or search by recipe name, description, or ingredient.
         </p>
-        <button className="mt-4 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setMealFilter("all"); }} type="button">
+        <button className="mt-4 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setMealFilter("all"); setReadyOnly(false); }} type="button">
           Clear filters
         </button>
       </div>
     );
   } else {
     libraryContent = (
-      <ul className="space-y-3">
+      <ul className={compactView ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3" : "space-y-3"}>
         {visibleRecipes?.map((recipe) => {
           const availability = pantryItems
             ? calculateRecipeAvailability(recipe, pantryItems)
@@ -385,46 +424,18 @@ export default function RecipeLibrary() {
 
           return (
             <li key={recipe.id}>
-              <article className="grid gap-4 rounded-2xl border border-[#e5e1d8] bg-white px-5 py-5 shadow-[0_4px_16px_rgba(36,52,43,0.03)] md:grid-cols-[7.5rem_minmax(0,1fr)_auto] md:items-center">
-                <RecipeThumbnail className="aspect-[4/3] w-full max-w-36 md:w-32" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
-
-                <div className="min-w-0">
-                  <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                    {recipe.mealType ? <span className="text-[0.825rem] font-bold uppercase tracking-[0.12em] text-[#c5745a]">{recipe.mealType}</span> : null}
-                    {recipe.timeMinutes !== null ? <span className="text-[0.825rem] font-semibold text-[#78837b]">◷ {recipe.timeMinutes} min</span> : null}
-                    <span className="text-[0.825rem] font-semibold text-[#78837b]">
-                      {recipe.ingredients.length}{" "}
-                      {recipe.ingredients.length === 1
-                        ? "ingredient"
-                        : "ingredients"}
-                    </span>
-                  </div>
-                  <h2 className="[font-family:Georgia,serif] text-[1.5rem] font-bold leading-tight text-[#24342b] md:text-[1.8rem]">
-                    <Link
-                      className="rounded-md transition-colors hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f]"
-                      href={`/recipes/${recipe.id}`}
-                    >
-                      {recipe.name}
-                    </Link>
-                  </h2>
-                  {recipe.description ? (
-                    <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#7b857d]">
-                      {recipe.description}
-                    </p>
-                  ) : null}
-                  {availability ? (
-                    <p className="mt-3 text-[0.825rem] font-bold text-[#35644f]">
-                      {availability.available}/{availability.total} ingredients
-                      available
-                    </p>
-                  ) : !pantryError ? (
-                    <p className="mt-3 text-[0.825rem] font-semibold text-[#8b958c]">
-                      Checking pantry availability...
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 md:justify-end">
+              <RecipeCard
+                id={recipe.id}
+                name={recipe.name}
+                imageUrl={recipe.imageUrl}
+                timeMinutes={recipe.timeMinutes}
+                label={recipe.mealType ?? undefined}
+                ingredientCount={recipe.ingredients.length}
+                description={recipe.description}
+                availability={availability ? `${availability.available}/${availability.total} ingredients available` : !pantryError ? "Checking pantry availability..." : null}
+                headingLevel="h2"
+                compact={compactView}
+                actions={<>
                   <button
                     aria-label={`${recipe.isFavorite ? "Remove" : "Add"} ${recipe.name} ${recipe.isFavorite ? "from" : "to"} favorites`}
                     aria-pressed={recipe.isFavorite}
@@ -458,8 +469,8 @@ export default function RecipeLibrary() {
                       <ActionIcon action="delete" className="h-5 w-5" />
                     )}
                   </button>
-                </div>
-              </article>
+                </>}
+              />
             </li>
           );
         })}
@@ -468,10 +479,10 @@ export default function RecipeLibrary() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[64rem]">
+    <div className="pantry-page">
       <header className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <div>
-          <h1 className="[font-family:Georgia,serif] text-[3rem] font-bold leading-none tracking-normal text-[#24342b] sm:text-[3.6rem]">
+          <h1 className="pantry-page-title">
             Recipe book
           </h1>
         </div>
@@ -479,23 +490,43 @@ export default function RecipeLibrary() {
         {recipes !== null && recipes.length > 0 ? (
           <div className="flex flex-wrap gap-3 lg:justify-end">
             <ImportRecipeDialog
+              autoOpen={importRequested}
+              onAutoOpened={() => setImportRequested(false)}
               onRecipeCreated={retry}
-              triggerClassName="min-h-11 rounded-xl border border-[#d9d4c9] bg-white px-4 text-[0.9rem] font-bold text-[#35644f] shadow-[0_12px_25px_rgba(42,48,38,0.05)] transition-colors hover:bg-[#f4f1e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              triggerClassName="pantry-button-primary"
+              triggerLabel="+ Import recipe"
             />
             <CreateRecipeDialog
               onRecipeCreated={retry}
-              triggerClassName="min-h-11 rounded-xl bg-[#35644f] px-5 text-[0.9rem] font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.16)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
-              triggerLabel="+ Add recipe"
+              triggerClassName="pantry-button-secondary"
+              triggerLabel="Add manually"
             />
           </div>
         ) : null}
       </header>
 
-      <div className="mt-9 grid gap-4 pb-2 md:grid-cols-[minmax(0,1fr)_minmax(14rem,22rem)] md:items-end">
+      <div className="pantry-page-content grid gap-4 pb-2 md:grid-cols-[minmax(0,1fr)_minmax(14rem,22rem)] md:items-end">
+        {recipes !== null && recipes.length > 0 ? <div aria-label="Recipe view" className="flex gap-2 md:col-span-2" role="group">
+          <button aria-label="List view" aria-pressed={!compactView} className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${!compactView ? "border-[#35644f] bg-[#e8f1e9] text-[#285843]" : "border-[#ded9cf] bg-white text-[#35644f] hover:bg-[#edf3ed]"}`} onClick={() => setCompactView(false)} title="List view" type="button">
+            <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
+          <button aria-label="Grid view" aria-pressed={compactView} className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${compactView ? "border-[#35644f] bg-[#e8f1e9] text-[#285843]" : "border-[#ded9cf] bg-white text-[#35644f] hover:bg-[#edf3ed]"}`} onClick={() => setCompactView(true)} title="Grid view" type="button">
+            <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect height="7" rx="1" width="7" x="3" y="3" /><rect height="7" rx="1" width="7" x="14" y="3" /><rect height="7" rx="1" width="7" x="3" y="14" /><rect height="7" rx="1" width="7" x="14" y="14" /></svg>
+          </button>
+        </div> : null}
         <div aria-label="Filter recipes" className="flex flex-wrap gap-1" role="group">
           {(["all", ...mealTypes, "favorites"] as const).map((filter) => (
             <button aria-pressed={mealFilter === filter} className={`rounded-lg px-3 py-2 text-xs font-bold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${mealFilter === filter ? "bg-[#e8f1e9] text-[#244a38]" : "text-[#69736b] hover:bg-[#f0eee8]"}`} key={filter} onClick={() => setMealFilter(filter)} type="button">{filter === "all" ? "All recipes" : filter}</button>
           ))}
+          <button
+            aria-pressed={readyOnly}
+            className={`rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${readyOnly ? "bg-[#e8f1e9] text-[#244a38]" : "text-[#69736b] hover:bg-[#f0eee8]"}`}
+            disabled={!pantryItems}
+            onClick={() => setReadyOnly((current) => !current)}
+            type="button"
+          >
+            Ready to cook
+          </button>
         </div>
         <div>
           <label className="sr-only" htmlFor="recipe-search">

@@ -150,6 +150,14 @@ describe("request schema limits", () => {
     ).toBe(false);
   });
 
+  it("accepts optional positive servings and rejects invalid yields", () => {
+    expect(recipeInputSchema.safeParse({ ...recipe, servings: 4 }).success).toBe(true);
+    expect(recipeInputSchema.safeParse({ ...recipe, servings: null }).success).toBe(true);
+    for (const servings of [0, -1, 1.5, 10_001]) {
+      expect(recipeInputSchema.safeParse({ ...recipe, servings }).success).toBe(false);
+    }
+  });
+
   it("limits pantry fields and extracted item count", () => {
     expect(
       pantryItemInputSchema.safeParse({ name: "x".repeat(201) }).success,
@@ -227,5 +235,15 @@ describe("request schema limits", () => {
     expect(
       weeklyPlanInputSchema.safeParse({ expectedRevision: null, meals: meals.slice(0, 70) }).success,
     ).toBe(true);
+    expect(weeklyPlanInputSchema.safeParse({
+      expectedRevision: null,
+      meals: [{ ...meals[0], plannedServings: 3 }],
+    }).success).toBe(true);
+    for (const plannedServings of [0, -1, 1.5, 10_001]) {
+      expect(weeklyPlanInputSchema.safeParse({
+        expectedRevision: null,
+        meals: [{ ...meals[0], plannedServings }],
+      }).success).toBe(false);
+    }
   });
 });

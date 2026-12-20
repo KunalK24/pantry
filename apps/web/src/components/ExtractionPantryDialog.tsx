@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from 
 import { z } from "zod";
 
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
+import { preparePantryImportImage } from "@/lib/pantry-import-image";
 import { pantryExtractionSchema, pantryItemInputSchema, type PantryItemInput } from "@/schemas/pantry-item";
 
 type DraftRow = {
@@ -20,7 +21,6 @@ type DraftRow = {
   error: string | null;
 };
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const TIMEOUT_MS = 100_000;
 const extractionResponseSchema = z.object({ draft: pantryExtractionSchema });
 
@@ -44,10 +44,12 @@ function readImage(file: File): Promise<string> {
   });
 }
 
-export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPantryItemsCreated: () => void }) {
+export default function ExtractionPantryDialog({ onPantryItemsCreated, openRequest = 0 }: { onPantryItemsCreated: () => void; openRequest?: number }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
   const generationRef = useRef(0);
   const requestAbortRef = useRef<AbortController | null>(null);
   const extractingRef = useRef(false);
@@ -59,13 +61,23 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
   const [stage, setStage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false);
+
+  useEffect(() => {
+    if (isConfirmingDiscard) { keepEditingRef.current?.focus(); }
+  }, [isConfirmingDiscard]);
 
   useEffect(() => () => {
     generationRef.current += 1;
     requestAbortRef.current?.abort();
   }, []);
 
+  useEffect(() => {
+    if (openRequest > 0) {triggerRef.current?.click();}
+  }, [openRequest]);
+
   function openDialog() {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
     generationRef.current += 1;
     extractingRef.current = false;
     savingRef.current = false;
@@ -75,13 +87,19 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
     setRows(null);
     setError(null);
     setNotice(null);
+    setIsConfirmingDiscard(false);
     setStage(null);
+    if (fileInputRef.current) {fileInputRef.current.value = "";}
     dialogRef.current?.showModal();
     requestAnimationFrame(() => fileInputRef.current?.focus());
   }
 
-  function closeDialog() {
+  function closeDialog(force = false) {
     if (savingRef.current) {return;}
+    if (!force && (extractingRef.current || (rows !== null && rows.length > 0) || (image !== null && !notice))) {
+      setIsConfirmingDiscard(true);
+      return;
+    }
     generationRef.current += 1;
     requestAbortRef.current?.abort();
     requestAbortRef.current = null;
@@ -105,17 +123,6 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
       fileInputRef.current?.focus();
       return;
     }
-    if (!IMAGE_TYPES.includes(image.type)) {
-      setError("Choose a JPEG, PNG, or WebP image.");
-      fileInputRef.current?.focus();
-      return;
-    }
-    if (image.size === 0 || image.size > MAX_IMAGE_BYTES) {
-      setError(image.size === 0 ? "Choose an image that is not empty." : "Choose an image no larger than 3 MiB.");
-      fileInputRef.current?.focus();
-      return;
-    }
-
     const generation = ++generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     const controller = new AbortController();
@@ -127,15 +134,28 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
     setError(null);
     setNotice(null);
     setRows(null);
-    setStage("Starting import...");
+    setStage(image.size > MAX_IMAGE_BYTES ? "Preparing image..." : "Starting import...");
 
     try {
-      const data = await readImage(image);
+      let preparedImage: File;
+      try {
+        preparedImage = await preparePantryImportImage(image);
+      } catch (imageError) {
+        if (isCurrent()) {
+          setError(imageError instanceof Error ? imageError.message : "Unable to prepare that image. Please choose another file.");
+          fileInputRef.current?.focus();
+        }
+        return;
+      }
       if (!isCurrent()) {return;}
+      setStage("Reading image...");
+      const data = await readImage(preparedImage);
+      if (!isCurrent()) {return;}
+      setStage("Importing items...");
       const response = await clientFetch("/api/pantry-extractions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "image", image: { mimeType: image.type, data } }),
+        body: JSON.stringify({ type: "image", image: { mimeType: preparedImage.type, data } }),
         signal: requestSignal,
       });
       const payload: unknown = await response.json().catch(() => null);
@@ -284,25 +304,25 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
       </button>
       <dialog
         aria-labelledby="pantry-import-title"
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+        className="pantry-dialog pantry-dialog-wide"
         onCancel={(event) => { event.preventDefault(); closeDialog(); }}
-        onClose={() => triggerRef.current?.focus()}
+        onClose={() => (returnFocusRef.current ?? triggerRef.current)?.focus()}
         ref={dialogRef}
       >
         <div className="p-5 sm:p-7">
             <div className="mb-6 flex items-center justify-between gap-4 border-b border-[#e5e1d8] pb-4">
               <h2 id="pantry-import-title" className="[font-family:Georgia,serif] text-2xl font-bold">Import pantry items</h2>
-              <button aria-label="Close pantry import dialog" className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] disabled:opacity-60" disabled={isSaving} onClick={closeDialog} type="button">Close</button>
+              <button aria-label="Close pantry import dialog" className="pantry-dialog-close" disabled={isSaving} onClick={() => closeDialog()} type="button">Close</button>
             </div>
             {rows === null ? (
               <form onSubmit={handleExtract}>
                 <p className="mb-4 text-sm leading-6 text-[#6f7a71]">Upload a photo of your groceries. Review the suggested items before adding them to your pantry.</p>
                 <label className="block text-sm font-bold" htmlFor="pantry-import-image">Pantry image</label>
                 <input accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full rounded-xl border border-[#d8d3c8] bg-white p-3 text-sm" disabled={isExtracting} id="pantry-import-image" onChange={handleImageChange} ref={fileInputRef} type="file" />
-                <p className="mt-2 text-xs text-[#6f7a71]">JPEG, PNG, or WebP, up to 3 MiB.</p>
+                <p className="mt-2 text-xs text-[#6f7a71]">JPEG, PNG, or WebP, up to 20 MiB. Large images are resized before import.</p>
                 {isExtracting && <p aria-live="polite" className="mt-4 text-sm">{stage ?? "Reading image..."}</p>}
                 {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-                <button className="mt-6 rounded-xl bg-[#35644f] px-5 py-3 text-sm font-bold text-white disabled:opacity-60" disabled={isExtracting} type="submit">{isExtracting ? "Importing..." : "Review items"}</button>
+                <button className="pantry-button-primary mt-6" disabled={isExtracting} type="submit">{isExtracting ? "Importing..." : "Review items"}</button>
               </form>
             ) : (
               <div>
@@ -327,11 +347,12 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated }: { onPan
                 {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
                 {notice && <p role="status" className="mt-4 text-sm text-[#35644f]">{notice}</p>}
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <button className="rounded-xl border border-[#35644f] px-5 py-3 text-sm font-bold text-[#35644f] disabled:opacity-60" disabled={isSaving} onClick={() => { setRows(null); setImage(null); setError(null); setNotice(null); requestAnimationFrame(() => fileInputRef.current?.focus()); }} type="button">Choose another image</button>
-                  <button className="rounded-xl bg-[#35644f] px-5 py-3 text-sm font-bold text-white disabled:opacity-60" disabled={isSaving || rows.length === 0 || !rows.some((row) => row.selected)} onClick={() => void handleSave()} type="button">{isSaving ? "Saving..." : "Save selected items"}</button>
+                  <button className="pantry-button-secondary" disabled={isSaving} onClick={() => { setRows(null); setImage(null); setError(null); setNotice(null); if (fileInputRef.current) {fileInputRef.current.value = "";} requestAnimationFrame(() => fileInputRef.current?.focus()); }} type="button">Choose another image</button>
+                  <button className="pantry-button-primary" disabled={isSaving || rows.length === 0 || !rows.some((row) => row.selected)} onClick={() => void handleSave()} type="button">{isSaving ? "Saving..." : "Save selected items"}</button>
                 </div>
               </div>
             )}
+            {isConfirmingDiscard ? <div aria-live="polite" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4" role="group"><p className="text-sm font-semibold text-[#24342b]">Discard this pantry import?</p><div className="mt-3 flex flex-wrap gap-3"><button className="pantry-button-secondary" onClick={() => setIsConfirmingDiscard(false)} ref={keepEditingRef} type="button">Keep editing</button><button className="pantry-button-destructive" onClick={() => closeDialog(true)} type="button">Discard changes</button></div></div> : null}
         </div>
       </dialog>
     </>

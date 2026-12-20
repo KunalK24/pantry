@@ -37,6 +37,7 @@ describe("recipe import UI", () => {
           instructions: ["Whisk the eggs.", "Soak the bread.", "Cook until golden."],
           mealType: "breakfast",
           timeMinutes: 25,
+          servings: 4,
           ingredients: [
             { name: "Bread", quantity: "2", unit: "slices" },
             { name: "Egg", quantity: "1" },
@@ -55,11 +56,20 @@ describe("recipe import UI", () => {
     expect(markup).toContain('<option value="breakfast" selected="">Breakfast</option>');
     expect(markup).toContain('name="timeMinutes"');
     expect(markup).toContain('value="25"');
+    expect(markup).toContain('name="servings"');
+    expect(markup).toContain('value="4"');
     expect(markup).toContain('value="Bread"');
     expect(markup).toContain('value="2"');
     expect(markup).toContain('value="slices"');
     expect(markup).toContain('value="Egg"');
     expect(markup).toContain('value="1"');
     expect(markup).toContain("Save recipe");
+  });
+
+  it("keeps review actions together in a sticky area", () => {
+    const markup = renderToStaticMarkup(<RecipeForm onCancel={() => undefined} />);
+    expect(markup).toContain("sticky bottom-0");
+    expect(markup).toContain("Save recipe");
+    expect(markup).toContain("Cancel</button>");
   });
 });

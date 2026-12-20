@@ -40,6 +40,9 @@ function parseIngredient(line: string) {
 }
 
 export function mapScrapedRecipe(scraped: RecipeObject): RecipeInput {
+  const yieldMatch = /^(?:serves?\s+)?(\d{1,5})(?:\s+(?:servings?|people|persons?))?$/iu.exec(scraped.yields.trim());
+  const explicitServings = yieldMatch && /serv|people|person/iu.test(scraped.yields)
+    ? Number(yieldMatch[1]) : undefined;
   const ingredientLines = scraped.ingredients.flatMap((group) =>
     group.items.map((item) => item.value),
   );
@@ -62,6 +65,7 @@ export function mapScrapedRecipe(scraped: RecipeObject): RecipeInput {
     ingredients,
     mealType,
     timeMinutes: scraped.totalTime ?? undefined,
+    ...(explicitServings ? { servings: explicitServings } : {}),
   });
   if (!result.success) {
     throw new RecipeParseError("incomplete");

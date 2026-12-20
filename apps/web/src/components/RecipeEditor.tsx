@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -59,7 +59,9 @@ function isRecipeResponse(payload: unknown): payload is RecipeResponse {
     "mealType" in payload &&
     (payload.mealType === null || ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(payload.mealType as string)) &&
     "timeMinutes" in payload &&
-    (payload.timeMinutes === null || (typeof payload.timeMinutes === "number" && Number.isSafeInteger(payload.timeMinutes) && payload.timeMinutes > 0))
+    (payload.timeMinutes === null || (typeof payload.timeMinutes === "number" && Number.isSafeInteger(payload.timeMinutes) && payload.timeMinutes > 0)) &&
+    "servings" in payload &&
+    (payload.servings === null || (typeof payload.servings === "number" && Number.isSafeInteger(payload.servings) && payload.servings >= 1 && payload.servings <= 10_000))
   );
 }
 
@@ -105,6 +107,7 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
           instructions: payload.instructions,
           mealType: payload.mealType ?? null,
           timeMinutes: payload.timeMinutes ?? null,
+          servings: payload.servings,
           ingredients: payload.ingredients.map((ingredient) => ({
             name: ingredient.name,
             quantity: ingredient.quantity ?? "",
@@ -126,7 +129,6 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
           return;
         }
 
-        setRecipe(null);
         setError(
           requestError instanceof Error
             ? requestError.message
@@ -138,9 +140,8 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
   }, [recipeId, requestNumber]);
 
   function retry() {
-    setRecipe(null);
     setError(null);
-    clearClientCache();
+    invalidateClientCache(["/api/recipes/"]);
     setRequestNumber((current) => current + 1);
   }
 
@@ -152,7 +153,7 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
         </p>
         <div className="flex flex-wrap gap-3">
           <button
-            className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+            className="pantry-button-secondary"
             onClick={retry}
             type="button"
           >
@@ -171,7 +172,7 @@ export default function RecipeEditor({ recipeId }: { recipeId: string }) {
 
   if (!recipe) {
     return (
-      <p className="text-sm font-semibold text-[#6f7a71]" role="status">
+      <p className="pantry-loading" role="status">
         Loading recipe...
       </p>
     );

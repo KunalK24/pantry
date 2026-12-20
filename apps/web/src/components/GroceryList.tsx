@@ -1,12 +1,13 @@
 "use client";
 
-import { clearClientCache, clientFetch, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
+import GroceryTransferDialog, { type ReviewedTransferItem } from "@/components/GroceryTransferDialog";
 import PantryPickerDialog, {
   type PantryPickerLoadState,
   type PantryPickerOption,
@@ -20,18 +21,23 @@ import RecipePickerDialog, {
 import {
   calculateGroceryLines,
   calculateRecipeRecommendations,
+  combineCompatibleIngredientQuantities,
   formatIngredientQuantity,
   type GroceryLineCalculation,
 } from "@/lib/grocery-list";
+import { groceryDraftFingerprint, isOlderGroceryRevision, withSavedGroceryCheck } from "@/lib/grocery-draft-state";
+import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
 import { normalizeGroceryIngredientName, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { parseLocalDate } from "@/lib/week";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
 
 type RecipeSource = "MANUAL" | "WEEKLY_PLAN";
-type RecipeOccurrence = { recipeId: string; source: RecipeSource };
+type RecipeOccurrence = { recipeId: string; source: RecipeSource; plannedServings: number | null };
 
 type PersistedGroceryItem = {
   lineKey: string;
+  purchaseInstanceId?: string;
+  transferred?: boolean;
   name: string;
   baseQuantity: string;
   baseUnit: string;
@@ -46,6 +52,7 @@ type PersistedGroceryList = {
   id: string;
   name: string;
   revision: number;
+  shoppingCycle: number;
   importedWeeklyPlanId: string | null;
   updatedAt: string;
   recipes: RecipeOccurrence[];
@@ -65,6 +72,24 @@ type GroceryListSnapshot = {
   items: PersistedGroceryItem[];
 };
 
+function isCheckedResponse(value: unknown): value is { lineKey: string; checked: boolean; revision: number } {
+  return typeof value === "object" && value !== null &&
+    "lineKey" in value && typeof value.lineKey === "string" &&
+    "checked" in value && typeof value.checked === "boolean" &&
+    "revision" in value && typeof value.revision === "number" && Number.isSafeInteger(value.revision);
+}
+
+function isPantryItemsResponse(value: unknown): value is { items: PantryPickerOption[] } {
+  return typeof value === "object" && value !== null && "items" in value &&
+    Array.isArray(value.items) && value.items.every((item) =>
+      typeof item === "object" && item !== null &&
+      "id" in item && typeof item.id === "string" &&
+      "name" in item && typeof item.name === "string" &&
+      "quantity" in item && (typeof item.quantity === "string" || item.quantity === null) &&
+      "unit" in item && (typeof item.unit === "string" || item.unit === null) &&
+      "updatedAt" in item && typeof item.updatedAt === "string");
+}
+
 type WeeklyPlan = {
   id: string;
   weekStart: string;
@@ -74,6 +99,7 @@ type WeeklyPlan = {
     recipeId: string;
     dayOffset: number;
     position: number;
+    plannedServings: number | null;
   }>;
 };
 
@@ -112,7 +138,10 @@ function isRecipeOccurrence(value: unknown): value is RecipeOccurrence {
     "recipeId" in value &&
     typeof value.recipeId === "string" &&
     "source" in value &&
-    (value.source === "MANUAL" || value.source === "WEEKLY_PLAN")
+    (value.source === "MANUAL" || value.source === "WEEKLY_PLAN") &&
+    "plannedServings" in value &&
+    (value.plannedServings === null ||
+      (typeof value.plannedServings === "number" && Number.isInteger(value.plannedServings) && value.plannedServings >= 1 && value.plannedServings <= 10_000))
   );
 }
 
@@ -122,6 +151,8 @@ function isPersistedGroceryItem(value: unknown): value is PersistedGroceryItem {
     value !== null &&
     "lineKey" in value &&
     typeof value.lineKey === "string" &&
+    "purchaseInstanceId" in value && typeof value.purchaseInstanceId === "string" &&
+    "transferred" in value && typeof value.transferred === "boolean" &&
     "name" in value &&
     typeof value.name === "string" &&
     "baseQuantity" in value &&
@@ -153,6 +184,7 @@ function isPersistedGroceryList(value: unknown): value is PersistedGroceryList {
     typeof value.revision === "number" &&
     Number.isInteger(value.revision) &&
     value.revision >= 0 &&
+    "shoppingCycle" in value && typeof value.shoppingCycle === "number" && Number.isInteger(value.shoppingCycle) && value.shoppingCycle >= 1 &&
     "importedWeeklyPlanId" in value &&
     isNullableString(value.importedWeeklyPlanId) &&
     "updatedAt" in value &&
@@ -213,7 +245,10 @@ function isWeeklyPlan(value: unknown): value is WeeklyPlan {
         Number.isInteger(meal.dayOffset) &&
         "position" in meal &&
         typeof meal.position === "number" &&
-        Number.isInteger(meal.position),
+        Number.isInteger(meal.position) &&
+        "plannedServings" in meal &&
+        (meal.plannedServings === null ||
+          (typeof meal.plannedServings === "number" && Number.isInteger(meal.plannedServings) && meal.plannedServings >= 1 && meal.plannedServings <= 10_000)),
     )
   );
 }
@@ -374,7 +409,7 @@ function calculateLinesForDraft(
     effectiveRecipes,
     pantryItems,
     new Set(selectedPantryItems.map((item) => item.id)),
-    counts,
+    groceryRecipeMultipliers(occurrences, recipes),
   );
 }
 
@@ -467,6 +502,7 @@ export default function GroceryList() {
   const [manualUnit, setManualUnit] = useState("");
   const [manualError, setManualError] = useState<string | null>(null);
   const [loadedList, setLoadedList] = useState<PersistedGroceryList | null>(() => cachedDetail);
+  const [refreshingDetail, setRefreshingDetail] = useState(false);
   const [listRequestNumber, setListRequestNumber] = useState(0);
   const [initialized, setInitialized] = useState(false);
   const [recipeOccurrences, setRecipeOccurrences] = useState<
@@ -479,9 +515,15 @@ export default function GroceryList() {
     string | null
   >(null);
   const [lineStates, setLineStates] = useState<Record<string, LineState>>({});
-  const [dirty, setDirty] = useState(false);
+  const cleanDraftRef = useRef<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [purchasePending, setPurchasePending] = useState<string | null>(null);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const [transferMessage, setTransferMessage] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
@@ -501,9 +543,10 @@ export default function GroceryList() {
   const selectedPantryItemsRef = useRef(selectedPantryItems);
   const lineStatesRef = useRef(lineStates);
   const importedWeeklyPlanIdRef = useRef(importedWeeklyPlanId);
-  const dirtyRef = useRef(dirty);
+  const dirtyRef = useRef(false);
   const manualItemsRef = useRef(manualItems);
   const revisionRef = useRef<number | null>(cachedDetail?.revision ?? null);
+  const hydratedRevisionRef = useRef<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -544,7 +587,19 @@ export default function GroceryList() {
           throw new Error("Unable to load grocery list");
         }
 
-        revisionRef.current = payload.list?.revision ?? null;
+        const nextRevision = payload.list?.revision ?? null;
+        if (controller.signal.aborted || isOlderGroceryRevision(nextRevision, revisionRef.current)) {
+          return;
+        }
+        if (hydratedRevisionRef.current !== null && nextRevision !== hydratedRevisionRef.current) {
+          if (dirtyRef.current) {
+            setSaveError("This grocery list changed elsewhere. Reload it before saving your changes.");
+            setListLoadState("ready");
+            return;
+          }
+          setRefreshingDetail(true);
+        }
+        revisionRef.current = nextRevision;
         setLoadedList(payload.list);
         setListLoadState("ready");
       })
@@ -607,7 +662,7 @@ export default function GroceryList() {
 
   useEffect(() => {
     if (
-      initialized ||
+      (initialized && hydratedRevisionRef.current === (loadedList?.revision ?? null)) ||
       listLoadState !== "ready" ||
       recipeLoadState !== "ready" ||
       pantryLoadState !== "ready"
@@ -659,30 +714,22 @@ export default function GroceryList() {
         [...initialLines, ...manualLinesFromItems(persistedManualItems)],
         remapSavedLineStates(initialLines, loadedList?.items ?? [], persistedStates),
       );
-      const persistedItemsByKey = new Map(
-        (loadedList?.items ?? []).map((item) => [item.lineKey, item]),
+      const openingLines = [...initialLines, ...manualLinesFromItems(persistedManualItems)];
+      cleanDraftRef.current = groceryDraftFingerprint(
+        availableOccurrences,
+        availablePantryItems.map((item) => item.id),
+        openingLines,
+        initialStates,
       );
-      const calculationsChanged =
-        initialLines.length + persistedManualItems.length !== persistedItemsByKey.size ||
-        initialLines.some((line) => {
-          const item = persistedItemsByKey.get(line.id);
-          return (
-            !item ||
-            item.baseQuantity !== line.quantity ||
-            item.baseUnit !== line.unit
-          );
-        });
 
       setRecipeOccurrences(availableOccurrences);
       setManualItems(persistedManualItems);
       setSelectedPantryItems(availablePantryItems);
       setImportedWeeklyPlanId(loadedList?.importedWeeklyPlanId ?? null);
       setLineStates(initialStates);
-      setDirty(
-        calculationsChanged ||
-          availableOccurrences.length !== (loadedList?.recipes.length ?? 0),
-      );
+      hydratedRevisionRef.current = loadedList?.revision ?? null;
       setInitialized(true);
+      setRefreshingDetail(false);
     }, 0);
 
     return () => window.clearTimeout(timeout);
@@ -699,6 +746,10 @@ export default function GroceryList() {
   const recipeCounts = useMemo(
     () => countRecipeOccurrences(recipeOccurrences),
     [recipeOccurrences],
+  );
+  const recipeMultipliers = useMemo(
+    () => groceryRecipeMultipliers(recipeOccurrences, allRecipes),
+    [recipeOccurrences, allRecipes],
   );
   const recipeById = useMemo(
     () => new Map(allRecipes.map((recipe) => [recipe.id, recipe])),
@@ -722,23 +773,26 @@ export default function GroceryList() {
     selectedListId !== null &&
     listLoadState === "ready" &&
     recipeLoadState === "ready" &&
-    pantryLoadState === "ready";
+    pantryLoadState === "ready" &&
+    !refreshingDetail;
+  // Picker retries keep the last loaded source data available for display.
+  const canShowCalculatedLines = initialized && selectedListId !== null;
   const calculatedLines = useMemo(
     () =>
-      sourcesReady
+      canShowCalculatedLines
         ? calculateGroceryLines(
             effectiveRecipes,
             pantryItems,
             new Set(selectedPantryItems.map((item) => item.id)),
-            recipeCounts,
+            recipeMultipliers,
           )
         : [],
     [
       effectiveRecipes,
       pantryItems,
-      recipeCounts,
+      recipeMultipliers,
       selectedPantryItems,
-      sourcesReady,
+      canShowCalculatedLines,
     ],
   );
   const allLines = useMemo(
@@ -750,6 +804,14 @@ export default function GroceryList() {
     () => reconcileLineStates(allLines, lineStates),
     [allLines, lineStates],
   );
+  const draftFingerprint = groceryDraftFingerprint(
+    recipeOccurrences,
+    selectedPantryItems.map((item) => item.id),
+    allLines,
+    reconciledLineStates,
+  );
+  const dirty = initialized && cleanDraftRef.current !== null &&
+    draftFingerprint !== cleanDraftRef.current;
 
   useEffect(() => {
     allRecipesRef.current = allRecipes;
@@ -845,6 +907,7 @@ export default function GroceryList() {
           ...planPayload.plan.meals.map((meal) => ({
             recipeId: meal.recipeId,
             source: "WEEKLY_PLAN" as const,
+            plannedServings: meal.plannedServings,
           })),
         ];
         const nextCounts = countRecipeOccurrences(nextOccurrences);
@@ -858,7 +921,7 @@ export default function GroceryList() {
           nextRecipes,
           pantryItemsRef.current,
           new Set(selectedPantryItemsRef.current.map((item) => item.id)),
-          nextCounts,
+          groceryRecipeMultipliers(nextOccurrences, allRecipesRef.current),
         );
         const limitError = groceryLimitError(
           nextOccurrences.length,
@@ -875,7 +938,6 @@ export default function GroceryList() {
         setRecipeOccurrences(nextOccurrences);
         setImportedWeeklyPlanId(planPayload.plan.id);
         setLineStates(nextLineStates);
-        setDirty(true);
 
         const saveResponse = await clientFetch(`/api/grocery-lists/${selectedListId}`, {
           method: "PUT",
@@ -909,7 +971,19 @@ export default function GroceryList() {
         }
 
         revisionRef.current = savePayload.list.revision;
-        setDirty(false);
+        hydratedRevisionRef.current = savePayload.list.revision;
+        setLoadedList(savePayload.list);
+        cleanDraftRef.current = groceryDraftFingerprint(
+          nextOccurrences,
+          selectedPantryItemsRef.current.map((item) => item.id),
+          [...nextLines, ...manualLinesFromItems(manualItemsRef.current)],
+          nextLineStates,
+        );
+        setLists((current) => current.map((list) => list.id === selectedListId ? {
+          ...list,
+          itemCount: savePayload.list!.items.length,
+          updatedAt: savePayload.list!.updatedAt,
+        } : list));
         setSaveError(null);
         setImportConfirmation("Weekly plan added to your grocery list.");
         router.replace("/grocery-list");
@@ -947,6 +1021,10 @@ export default function GroceryList() {
       ),
     [allLines, reconciledLineStates],
   );
+  const shoppingLines = useMemo(() => [...visibleLines].sort((left, right) =>
+    Number((reconciledLineStates[left.id] ?? defaultLineState(left)).checked) -
+    Number((reconciledLineStates[right.id] ?? defaultLineState(right)).checked)),
+  [visibleLines, reconciledLineStates]);
   const dismissedLines = useMemo(
     () =>
       allLines.filter(
@@ -985,16 +1063,107 @@ export default function GroceryList() {
     () => new Map(selectedPantryItems.map((item) => [item.id, item.name])),
     [selectedPantryItems],
   );
-  const mutating = saving || importing;
+  const pantryAmountsByName = useMemo(() => {
+    const grouped = new Map<string, Array<{ quantity: string | null; unit: string | null }>>();
+    for (const item of pantryItems) {
+      const name = item.normalizedName ?? normalizeGroceryIngredientName(item.name, item.unit).normalizedName;
+      const amounts = grouped.get(name) ?? [];
+      const matchingIndex = amounts.findIndex((amount) => amount.quantity && item.quantity &&
+        combineCompatibleIngredientQuantities(amount.quantity, amount.unit, item.quantity, item.unit ?? "") !== null);
+      if (matchingIndex >= 0 && item.quantity) {
+        const existing = amounts[matchingIndex];
+        amounts[matchingIndex] = {
+          quantity: combineCompatibleIngredientQuantities(existing.quantity, existing.unit, item.quantity, item.unit ?? ""),
+          unit: existing.unit,
+        };
+      } else {
+        amounts.push({ quantity: item.quantity, unit: item.unit });
+      }
+      grouped.set(name, amounts);
+    }
+    return new Map([...grouped].map(([name, amounts]) => [name, amounts.map((amount) =>
+      amount.quantity ? [amount.quantity, amount.unit].filter(Boolean).join(" ") : "quantity not set")]));
+  }, [pantryItems]);
+  const mutating = saving || importing || refreshingDetail || purchasePending !== null || transferBusy;
 
-  function markDirty() {
-    setDirty(true);
+  const transferCandidates = visibleLines.flatMap((line) => {
+    const persisted = loadedList?.items.find((item) => item.lineKey === line.id);
+    const state = reconciledLineStates[line.id] ?? defaultLineState(line);
+    return persisted?.purchaseInstanceId && persisted.checked && !persisted.dismissed &&
+      !persisted.transferred && state.checked && !state.dismissed
+      ? [{ lineKey: line.id, purchaseInstanceId: persisted.purchaseInstanceId,
+          name: line.name, quantity: state.quantity, unit: state.unit }]
+      : [];
+  });
+
+  async function submitTransfer(items: ReviewedTransferItem[]) {
+    if (!selectedListId || !loadedList || dirty || mutating) {return;}
+    setTransferBusy(true);
+    setTransferError(null);
+    try {
+      const response = await clientFetch(`/api/grocery-lists/${selectedListId}/transfer-to-pantry`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision: revisionRef.current, shoppingCycle: loadedList.shoppingCycle, items }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (response.status === 409) {throw new Error("This shopping trip changed. Reload the list before transferring items.");}
+      if (!response.ok || !isGroceryListResponse(payload) || !payload.list) {
+        throw new Error("Could not add these items to pantry. Review the amounts and try again.");
+      }
+      revisionRef.current = payload.list.revision;
+      hydratedRevisionRef.current = payload.list.revision;
+      setLoadedList(payload.list);
+      setTransferOpen(false);
+      setTransferMessage(`${items.length} item${items.length === 1 ? "" : "s"} added to pantry.`);
+      invalidateClientCache(["/api/pantry-items", "/api/grocery-lists"]);
+      try {
+        const pantryResponse = await clientFetch("/api/pantry-items", { cache: "no-store" });
+        const pantryPayload: unknown = await pantryResponse.json().catch(() => null);
+        if (pantryResponse.ok && isPantryItemsResponse(pantryPayload)) {
+          setPantryItems(pantryPayload.items);
+        }
+      } catch {
+        // The transfer succeeded; pantry data will refresh on the next visit.
+      }
+    } catch (cause) {
+      setTransferError(cause instanceof Error ? cause.message : "Could not add items to pantry.");
+    } finally {setTransferBusy(false);}
+  }
+
+  async function startShoppingCycle() {
+    if (!selectedListId || !loadedList || dirty || mutating ||
+      !window.confirm("Reset this shopping trip? Purchased checkmarks will be cleared.")) {return;}
+    setTransferBusy(true);
+    setTransferError(null);
+    try {
+      const response = await clientFetch(`/api/grocery-lists/${selectedListId}/shopping-cycle`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision: revisionRef.current }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (response.status === 409) {throw new Error("This list changed elsewhere. Reload before starting a new trip.");}
+      if (!response.ok || !isGroceryListResponse(payload) || !payload.list) {throw new Error("Could not reset the shopping trip.");}
+      revisionRef.current = payload.list.revision;
+      hydratedRevisionRef.current = payload.list.revision;
+      setLoadedList(payload.list);
+      setLineStates((current) => Object.fromEntries(Object.entries(current).map(([key, state]) => [key, { ...state, checked: false }])));
+      if (cleanDraftRef.current) {
+        cleanDraftRef.current = payload.list.items.reduce((fingerprint, item) =>
+          withSavedGroceryCheck(fingerprint, item.lineKey, false), cleanDraftRef.current);
+      }
+      setTransferMessage("Shopping trip reset. Purchase checkmarks are clear.");
+    } catch (cause) {
+      setTransferError(cause instanceof Error ? cause.message : "Could not reset the shopping trip.");
+    } finally {setTransferBusy(false);}
+  }
+
+  function clearSaveError() {
     setSaveError(null);
   }
 
   function commitRecipes(recipes: RecipePickerOption[]) {
     const currentManualCounts = countRecipeOccurrences(recipeOccurrences.filter((occurrence) => occurrence.source === "MANUAL"));
-    const nextManualCounts = countRecipeOccurrences(recipes.map((recipe) => ({ recipeId: recipe.id, source: "MANUAL" as const })));
+    const nextManualCounts = countRecipeOccurrences(recipes.map((recipe) => ({ recipeId: recipe.id, source: "MANUAL" as const, plannedServings: null })));
     if (
       currentManualCounts.size === nextManualCounts.size &&
       [...nextManualCounts].every(([id, count]) => currentManualCounts.get(id) === count)
@@ -1009,6 +1178,7 @@ export default function GroceryList() {
       ...recipes.map((recipe) => ({
         recipeId: recipe.id,
         source: "MANUAL" as const,
+        plannedServings: null,
       })),
     ];
     const nextLines = calculateLinesForDraft(
@@ -1027,7 +1197,7 @@ export default function GroceryList() {
     }
     setRecipeOccurrences(nextOccurrences);
     setLineStates(reconcileLineStates([...nextLines, ...manualLinesFromItems(manualItems)], reconciledLineStates));
-    markDirty();
+    clearSaveError();
   }
 
   function changeSelectedRecipeCount(recipe: RecipePickerOption, amount: number) {
@@ -1067,7 +1237,7 @@ export default function GroceryList() {
     }
     setSelectedPantryItems(items);
     setLineStates(reconcileLineStates([...nextLines, ...manualLinesFromItems(manualItems)], reconciledLineStates));
-    markDirty();
+    clearSaveError();
   }
 
   function addRecommendedRecipe(id: string) {
@@ -1076,7 +1246,7 @@ export default function GroceryList() {
     }
     const nextOccurrences: RecipeOccurrence[] = [
       ...recipeOccurrences,
-      { recipeId: id, source: "MANUAL" },
+      { recipeId: id, source: "MANUAL", plannedServings: null },
     ];
     const nextLines = calculateLinesForDraft(
       nextOccurrences,
@@ -1094,7 +1264,7 @@ export default function GroceryList() {
     }
     setRecipeOccurrences(nextOccurrences);
     setLineStates(reconcileLineStates([...nextLines, ...manualLinesFromItems(manualItems)], reconciledLineStates));
-    markDirty();
+    clearSaveError();
   }
 
   function updateLine(
@@ -1111,21 +1281,92 @@ export default function GroceryList() {
         ...values,
       },
     }));
-    markDirty();
+    clearSaveError();
   }
 
-  function toggleLine(line: GroceryLineCalculation) {
-    if (mutating) {
-      return;
+  async function toggleLine(line: GroceryLineCalculation) {
+    if (mutating || !sourcesReady || !selectedListId) {return;}
+    const listId = selectedListId;
+    const state = reconciledLineStates[line.id] ?? defaultLineState(line);
+    const checked = !state.checked;
+    const completesList = checked && visibleLines.length > 0 && visibleLines.every((item) =>
+      item.id === line.id || (reconciledLineStates[item.id] ?? defaultLineState(item)).checked);
+    const persisted = loadedList?.items.some((item) => item.lineKey === line.id) ?? false;
+    let attemptedPatch = false;
+    let purchaseConfirmed = false;
+    setPurchasePending(line.id);
+    setPurchaseError(null);
+    clearSaveError();
+    if (persisted) {
+      setLineStates((current) => ({ ...current, [line.id]: { ...state, checked } }));
     }
-    setLineStates((current) => {
-      const state = reconciledLineStates[line.id] ?? defaultLineState(line);
-      return {
+
+    try {
+      // Newly calculated/manual lines need an initial list save before a checked-only update.
+      if (!persisted && !await saveList(true)) {
+        throw new Error("Save the list before checking this new item.");
+      }
+      attemptedPatch = true;
+      const response = await clientFetch(`/api/grocery-lists/${listId}/items/${encodeURIComponent(line.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checked, expectedRevision: revisionRef.current }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (response.status === 409 || response.status === 404) {
+        throw new Error("This list changed elsewhere. Your edits are still here; reload before checking items.");
+      }
+      if (!response.ok || !isCheckedResponse(payload) || payload.lineKey !== line.id || payload.checked !== checked) {
+        throw new Error("Could not save this purchase. Please try again.");
+      }
+      revisionRef.current = payload.revision;
+      hydratedRevisionRef.current = payload.revision;
+      setLoadedList((current) => current && current.id === listId ? {
         ...current,
-        [line.id]: { ...state, checked: !state.checked },
-      };
-    });
-    markDirty();
+        revision: payload.revision,
+        items: current.items.map((item) => item.lineKey === line.id ? { ...item, checked } : item),
+      } : current);
+      if (cleanDraftRef.current) {
+        cleanDraftRef.current = withSavedGroceryCheck(cleanDraftRef.current, line.id, checked);
+      }
+      setLineStates((current) => ({
+        ...current,
+        [line.id]: { ...(current[line.id] ?? state), checked },
+      }));
+      purchaseConfirmed = true;
+    } catch (error) {
+      if (attemptedPatch && !(error instanceof Error && error.message.includes("changed elsewhere"))) {
+        // A lost PATCH response may still have succeeded. Verify before offering a retry.
+        try {
+          const response = await clientFetch(`/api/grocery-lists/${listId}`, { cache: "no-store" });
+          const payload: unknown = await response.json().catch(() => null);
+          const remote = isGroceryListResponse(payload) ? payload.list : null;
+          const remoteItem = remote?.items.find((item) => item.lineKey === line.id);
+          if (response.ok && remote && remoteItem?.checked === checked &&
+            remote.revision === (revisionRef.current ?? -1) + 1) {
+            revisionRef.current = remote.revision;
+            hydratedRevisionRef.current = remote.revision;
+            setLoadedList(remote);
+            if (cleanDraftRef.current) {
+              cleanDraftRef.current = withSavedGroceryCheck(cleanDraftRef.current, line.id, checked);
+            }
+            setLineStates((current) => ({ ...current, [line.id]: { ...(current[line.id] ?? state), checked } }));
+            purchaseConfirmed = true;
+            return;
+          }
+        } catch {
+          // Keep the existing draft and tell the user that the purchase was not confirmed.
+        }
+      }
+      setLineStates((current) => ({ ...current, [line.id]: { ...(current[line.id] ?? state), checked: state.checked } }));
+      setPurchaseError(error instanceof Error ? error.message : "Could not confirm this purchase. Reload the list before checking it again.");
+    } finally {
+      setPurchasePending(null);
+      if (purchaseConfirmed && completesList) {
+        setTransferError(null);
+        setTransferOpen(true);
+      }
+    }
   }
 
   function dismissLine(line: GroceryLineCalculation) {
@@ -1134,7 +1375,7 @@ export default function GroceryList() {
     }
     if (line.id.startsWith("custom:")) {
       setManualItems((current) => current.filter((item) => item.lineKey !== line.id));
-      markDirty();
+      clearSaveError();
       return;
     }
     const removedIndex = visibleLines.findIndex(
@@ -1147,7 +1388,7 @@ export default function GroceryList() {
         dismissed: true,
       },
     }));
-    markDirty();
+    clearSaveError();
     requestAnimationFrame(() => {
       const removeButtons = document.querySelectorAll<HTMLButtonElement>(
         "[data-grocery-line-remove]",
@@ -1171,7 +1412,7 @@ export default function GroceryList() {
         dismissed: false,
       },
     }));
-    markDirty();
+    clearSaveError();
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>("[data-grocery-items-heading]")?.focus();
     });
@@ -1189,12 +1430,13 @@ export default function GroceryList() {
         unit: line.unit,
       },
     }));
-    markDirty();
+    clearSaveError();
   }
 
-  async function saveList() {
-    if (!sourcesReady || mutating || !selectedListId) {
-      return;
+  async function saveList(forPendingPurchase = false): Promise<PersistedGroceryList | null> {
+    if (!sourcesReady || saving || importing || refreshingDetail ||
+      (purchasePending !== null && !forPendingPurchase) || !selectedListId) {
+      return null;
     }
     const limitError = groceryLimitError(
       recipeOccurrences.length,
@@ -1202,7 +1444,7 @@ export default function GroceryList() {
     );
     if (limitError) {
       setSaveError(limitError);
-      return;
+      return null;
     }
     setSaving(true);
     setSaveError(null);
@@ -1227,7 +1469,7 @@ export default function GroceryList() {
 
       if (response.status === 409) {
         setSaveError("This grocery list changed elsewhere. Reload it before saving.");
-        return;
+        return null;
       }
 
       if (!response.ok || !isGroceryListResponse(payload) || !payload.list) {
@@ -1236,14 +1478,18 @@ export default function GroceryList() {
 
       setLineStates(reconciledStates);
       revisionRef.current = payload.list.revision;
-      setDirty(false);
+      hydratedRevisionRef.current = payload.list.revision;
+      setLoadedList(payload.list);
+      cleanDraftRef.current = draftFingerprint;
       setLists((current) => current.map((list) => list.id === selectedListId ? {
         ...list,
         itemCount: allLines.length,
         updatedAt: payload.list!.updatedAt,
       } : list));
+      return payload.list;
     } catch {
       setSaveError("Unable to save grocery list. Your changes are still here.");
+      return null;
     } finally {
       setSaving(false);
     }
@@ -1253,7 +1499,7 @@ export default function GroceryList() {
     setListLoadState("loading");
     setLoadedList(null);
     setInitialized(false);
-    clearClientCache();
+    invalidateClientCache(["/api/grocery-lists"]);
     setListRequestNumber((current) => current + 1);
   }
 
@@ -1263,7 +1509,12 @@ export default function GroceryList() {
     setManualItems([]);
     setImportedWeeklyPlanId(null);
     setLineStates({});
-    setDirty(false);
+    setPurchaseError(null);
+    setPurchasePending(null);
+    cleanDraftRef.current = null;
+    hydratedRevisionRef.current = null;
+    revisionRef.current = null;
+    setRefreshingDetail(false);
   }
 
   function switchList(id: string) {
@@ -1388,7 +1639,7 @@ export default function GroceryList() {
     setManualQuantity("");
     setManualUnit("");
     setManualError(null);
-    markDirty();
+    clearSaveError();
     closeAddItemDialog();
   }
 
@@ -1412,10 +1663,11 @@ export default function GroceryList() {
   const purchasedCount = visibleLines.filter(
     (line) => (reconciledLineStates[line.id] ?? defaultLineState(line)).checked,
   ).length;
+  const isListComplete = visibleLines.length > 0 && purchasedCount === visibleLines.length;
 
   async function exportToNotes() {
     const name = loadedList?.name ?? lists.find((entry) => entry.id === selectedListId)?.name ?? "Grocery list";
-    const markdown = [`# ${name.replace(/\s+/g, " ").trim()}`, "", ...visibleLines.map((line) => {
+    const markdown = [`# ${name.replace(/\s+/g, " ").trim()}`, "", ...shoppingLines.map((line) => {
       const state = reconciledLineStates[line.id] ?? defaultLineState(line);
       const amount = [state.quantity, state.unit].filter(Boolean).join(" ");
       return `- [${state.checked ? "x" : " "}] ${[amount, line.name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim()}`;
@@ -1469,15 +1721,20 @@ export default function GroceryList() {
           recipeLoadState === "ready" &&
           pantryLoadState === "ready")));
 
+  function openPantryTransfer() {
+    setTransferError(null);
+    setTransferOpen(true);
+  }
+
   return (
     <>
     {isPageLoading ? (
-      <p className="border-y border-[#e5e1d8] py-6 text-sm font-semibold text-[#69736b]" role="status">
+      <p className="pantry-loading" role="status">
         Loading grocery list...
       </p>
     ) : null}
     <div className={isPageLoading ? "hidden" : "grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start"}>
-      <aside aria-label="Your grocery lists" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-6">
+      <aside aria-label="Your grocery lists" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]">Your lists</h2>
           <button className="rounded-lg bg-[#e9f1e9] px-2.5 py-1.5 text-xs font-bold text-[#35644f] hover:bg-[#dbe9dc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" data-first-use-target="grocery-list" disabled={listActionBusy || mutating} onClick={() => { setListName(""); setIsCreatingList(true); setIsRenamingList(false); }} type="button">+ New list</button>
@@ -1486,13 +1743,13 @@ export default function GroceryList() {
           <form className="mt-4 space-y-2" onSubmit={(event) => void createList(event)}>
             <label className="block text-xs font-bold text-[#4d5b50]" htmlFor="new-grocery-list-name">List name</label>
             <input autoFocus className="h-10 w-full rounded-lg border border-[#cbd5cb] px-3 text-sm outline-none focus:border-[#35644f]" id="new-grocery-list-name" maxLength={100} onChange={(event) => setListName(event.target.value)} placeholder="e.g. Weekend shop" required value={listName} />
-            <div className="flex gap-2"><button className="rounded-lg bg-[#35644f] px-3 py-2 text-xs font-bold text-white disabled:opacity-50" disabled={listActionBusy} type="submit">Create</button><button className="rounded-lg px-2 py-2 text-xs font-bold text-[#69766c]" onClick={() => setIsCreatingList(false)} type="button">Cancel</button></div>
+            <div className="flex gap-2"><button className="pantry-button-primary" disabled={listActionBusy} type="submit">Create</button><button className="rounded-lg px-2 py-2 text-xs font-bold text-[#69766c]" onClick={() => setIsCreatingList(false)} type="button">Cancel</button></div>
           </form>
         ) : null}
         {listActionError ? <p className="mt-3 text-sm text-red-800" role="alert">{listActionError}</p> : null}
         {lists.length ? <ul className="mt-4 space-y-1.5">{lists.map((list) => (
           <li key={list.id}>
-            <button aria-current={list.id === selectedListId ? "page" : undefined} className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm transition-colors ${list.id === selectedListId ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "text-[#526258] hover:bg-[#f5f6f1]"}`} disabled={listActionBusy || mutating} onClick={() => switchList(list.id)} type="button"><span className="min-w-0 truncate">{list.name}</span><span className="shrink-0 text-xs text-[#7f8d81]">{list.itemCount}</span></button>
+            <button aria-current={list.id === selectedListId ? "page" : undefined} className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm transition-colors ${list.id === selectedListId ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "text-[#526258] hover:bg-[#f5f6f1]"}`} disabled={listActionBusy || mutating} onClick={() => switchList(list.id)} type="button"><span className="min-w-0 truncate">{list.name}</span><span className="shrink-0 text-xs text-[#7f8d81]">{list.id === selectedListId && canShowCalculatedLines ? allLines.length : list.itemCount}</span></button>
           </li>
         ))}</ul> : <p className="mt-5 text-sm leading-6 text-[#69766c]">Create a list for your next shop.</p>}
         {selectedListId ? (
@@ -1505,19 +1762,21 @@ export default function GroceryList() {
                 {effectiveRecipes.map((recipe) => {
                   const count = recipeCounts.get(recipe.id) ?? 1;
                   const manualCount = manualRecipes.filter((entry) => entry.id === recipe.id).length;
+                  const plannedCount = count - manualCount;
                   return (
                     <li className="rounded-xl bg-[#f5f7f1] px-3 py-2.5" key={recipe.id}>
                       <Link className="block break-words rounded-sm text-sm font-semibold leading-5 text-[#294e3e] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}?from=grocery-list&listId=${encodeURIComponent(selectedListId)}`}>
                         {recipe.name}
                       </Link>
                       <div className="mt-2 flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#69766c]">Portions</span>
+                        <span className="text-xs font-semibold text-[#69766c]">Recipe batches</span>
                         <div className="flex items-center gap-1">
-                          <button aria-label={`Remove one portion of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || manualCount === 0} onClick={() => changeSelectedRecipeCount(recipe, -1)} type="button">−</button>
-                          <span aria-label={`${count} portions`} className="min-w-6 text-center text-sm font-bold text-[#24342b]">{count}</span>
-                          <button aria-label={`Add another portion of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || recipeOccurrences.length >= MAX_GROCERY_RECIPES} onClick={() => changeSelectedRecipeCount(recipe, 1)} type="button">+</button>
+                          <button aria-label={`Remove one recipe batch of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || manualCount === 0} onClick={() => changeSelectedRecipeCount(recipe, -1)} type="button">−</button>
+                          <span aria-label={`${manualCount} recipe batches`} className="min-w-6 text-center text-sm font-bold text-[#24342b]">{manualCount}</span>
+                          <button aria-label={`Add another recipe batch of ${recipe.name}`} className="flex size-9 items-center justify-center rounded-lg border border-[#d8d3c8] text-lg font-bold text-[#35644f] hover:bg-white disabled:opacity-50" disabled={mutating || !sourcesReady || recipeOccurrences.length >= MAX_GROCERY_RECIPES} onClick={() => changeSelectedRecipeCount(recipe, 1)} type="button">+</button>
                         </div>
                       </div>
+                      {plannedCount > 0 ? <p className="mt-1 text-xs text-[#69766c]">{plannedCount} planned {plannedCount === 1 ? "meal" : "meals"}{recipe.servings ? " scaled by planned servings when set" : "; each uses one full batch until a recipe yield is added"}.</p> : null}
                     </li>
                   );
                 })}
@@ -1531,7 +1790,7 @@ export default function GroceryList() {
         ) : null}
       </aside>
       <div className="min-w-0 space-y-7">
-      {!selectedListId && listLoadState === "ready" ? <section className="rounded-[1.5rem] border border-dashed border-[#cbd5cb] bg-white p-8 text-center"><h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]">Your shopping starts with a list</h2><p className="mt-2 text-sm text-[#69766c]">Name a list for a trip, a meal plan, or the week ahead.</p><button className="mt-5 rounded-xl bg-[#35644f] px-5 py-2.5 text-sm font-bold text-white" onClick={() => setIsCreatingList(true)} type="button">Create your first list</button></section> : null}
+      {!selectedListId && listLoadState === "ready" ? <section className="rounded-[1.5rem] border border-dashed border-[#cbd5cb] bg-white p-8 text-center"><h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]">Your shopping starts with a list</h2><p className="mt-2 text-sm text-[#69766c]">Name a list for a trip, a meal plan, or the week ahead.</p><button className="pantry-button-primary mt-5" onClick={() => setIsCreatingList(true)} type="button">Create your first list</button></section> : null}
       {listLoadState === "error" ? (
         <div className="flex flex-wrap items-center gap-3" role="alert">
           <p className="text-sm font-semibold text-red-800">
@@ -1551,6 +1810,17 @@ export default function GroceryList() {
         <p className="text-sm font-semibold text-red-800" role="alert">
           {saveError}
         </p>
+      ) : null}
+      {purchaseError ? (
+        <div className="flex flex-wrap items-center gap-3" role="alert">
+          <p className="text-sm font-semibold text-red-800">{purchaseError}</p>
+          <button className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800"
+            onClick={() => {
+              if (dirty && !window.confirm("Discard unsaved edits and reload this grocery list?")) {return;}
+              setPurchaseError(null);
+              retryListLoad();
+            }} type="button">Reload list</button>
+        </div>
       ) : null}
       {importing ? (
         <p className="text-sm font-semibold text-[#69736b]" role="status">
@@ -1592,7 +1862,7 @@ export default function GroceryList() {
       {selectedListId ? (
         <dialog
           aria-labelledby="grocery-sources-title"
-          className="m-auto max-h-[calc(100dvh-2rem)] w-[min(38rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+          className="pantry-dialog"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               closeAddItemDialog();
@@ -1607,7 +1877,7 @@ export default function GroceryList() {
                 <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]" id="grocery-sources-title">Add item</h2>
                 <p className="mt-1 text-sm text-[#6f7a71]">Type an item or choose from your pantry and recipes.</p>
               </div>
-              <button aria-label="Close add item dialog" className="rounded-lg px-2 py-1 text-sm font-bold text-[#6f7a71] hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={closeAddItemDialog} type="button">Close</button>
+              <button aria-label="Close add item dialog" className="pantry-dialog-close" onClick={closeAddItemDialog} type="button">Close</button>
             </div>
           <form className="mt-5 rounded-2xl bg-[#f5f7f1] p-4" onSubmit={addManualItem}>
             <label className="text-sm font-bold text-[#344b3a]" htmlFor="manual-grocery-name">Add an item manually</label>
@@ -1615,7 +1885,7 @@ export default function GroceryList() {
               <input className="h-11 min-w-0 rounded-xl border border-[#d9e1d7] bg-white px-3 text-sm outline-none focus:border-[#35644f]" disabled={!sourcesReady || mutating} id="manual-grocery-name" maxLength={200} onChange={(event) => setManualName(event.target.value)} placeholder="Item name" ref={manualNameRef} required value={manualName} />
               <input aria-label="Quantity" className="h-11 min-w-0 rounded-xl border border-[#d9e1d7] bg-white px-3 text-sm outline-none focus:border-[#35644f]" disabled={!sourcesReady || mutating} maxLength={100} onChange={(event) => setManualQuantity(event.target.value)} placeholder="Qty" value={manualQuantity} />
               <input aria-label="Unit" className="h-11 min-w-0 rounded-xl border border-[#d9e1d7] bg-white px-3 text-sm outline-none focus:border-[#35644f]" disabled={!sourcesReady || mutating} maxLength={100} onChange={(event) => setManualUnit(event.target.value)} placeholder="Unit" value={manualUnit} />
-              <button className="h-11 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white hover:bg-[#2d5644] disabled:opacity-50" disabled={!sourcesReady || mutating || allLines.length >= MAX_GROCERY_ITEMS} type="submit">Add item</button>
+              <button className="pantry-button-primary" disabled={!sourcesReady || mutating || allLines.length >= MAX_GROCERY_ITEMS} type="submit">Add item</button>
             </div>
             {manualError ? <p className="mt-2 text-sm text-red-800" role="alert">{manualError}</p> : null}
           </form>
@@ -1671,7 +1941,7 @@ export default function GroceryList() {
               {isRenamingList ? (
                 <form className="flex flex-wrap gap-2" onSubmit={(event) => void renameList(event)}>
                   <input autoFocus aria-label="List name" className="h-10 min-w-0 rounded-lg border border-[#cbd5cb] px-3" maxLength={100} onChange={(event) => setListName(event.target.value)} required value={listName} />
-                  <button className="rounded-lg bg-[#35644f] px-3 text-sm font-bold text-white" disabled={listActionBusy} type="submit">Save name</button>
+                  <button className="pantry-button-primary" disabled={listActionBusy} type="submit">Save name</button>
                   <button className="rounded-lg px-2 text-sm text-[#69766c]" onClick={() => setIsRenamingList(false)} type="button">Cancel</button>
                 </form>
               ) : (
@@ -1695,14 +1965,17 @@ export default function GroceryList() {
               Items to buy
             </h2>
             {visibleLines.length ? (
-              <span className="text-sm font-semibold text-[#78837b]" role="status">
-                {purchasedCount} of {visibleLines.length} purchased
-              </span>
+              <div className="w-full rounded-xl bg-[#edf3ed] px-4 py-3 sm:w-52" role="status">
+                <p className="text-sm font-bold text-[#35644f]">{purchasedCount} of {visibleLines.length} purchased</p>
+                <progress aria-label="Shopping progress" className="pantry-progress mt-2" max={visibleLines.length} value={purchasedCount} />
+              </div>
             ) : null}
           </div>
           <div className="mb-5 flex flex-wrap items-center gap-3">
+            {isListComplete && transferCandidates.length > 0 ? <button className="pantry-button-secondary" disabled={dirty || mutating} onClick={openPantryTransfer} type="button">Add to pantry</button> : null}
+            {isListComplete ? <button className="pantry-button-secondary" disabled={dirty || mutating} onClick={() => void startShoppingCycle()} type="button">Reset</button> : null}
             <button
-              className="min-h-10 rounded-xl border border-[#35644f] px-4 text-sm font-bold text-[#35644f] hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
+              className="pantry-button-secondary"
               disabled={listLoadState !== "ready" || !initialized || mutating || visibleLines.length === 0}
               onClick={() => void exportToNotes()}
               type="button"
@@ -1711,7 +1984,7 @@ export default function GroceryList() {
             </button>
             <button
               aria-haspopup="dialog"
-              className="min-h-10 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
+              className="pantry-button-primary"
               disabled={listLoadState !== "ready" || mutating}
               onClick={openAddItemDialog}
               ref={addItemTriggerRef}
@@ -1721,7 +1994,7 @@ export default function GroceryList() {
             </button>
             {initialized ? (
               <button
-                className="min-h-10 rounded-xl bg-[#35644f] px-4 text-sm font-bold text-white shadow-[0_14px_28px_rgba(53,100,79,0.12)] transition-colors hover:bg-[#2d5644] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-50"
+                className="pantry-button-primary"
                 disabled={!dirty || !sourcesReady || mutating}
                 onClick={() => void saveList()}
                 type="button"
@@ -1738,12 +2011,16 @@ export default function GroceryList() {
           {exportMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{exportMessage}</p> : null}
           {visibleLines.length ? (
             <p className="mb-4 text-sm text-[#6f7a71]">
-              Adjust quantities, check off what you buy, then save your changes.
+              Quantity edits need Save list. Purchased items save automatically; checking a new item saves the list first.
             </p>
           ) : null}
+          {purchasePending ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">Saving purchase…</p> : null}
+          {transferMessage ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">{transferMessage}</p> : null}
+          {transferError && !transferOpen ? <p className="mb-3 text-sm font-semibold text-red-800" role="alert">{transferError} <button className="underline" onClick={retryListLoad} type="button">Reload list</button></p> : null}
+          {transferOpen ? <GroceryTransferDialog busy={transferBusy} error={transferError} items={transferCandidates} onClose={() => setTransferOpen(false)} onSubmit={submitTransfer} /> : null}
           {visibleLines.length ? (
             <ul className="divide-y divide-[#ebe7dd] border-y border-[#e5e1d8]">
-              {visibleLines.map((line, index) => {
+              {shoppingLines.map((line, index) => {
                 const state =
                   reconciledLineStates[line.id] ?? defaultLineState(line);
                 const source = sourceDescription(
@@ -1754,6 +2031,7 @@ export default function GroceryList() {
                 );
                 const hasOverride =
                   state.quantity !== line.quantity || state.unit !== line.unit;
+                const pantryAmounts = pantryAmountsByName.get(normalizeGroceryIngredientName(line.name, line.unit).normalizedName) ?? [];
 
                 return (
                   <li
@@ -1768,8 +2046,8 @@ export default function GroceryList() {
                           ? "border-[#35644f] bg-[#35644f] text-white"
                           : "border-[#c9cfc7] bg-[#fbfaf6] text-transparent hover:border-[#35644f]"
                       }`}
-                      disabled={mutating}
-                      onClick={() => toggleLine(line)}
+                      disabled={mutating || !sourcesReady || Boolean(loadedList?.items.find((item) => item.lineKey === line.id)?.transferred)}
+                      onClick={() => void toggleLine(line)}
                       type="button"
                     >
                       <span
@@ -1789,9 +2067,11 @@ export default function GroceryList() {
                       >
                         {line.name}
                       </p>
+                      {pantryAmounts.length > 0 ? <p className="mt-1 truncate text-xs font-semibold text-[#35644f]" title={`In pantry: ${pantryAmounts.join(" · ")}`}>In pantry: {pantryAmounts.join(" · ")}</p> : null}
                       {line.coverage === "tentative" ? (
                         <p className="mt-1 text-xs font-bold text-[#9b5f34]">Package size needs confirmation</p>
                       ) : null}
+                      {loadedList?.items.find((item) => item.lineKey === line.id)?.transferred ? <p className="mt-1 text-xs font-bold text-[#35644f]">Added to pantry this trip</p> : null}
                       {source ? (
                         <p className="mt-1 text-xs font-medium text-[#8b958c]">
                           {source}

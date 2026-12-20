@@ -34,6 +34,7 @@ const salad = {
 const manual = {
   lineKey: "custom:milk", name: "Milk", baseQuantity: "1", baseUnit: "carton",
   quantityOverride: null, unitOverride: null, checked: true, dismissed: false, pantryItemId: null,
+  purchaseInstanceId: "purchase-milk", transferred: false,
 };
 const input = {
   recipes: [{ recipeId: soup.id, source: "MANUAL" as const }],
@@ -81,6 +82,24 @@ describe("grocery list preview", () => {
     expect(result.snapshot.items.find((item) => item.lineKey !== manual.lineKey))
       .toMatchObject({ name: "Carrot", baseQuantity: "2", baseUnit: "cup" });
     expect(result.recommendations[0]).toMatchObject({ recipeId: salad.id, groceryOverlapNames: ["Carrot"] });
+  });
+
+  it("scales planned servings exactly while legacy occurrences remain a full batch", () => {
+    const yieldFour = { ...soup, servings: 4 };
+    const result = buildGroceryListPreview({ items: [] }, [yieldFour], [], {
+      ...input,
+      recipes: [
+        { recipeId: soup.id, source: "WEEKLY_PLAN", plannedServings: 2 },
+        { recipeId: soup.id, source: "MANUAL" },
+      ],
+    });
+    expect(result.snapshot.items[0]).toMatchObject({
+      name: "Carrot", baseQuantity: "1 1/2", baseUnit: "cup",
+    });
+    expect(result.snapshot.recipes).toEqual([
+      { recipeId: soup.id, source: "WEEKLY_PLAN", plannedServings: 2 },
+      { recipeId: soup.id, source: "MANUAL" },
+    ]);
   });
 
   it("combines fractional quantities for Unicode ingredient names through the shared web calculator", () => {

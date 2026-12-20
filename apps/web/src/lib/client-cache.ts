@@ -1,17 +1,82 @@
 const FRESH_MS = 2 * 60 * 1000;
 const MAX_ENTRIES = 50;
+const AUTH_CHANGE_KEY = "pantry.auth.changed";
 
-type Entry = { value: unknown; savedAt: number };
+type Entry = { value: unknown; savedAt: number; invalidated: boolean };
 const entries = new Map<string, Entry>();
 let generation = 0;
+let userId: string | null = null;
+let sessionRequest: Promise<void> | null = null;
+const pathVersions = new Map<string, number>();
+let storageListenerInstalled = false;
+
+function watchAuthChanges() {
+  if (storageListenerInstalled || typeof window === "undefined") {
+    return;
+  }
+  storageListenerInstalled = true;
+  window.addEventListener("storage", (event) => {
+    if (event.key === AUTH_CHANGE_KEY) {
+      setClientCacheUser(null);
+    }
+  });
+}
+
+function announceAuthChange() {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(AUTH_CHANGE_KEY, `${Date.now()}:${Math.random()}`);
+  } catch {
+    // Cache isolation in this tab still works when storage is unavailable.
+  }
+}
+
+function key(path: string) {
+  return `${userId}:${path}`;
+}
 
 export function clearClientCache() {
   generation += 1;
   entries.clear();
+  pathVersions.clear();
+}
+
+export function setClientCacheUser(nextUserId: string | null) {
+  if (userId !== nextUserId) {
+    clearClientCache();
+    userId = nextUserId;
+  }
+}
+
+export function invalidateClientCache(paths: string[]) {
+  for (const path of paths) {
+    pathVersions.set(path, (pathVersions.get(path) ?? 0) + 1);
+  }
+  for (const [cacheKey, entry] of entries) {
+    if (paths.some((path) => cacheKey.startsWith(`${userId}:${path}`))) {
+      entry.invalidated = true;
+    }
+  }
+}
+
+function pathVersion(path: string) {
+  let version = 0;
+  for (const [prefix, value] of pathVersions) {
+    if (path.startsWith(prefix)) {
+      version += value;
+    }
+  }
+  return version;
 }
 
 export function peekClientCache<T>(path: string, isValue: (value: unknown) => value is T): T | null {
-  const entry = entries.get(path);
+  watchAuthChanges();
+  if (!userId) {
+    return null;
+  }
+  const entry = entries.get(key(path));
   return entry && isValue(entry.value) ? structuredClone(entry.value) : null;
 }
 
@@ -19,37 +84,108 @@ function shouldCache(path: string) {
   return path.startsWith("/api/") && !path.startsWith("/api/auth/");
 }
 
+function readUserId(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || !("user" in value)) {
+    return null;
+  }
+  const user = value.user;
+  return typeof user === "object" && user !== null && "id" in user && typeof user.id === "string" ? user.id : null;
+}
+
+async function establishSession() {
+  if (userId || sessionRequest) {
+    return sessionRequest;
+  }
+  sessionRequest = (async () => {
+    const response = await fetch("/api/auth/me", { cache: "no-store" });
+    if (response.ok) {
+      setClientCacheUser(readUserId(await response.json().catch(() => null)));
+    } else if (response.status === 401) {
+      setClientCacheUser(null);
+    }
+  })().catch(() => {
+    // A temporary auth lookup failure must not hide the page's own error state.
+  }).finally(() => { sessionRequest = null; });
+  return sessionRequest;
+}
+
+function affectedPaths(path: string): string[] {
+  if (path.startsWith("/api/recipe-imports")) {
+    return [];
+  }
+  if (path.startsWith("/api/recipes")) {
+    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists"];
+  }
+  if (path.startsWith("/api/pantry-items") || path.startsWith("/api/pantry-extractions")) {
+    return ["/api/pantry-items", "/api/recipe-recommendations", "/api/grocery-lists"];
+  }
+  if (path.startsWith("/api/weekly-plans")) {
+    return ["/api/weekly-plans"];
+  }
+  if (path.startsWith("/api/grocery-lists")) {
+    return ["/api/grocery-lists"];
+  }
+  return [path];
+}
+
 export async function clientFetch(input: string, init?: RequestInit): Promise<Response> {
+  watchAuthChanges();
   const method = init?.method?.toUpperCase() ?? "GET";
-  const cacheable = method === "GET" && shouldCache(input);
-  const entry = cacheable ? entries.get(input) : undefined;
+  const cacheable = method === "GET" && shouldCache(input) && init?.cache !== "no-store";
   if (init?.signal?.aborted) {
     throw new DOMException("Request aborted", "AbortError");
   }
-  if (entry && init?.cache !== "reload" && Date.now() - entry.savedAt < FRESH_MS) {
+  if (cacheable && !userId) {
+    await establishSession();
+    if (init?.signal?.aborted) {
+      throw new DOMException("Request aborted", "AbortError");
+    }
+  }
+  const scopedKey = userId ? key(input) : null;
+  const entry = cacheable && scopedKey ? entries.get(scopedKey) : undefined;
+  if (entry && !entry.invalidated && init?.cache !== "reload" && Date.now() - entry.savedAt < FRESH_MS) {
     return Response.json(structuredClone(entry.value));
   }
 
   const requestGeneration = generation;
+  const requestPathVersion = pathVersion(input);
+  const requestUserId = userId;
   const response = await fetch(input, init);
-  if (response.status === 401) {
-    clearClientCache();
+  if (input === "/api/auth/me") {
+    if (response.ok) {
+      setClientCacheUser(readUserId(await response.clone().json().catch(() => null)));
+    } else if (response.status === 401) {
+      setClientCacheUser(null);
+    }
+  } else if ((input === "/api/auth/sign-in" || input === "/api/auth/sign-up") && response.ok) {
+    setClientCacheUser(readUserId(await response.clone().json().catch(() => null)));
+    announceAuthChange();
+  } else if (input === "/api/auth/sign-out" && response.ok) {
+    setClientCacheUser(null);
+    announceAuthChange();
+  } else if (response.status === 401) {
+    setClientCacheUser(null);
   } else if (method !== "GET" && response.ok && input.startsWith("/api/")) {
-    clearClientCache();
-  } else if (cacheable && response.ok && response.headers.get("content-type")?.includes("application/json") && requestGeneration === generation) {
+    invalidateClientCache(affectedPaths(input));
+  } else if (cacheable && scopedKey && response.ok && response.headers.get("content-type")?.includes("application/json") && requestGeneration === generation && requestPathVersion === pathVersion(input) && requestUserId === userId) {
     const value: unknown = await response.clone().json().catch(() => null);
-    if (value !== null && requestGeneration === generation) {
-      entries.delete(input);
-      entries.set(input, { value, savedAt: Date.now() });
+    if (value !== null && requestGeneration === generation && requestPathVersion === pathVersion(input) && requestUserId === userId) {
+      entries.delete(scopedKey);
+      entries.set(scopedKey, { value, savedAt: Date.now(), invalidated: false });
       if (entries.size > MAX_ENTRIES) {
         entries.delete(entries.keys().next().value!);
       }
     }
-  } else if (cacheable && (response.status === 401 || response.status === 404)) {
-    entries.delete(input);
+  } else if (cacheable && scopedKey && response.status === 404) {
+    entries.delete(scopedKey);
   }
   if (cacheable && requestGeneration !== generation && response.status !== 401) {
     throw new DOMException("Request superseded by a change", "AbortError");
+  }
+  if (cacheable && requestPathVersion !== pathVersion(input) && response.status !== 401) {
+    // A write landed while this read was in flight. Fetch the current state for
+    // the waiting page instead of leaving its loading state unresolved.
+    return clientFetch(input, init);
   }
   return response;
 }

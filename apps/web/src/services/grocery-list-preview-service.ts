@@ -5,6 +5,7 @@ import {
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
+  type RationalMultiplier,
 } from "@/lib/grocery-list";
 import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
@@ -14,7 +15,9 @@ import { listRecipes } from "@/services/recipe-service";
 import { getGroceryList, NamedGroceryListNotFoundError } from "@/services/named-grocery-list-service";
 
 type SavedList = NonNullable<Awaited<ReturnType<typeof getGroceryList>>>;
-type SavedItem = SavedList["items"][number];
+type SavedItem = Pick<SavedList["items"][number],
+  "lineKey" | "name" | "baseQuantity" | "baseUnit" | "quantityOverride" |
+  "unitOverride" | "checked" | "dismissed" | "pantryItemId">;
 
 export class GroceryListPreviewReferenceError extends Error {
   constructor() {
@@ -64,7 +67,7 @@ function savedStateForLines(lines: GroceryLineCalculation[], items: SavedItem[])
 }
 
 export function buildGroceryListPreview(
-  list: Pick<SavedList, "items">,
+  list: { items: SavedItem[] },
   allRecipes: RecipeForGroceryList[],
   pantryItems: PantryItemForGroceryList[],
   input: GroceryListPreviewInput,
@@ -76,6 +79,23 @@ export function buildGroceryListPreview(
   }
   const effectiveRecipes = [...counts.keys()].map((id) => recipesById.get(id));
   if (effectiveRecipes.some((recipe) => !recipe)) {throw new GroceryListPreviewReferenceError();}
+  const multipliers = new Map<string, RationalMultiplier>();
+  for (const occurrence of input.recipes) {
+    const recipe = recipesById.get(occurrence.recipeId)!;
+    const numerator = BigInt(
+      occurrence.plannedServings && recipe.servings
+        ? occurrence.plannedServings : 1,
+    );
+    const denominator = BigInt(
+      occurrence.plannedServings && recipe.servings
+        ? recipe.servings : 1,
+    );
+    const previous = multipliers.get(recipe.id) ?? { numerator: BigInt(0), denominator: BigInt(1) };
+    multipliers.set(recipe.id, {
+      numerator: previous.numerator * denominator + numerator * previous.denominator,
+      denominator: previous.denominator * denominator,
+    });
+  }
 
   const selectedPantryItemIds = new Set(input.selectedPantryItemIds);
   const pantryIds = new Set(pantryItems.map((item) => item.id));
@@ -87,13 +107,13 @@ export function buildGroceryListPreview(
     effectiveRecipes.filter((recipe): recipe is RecipeForGroceryList => Boolean(recipe)),
     pantryItems,
     selectedPantryItemIds,
-    counts,
+    multipliers,
   );
   const neededLines = calculateGroceryLines(
     effectiveRecipes.filter((recipe): recipe is RecipeForGroceryList => Boolean(recipe)),
     [],
     new Set<string>(),
-    counts,
+    multipliers,
   );
   const remainingById = new Map(calculatedLines.map((line) => [line.id, line]));
   const pantryNames = new Set(pantryItems.map((item) => item.normalizedName ??

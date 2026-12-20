@@ -1,6 +1,6 @@
 "use client";
 
-import { clearClientCache, clientFetch } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -158,7 +158,6 @@ export default function EditPantryItemDialog({
           return;
         }
 
-        setItem(null);
         setError(
           requestError instanceof Error
             ? requestError.message
@@ -209,9 +208,8 @@ export default function EditPantryItemDialog({
   }
 
   function retry() {
-    setItem(null);
     setError(null);
-    clearClientCache();
+    invalidateClientCache(["/api/pantry-items/"]);
     setRequestNumber((current) => current + 1);
   }
 
@@ -223,7 +221,7 @@ export default function EditPantryItemDialog({
   return (
     <dialog
       aria-labelledby="edit-pantry-item-dialog-title"
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-[#ded9cf] bg-[#fbfaf6] p-0 text-[#24342b] shadow-[0_24px_60px_rgba(42,48,38,0.18)] backdrop:bg-[#24342b]/35"
+      className="pantry-dialog"
       onCancel={(event) => {
         event.preventDefault();
         closeDialog();
@@ -248,7 +246,7 @@ export default function EditPantryItemDialog({
           </div>
           <button
             aria-label="Close edit ingredient dialog"
-            className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pantry-dialog-close"
             disabled={isSubmitting}
             onClick={() => closeDialog()}
             type="button"
@@ -263,7 +261,7 @@ export default function EditPantryItemDialog({
               {error}
             </p>
             <button
-              className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="pantry-button-secondary"
               onClick={retry}
               type="button"
             >
@@ -291,8 +289,8 @@ export default function EditPantryItemDialog({
           <div aria-live="polite" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4" role="group">
             <p className="text-sm font-semibold text-[#24342b]">Discard your ingredient changes?</p>
             <div className="mt-3 flex gap-3">
-              <button className="rounded-lg border border-[#ded9cf] bg-white px-3 py-2 text-sm font-bold text-[#35644f]" onClick={keepEditing} ref={keepEditingRef} type="button">Keep editing</button>
-              <button className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white" onClick={() => closeDialog(true)} type="button">Discard changes</button>
+              <button className="pantry-button-secondary" onClick={keepEditing} ref={keepEditingRef} type="button">Keep editing</button>
+              <button className="pantry-button-destructive" onClick={() => closeDialog(true)} type="button">Discard changes</button>
             </div>
           </div>
         ) : null}
