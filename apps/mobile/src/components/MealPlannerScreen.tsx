@@ -31,13 +31,19 @@ function toDraft(plan: WeeklyPlan | null): DraftMeal[] {
   }));
 }
 
-function toInput(meals: DraftMeal[]) {
+/** A recipe whose yield was removed after planning counts as one full batch. */
+function hasRemovedYield(meal: DraftMeal, recipes: RecipeSummary[]) {
+  const recipe = recipes.find((entry) => entry.id === meal.recipeId);
+  return recipe !== undefined && !recipe.servings;
+}
+
+function toInput(meals: DraftMeal[], recipes: RecipeSummary[]) {
   return meals.map((meal, index) => ({
     recipeId: meal.recipeId,
     dayOffset: meal.dayOffset,
     position: meals.slice(0, index).filter((previous) => previous.dayOffset === meal.dayOffset).length,
     mealSlot: meal.mealSlot,
-    plannedServings: meal.plannedServings.trim() ? Number(meal.plannedServings.trim()) : null,
+    plannedServings: meal.plannedServings.trim() && !hasRemovedYield(meal, recipes) ? Number(meal.plannedServings.trim()) : null,
   }));
 }
 
@@ -299,11 +305,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
 
   async function save(): Promise<boolean> {
     if (!dirty || loadedWeek !== weekStart || loading || savingRef.current || conflict) return false;
-    if (meals.some((meal) => meal.plannedServings.trim() && !recipes.find((recipe) => recipe.id === meal.recipeId)?.servings)) {
-      setSaveError("Set a serving yield on the recipe before planning individual servings, or clear its planned servings to use one full batch.");
-      return false;
-    }
-    if (meals.some((meal) => meal.plannedServings.trim() &&
+    if (meals.some((meal) => meal.plannedServings.trim() && !hasRemovedYield(meal, recipes) &&
       (!Number.isSafeInteger(Number(meal.plannedServings.trim())) || Number(meal.plannedServings.trim()) < 1 || Number(meal.plannedServings.trim()) > 10_000))) {
       setSaveError("Enter 1–10,000 planned servings, or leave the field blank for a full recipe batch.");
       return false;
@@ -313,7 +315,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
     setSaveError(null);
     try {
       const result = await putJson(`/api/weekly-plans/${weekStart}`, {
-        meals: toInput(meals), expectedRevision: revision,
+        meals: toInput(meals, recipes), expectedRevision: revision,
       }, isWeeklyPlanResponse, session.token);
       if (!result.plan) throw new Error("Pantry returned an empty plan after saving.");
       setMeals(toDraft(result.plan));

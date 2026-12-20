@@ -88,9 +88,10 @@ async function run() {
             timeMinutes: recipe.timeMinutes,
             isFavorite: recipe.isFavorite ?? false,
             ingredients: {
-              create: recipe.ingredients.map((ingredient) => {
+              create: recipe.ingredients.map((ingredient, position) => {
                 const parsed = parseIngredientDetails(ingredient.name, ingredient);
                 return {
+                  position,
                   quantity: parsed.quantity,
                   unit: parsed.unit,
                   brand: parsed.brand,

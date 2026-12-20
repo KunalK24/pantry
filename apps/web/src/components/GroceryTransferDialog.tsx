@@ -120,8 +120,8 @@ export default function GroceryTransferDialog({
     event.preventDefault();
     const selected = rows.filter((row) => row.included);
     if (selected.length === 0 || selected.length > 100 || selected.some((row) =>
-      !isPositiveIngredientQuantity(row.quantity) || !row.unit.trim())) {
-      setValidationError("Choose 1–100 items with a positive quantity and unit.");
+      !isPositiveIngredientQuantity(row.quantity))) {
+      setValidationError("Choose 1–100 items with a positive quantity.");
       return;
     }
     setValidationError(null);
@@ -174,7 +174,7 @@ export default function GroceryTransferDialog({
                       <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { quantity: event.target.value, pantryItemId: "" })} required value={row.quantity} />
                     </label>
                     <label className="text-sm font-bold text-[#334238]">Unit
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} required value={row.unit} />
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} placeholder="Optional" value={row.unit} />
                     </label>
                     {matches.length > 0 ? (
                       <label className="text-sm font-bold text-[#334238] sm:col-span-2">Add as

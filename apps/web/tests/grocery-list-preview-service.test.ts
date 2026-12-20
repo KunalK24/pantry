@@ -116,6 +116,19 @@ describe("grocery list preview", () => {
     expect(result.snapshot.items[0].baseQuantity).toBe("1");
   });
 
+  it("asks again about pantry stock when the needed amount grows", () => {
+    const pantry = [{ id: "pantry-carrot", name: "Carrot", quantity: "1", unit: "kg" }];
+    const initial = buildGroceryListPreview({ items: [] }, [soup], pantry, input);
+    expect(initial.lines[0]).toMatchObject({ pantryCheck: "1 kg" });
+    const enough = { ...initial.snapshot.items[0], dismissed: true };
+
+    expect(buildGroceryListPreview({ items: [enough] }, [soup], pantry, input)
+      .snapshot.items[0].dismissed).toBe(true);
+    expect(buildGroceryListPreview({ items: [enough] }, [soup], pantry, {
+      ...input, recipes: [input.recipes[0], input.recipes[0]],
+    }).snapshot.items[0]).toMatchObject({ baseQuantity: "2", dismissed: false });
+  });
+
   it("preserves a stable line's overrides and removal while resetting checkoff when its base changes", () => {
     const initial = buildGroceryListPreview({ items: [] }, [soup], [], input);
     const existing = {

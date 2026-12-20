@@ -127,6 +127,8 @@ beforeEach(() => {
   );
 });
 
+const ingredientOrder = [{ position: "asc" }, { ingredientId: "asc" }];
+
 describe("createRecipe", () => {
   it("stores ingredient names in title case and decimal quantities as fractions", async () => {
     createRecipeMock.mockResolvedValue({
@@ -279,6 +281,7 @@ describe("createRecipe", () => {
         ingredients: {
           create: [
             {
+              position: 0,
               quantity: "2",
               unit: "cans",
               brand: null,
@@ -293,6 +296,7 @@ describe("createRecipe", () => {
               },
             },
             {
+              position: 1,
               quantity: "1/2",
               unit: "cup",
               brand: null,
@@ -307,6 +311,7 @@ describe("createRecipe", () => {
               },
             },
             {
+              position: 2,
               quantity: "1-2",
               unit: "minutes",
               brand: null,
@@ -321,6 +326,7 @@ describe("createRecipe", () => {
               },
             },
             {
+              position: 3,
               quantity: "to taste",
               unit: null,
               brand: null,
@@ -340,6 +346,7 @@ describe("createRecipe", () => {
       include: {
         image: { select: { recipeId: true } },
         ingredients: {
+          orderBy: ingredientOrder,
           include: {
             ingredient: true,
           },
@@ -438,6 +445,7 @@ describe("listRecipes", () => {
         updatedAt: true,
         image: { select: { recipeId: true } },
         ingredients: {
+          orderBy: ingredientOrder,
           select: {
             quantity: true,
             unit: true,
@@ -467,6 +475,7 @@ describe("getRecipeById", () => {
       include: {
         image: { select: { recipeId: true } },
         ingredients: {
+          orderBy: ingredientOrder,
           include: {
             ingredient: true,
           },
@@ -533,6 +542,7 @@ describe("updateRecipe", () => {
           deleteMany: {},
           create: [
             {
+              position: 0,
               quantity: "2",
               unit: "can",
               brand: null,
@@ -542,6 +552,7 @@ describe("updateRecipe", () => {
               ingredient: { create: { name: "Tomatoes", normalizedName: "tomatoes" } },
             },
             {
+              position: 1,
               quantity: "to taste",
               unit: null,
               brand: null,
@@ -556,6 +567,7 @@ describe("updateRecipe", () => {
       include: {
         image: { select: { recipeId: true } },
         ingredients: {
+          orderBy: ingredientOrder,
           include: { ingredient: true },
         },
       },
@@ -673,6 +685,7 @@ describe("deleteRecipe", () => {
       include: {
         image: { select: { recipeId: true } },
         ingredients: {
+          orderBy: ingredientOrder,
           include: { ingredient: true },
         },
       },

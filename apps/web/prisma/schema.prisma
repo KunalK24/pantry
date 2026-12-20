@@ -57,6 +57,7 @@ model RecipeIngredient {
   recipeId     String
   ingredientId String
 
+  position        Int      @default(0)
   quantity        String?
   unit            String?
   brand           String?
@@ -68,6 +69,7 @@ model RecipeIngredient {
   ingredient Ingredient @relation(fields: [ingredientId], references: [id])
 
   @@id([recipeId, ingredientId])
+  @@index([ingredientId])
 }
 
 model PantryItem {

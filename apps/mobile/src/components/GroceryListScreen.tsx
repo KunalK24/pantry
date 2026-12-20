@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { useFocusEffect } from "expo-router";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -11,8 +11,9 @@ import { useAuth, type Session } from "@/auth/session";
 import GroceryBuildRow from "@/components/GroceryBuildRow";
 import GroceryShopRow from "@/components/GroceryShopRow";
 import RecipeCover from "@/components/RecipeCover";
+import { createCheckSync, type CheckFailure, type CheckSyncResult } from "@/grocery/check-sync";
 import {
-  isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse, type GroceryItem,
+  isGroceryItemCheck, isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse, type GroceryItem,
   type GroceryList, type GroceryListSummary, type GroceryPreviewLine, type GroceryRecipe,
   type GroceryRecommendation, isGroceryTransferResponse,
 } from "@/grocery/list";
@@ -27,6 +28,14 @@ const shownQuantity = (item: GroceryItem) => item.quantityOverride ?? item.baseQ
 const shownUnit = (item: GroceryItem) => item.unitOverride ?? item.baseUnit;
 const isManualItem = (item: GroceryItem) => item.lineKey.startsWith("custom:");
 const newManualLineKey = () => `custom:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+const NO_PENDING_CHECKS: ReadonlyMap<string, boolean> = new Map();
+const OFFLINE_RETRY_MS = 5000;
+function classifyCheckError(error: unknown): CheckFailure {
+  if (!(error instanceof ApiError)) return "rejected";
+  if (error.kind === "network" || (error.status ?? 0) >= 500) return "offline";
+  if (error.status === 409) return "conflict";
+  return error.status === 404 ? "missing" : "rejected";
+}
 const selectedPantryIds = (list: GroceryList) => [...new Set(list.items.flatMap((item) => item.pantryItemId ? [item.pantryItemId] : []))];
 const normalizedStockName = (name: string) => {
   const normalized = name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
@@ -86,7 +95,14 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     cachedLists?.find((entry) => entry.id === activeGroceryListId) ?? cachedLists?.[0];
   const cachedList = preferredList ? peekJson(listPath(preferredList.id), isGroceryListResponse, session.token)?.list ?? null : null;
   const [lists, setLists] = useState<GroceryListSummary[]>(() => cachedLists ?? []);
-  const [list, setList] = useState<GroceryList | null>(() => cachedList);
+  const [savedList, setSavedList] = useState<GroceryList | null>(() => cachedList);
+  const [pendingChecks, setPendingChecks] = useState(NO_PENDING_CHECKS);
+  const [checksOffline, setChecksOffline] = useState(false);
+  // Show ticks at once, before the server confirms them.
+  const list = useMemo(() => savedList && pendingChecks.size > 0 ? {
+    ...savedList,
+    items: savedList.items.map((item) => ({ ...item, checked: pendingChecks.get(item.lineKey) ?? item.checked })),
+  } : savedList, [pendingChecks, savedList]);
   const [loadingLists, setLoadingLists] = useState(() => !cachedLists);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -140,7 +156,14 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const sourceRequest = useRef(0);
   const appliedRecipeHandoff = useRef(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const currentListRef = useRef<GroceryList | null>(null);
+  const currentListRef = useRef<GroceryList | null>(cachedList);
+  const setList = useCallback((next: GroceryList | null) => {
+    const current = currentListRef.current;
+    // A slow response must not bring back a version from before a newer save.
+    if (next && current && next.id === current.id && next.revision < current.revision) return;
+    currentListRef.current = next;
+    setSavedList(next);
+  }, []);
 
   async function exportChecklistFile(current: GroceryList) {
     const items = current.items.filter((item) => !item.dismissed);
@@ -174,9 +197,8 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   }
 
   useEffect(() => {
-    currentListRef.current = list;
-    if (list) activeGroceryListId = list.id;
-  }, [list]);
+    if (savedList) activeGroceryListId = savedList.id;
+  }, [savedList]);
 
   useEffect(() => {
     if (!pendingUndo || undoSaving) return;
@@ -218,7 +240,6 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const refreshPreview = useCallback(async (current: GroceryList) => {
     const request = ++previewRequest.current;
     setPreviewLoading(true);
-    setPreviewLines([]);
     try {
       const result = await postJson(previewPath(current.id), {
         recipes: current.recipes,
@@ -237,6 +258,33 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
       if (request === previewRequest.current) setPreviewLoading(false);
     }
   }, [clearSession, session.token]);
+
+  // These callbacks read the list ref only while saving, never during render.
+  // eslint-disable-next-line react-hooks/refs
+  const checkSync = useMemo(() => createCheckSync({
+    saveCheck: async (lineKey, checked) => {
+      const current = currentListRef.current;
+      if (!current) throw new Error("This grocery list is no longer open.");
+      const result = await patchJson(`${listPath(current.id)}/items/${encodeURIComponent(lineKey)}`,
+        { checked, expectedRevision: current.revision }, isGroceryItemCheck, session.token);
+      const latest = currentListRef.current;
+      if (latest?.id !== current.id) return;
+      setList({
+        ...latest,
+        revision: result.revision,
+        items: latest.items.map((item) => item.lineKey === lineKey ? { ...item, checked } : item),
+      });
+    },
+    reloadList: async () => {
+      const current = currentListRef.current;
+      if (!current) return;
+      const { list: latest } = await getJson(listPath(current.id), isGroceryListResponse, session.token, true);
+      setList(latest);
+      void refreshPreview(latest);
+    },
+    classifyError: classifyCheckError,
+    onPendingChange: setPendingChecks,
+  }), [refreshPreview, session.token, setList]);
 
   const loadSources = useCallback(async () => {
     const request = ++sourceRequest.current;
@@ -297,7 +345,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
       else setError(caught instanceof Error ? caught.message : "Unable to refresh this grocery list.");
     });
     return () => { active = false; };
-  }, [clearSession, refreshPreview, session.token]));
+  }, [clearSession, refreshPreview, session.token, setList]));
 
   function confirmDiscard(action: () => void) {
     const hasDraft = Boolean(
@@ -345,7 +393,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
       },
     );
     return () => { active = false; };
-  }, [clearSession, initialListId, refreshPreview, session.token]);
+  }, [clearSession, initialListId, refreshPreview, session.token, setList]);
 
   async function recoverConflict(id: string) {
     setShowTransfer(false);
@@ -392,8 +440,42 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     setError(caught instanceof Error ? caught.message : fallback);
   }
 
+  async function syncChecks(): Promise<CheckSyncResult> {
+    const result = await checkSync.flush();
+    setChecksOffline(result.status === "offline");
+    if (result.status === "rejected") handleError(result.error, "Unable to save this purchase.");
+    return result;
+  }
+
+  /** Finish saving ticks before another change, because both advance the list revision. */
+  async function settleChecks(showError: (message: string) => void = setError): Promise<GroceryList | null> {
+    const result = await syncChecks();
+    if (result.status === "saved" && !result.hasReloaded) return currentListRef.current;
+    if (result.status !== "rejected") showError(result.status === "offline"
+      ? "Your latest ticks are not saved yet. Check your connection, then try again."
+      : "This list changed on another device. The latest version is shown; please repeat your change.");
+    return null;
+  }
+
+  function toggleItem(item: GroceryItem) {
+    if (conflict || item.transferred) return;
+    setError(null);
+    checkSync.set(item.lineKey, !item.checked);
+    // A change in progress saves the queue when it finishes.
+    if (!busyRef.current && !checkSync.isSaving()) void syncChecks();
+  }
+
+  useEffect(() => {
+    if (busy || conflict || pendingChecks.size === 0 || checkSync.isSaving()) return;
+    const timer = setTimeout(() => {
+      if (!busyRef.current && !checkSync.isSaving()) void syncChecks();
+    }, checksOffline ? OFFLINE_RETRY_MS : 0);
+    return () => clearTimeout(timer);
+  });
+
   async function openList(id: string) {
     if (busyRef.current || loadingDetail || planLoading) return;
+    if (pendingChecks.size > 0 && !await settleChecks()) return;
     setPendingUndo(null);
     setShowTransfer(false);
     previewRequest.current += 1;
@@ -433,10 +515,12 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     if (busyRef.current || loadingLists || loadingDetail) return;
     busyRef.current = true; setBusy(true); setNameDialogError(null);
     try {
+      if (list && !await settleChecks(setNameDialogError)) return;
       const created = await postJson("/api/grocery-lists", { name }, isGroceryListResponse, session.token);
       setNewListName("");
       setList(created.list);
       setPendingUndo(null);
+      setPreviewLines([]);
       setRecentlyAddedKeys([]);
       setShowAllBuildItems(false);
       setJustImportedWeek(false);
@@ -470,7 +554,9 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     if (name === list.name) { setShowRename(false); return; }
     busyRef.current = true; setBusy(true); setNameDialogError(null);
     try {
-      const result = await patchJson(listPath(list.id), { name, expectedRevision: list.revision }, isGroceryListResponse, session.token);
+      const current = await settleChecks(setNameDialogError);
+      if (!current) return;
+      const result = await patchJson(listPath(current.id), { name, expectedRevision: current.revision }, isGroceryListResponse, session.token);
       setList(result.list);
       setShowRename(false);
       setError(null);
@@ -487,14 +573,16 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
   async function saveItems(items: GroceryItem[], onSaved?: () => void) {
     if (!list || busyRef.current || conflict) return false;
-    const current = list;
     busyRef.current = true; setBusy(true); setError(null);
     try {
+      const current = await settleChecks();
+      if (!current) return false;
+      const latestChecks = new Map(current.items.map((item) => [item.lineKey, item.checked]));
       const result = await putJson(listPath(current.id), {
         expectedRevision: current.revision,
         importedWeeklyPlanId: current.importedWeeklyPlanId,
         recipes: current.recipes,
-        items,
+        items: items.map((item) => ({ ...item, checked: latestChecks.get(item.lineKey) ?? item.checked })),
       }, isGroceryListResponse, session.token);
       setList(result.list);
       const previousKeys = new Set(current.items.map((item) => item.lineKey));
@@ -515,10 +603,11 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     }
     if (busyRef.current || conflict) return;
     if (change.recipes.length > 200) { setError("A grocery list can include at most 200 recipe selections."); return; }
-    const current = list;
     setPendingSources(change);
     busyRef.current = true; setBusy(true); setError(null);
     try {
+      const current = await settleChecks();
+      if (!current) return;
       const preview = await postJson(previewPath(current.id), {
         recipes: change.recipes,
         selectedPantryItemIds: change.selectedPantryItemIds,
@@ -707,6 +796,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     setUndoSaving(true);
     setError(null);
     try {
+      if (!await settleChecks()) return;
       const { list: latest } = await getJson(listPath(pending.listId), isGroceryListResponse, session.token, true);
       if (currentListRef.current?.id !== pending.listId) {
         setPendingUndo(null);
@@ -766,10 +856,11 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
   async function openTransferReview() {
     if (!list || busyRef.current) return;
-    const eligible = list.items.filter((item) => item.checked && !item.dismissed && !item.transferred && item.purchaseInstanceId);
-    if (!eligible.length) return;
     busyRef.current = true; setBusy(true); setTransferError(null);
     try {
+      const current = await settleChecks();
+      const eligible = current?.items.filter((item) => item.checked && !item.dismissed && !item.transferred && item.purchaseInstanceId) ?? [];
+      if (!eligible.length) return;
       const { items } = await getJson("/api/pantry-items", isPantryResponse, session.token, true);
       setPantryItems(items);
       setPantryItemsError(false);
@@ -793,10 +884,10 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
   async function confirmTransfer() {
     if (!list || busyRef.current || !transferDrafts.length) return;
-    const invalid = transferDrafts.find((draft) => !draft.quantity.trim() || !draft.unit.trim() ||
+    const invalid = transferDrafts.find((draft) => !draft.quantity.trim() ||
       (draft.expiresOn.trim() && !isValidPantryDate(draft.expiresOn.trim())) ||
       (draft.action === "merge" && !draft.pantryItemId));
-    if (invalid) { setTransferError(`Review quantity, unit, expiration date, and matching pantry item for ${invalid.name}.`); return; }
+    if (invalid) { setTransferError(`Review quantity, expiration date, and matching pantry item for ${invalid.name}.`); return; }
     const current = list;
     busyRef.current = true; setBusy(true); setTransferError(null);
     try {
@@ -831,12 +922,13 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
   function startNewShoppingTrip() {
     if (!list || busyRef.current) return;
-    const current = list;
     Alert.alert("Start a new shopping trip?", "Purchased checkboxes will reset. Items already added to your pantry will stay there.", [
       { text: "Cancel", style: "cancel" },
       { text: "Start new trip", onPress: () => { void (async () => {
         busyRef.current = true; setBusy(true); setError(null);
         try {
+          const current = await settleChecks();
+          if (!current) return;
           const result = await postJson(`${listPath(current.id)}/shopping-cycle`,
             { expectedRevision: current.revision }, isGroceryListResponse, session.token);
           setList(result.list);
@@ -848,7 +940,10 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   }
 
   const activeItems = list?.items.filter((item) => !item.dismissed) ?? [];
-  const uncheckedItems = activeItems.filter((item) => !item.checked);
+  const previewById = new Map(previewLines.map((line) => [line.id, line]));
+  const hasPantryCheck = (item: GroceryItem) => Boolean(previewById.get(item.lineKey)?.pantryCheck);
+  const uncheckedItems = activeItems.filter((item) => !item.checked)
+    .sort((left, right) => Number(hasPantryCheck(right)) - Number(hasPantryCheck(left)));
   const checkedItems = activeItems.filter((item) => item.checked);
   const transferEligible = checkedItems.filter((item) => !item.transferred && item.purchaseInstanceId);
   const listComplete = activeItems.length > 0 && uncheckedItems.length === 0;
@@ -875,7 +970,6 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const closeRecommendations = availableRecommendations.filter((item) =>
     (item.pantryCoveredNames.length + item.groceryOverlapNames.length) / Math.max(item.total, 1) >= 0.5);
   const visibleRecommendations = showAllRecommendations ? availableRecommendations : closeRecommendations.slice(0, 3);
-  const previewById = new Map(previewLines.map((line) => [line.id, line]));
   const pantryAmountsByName = new Map<string, string[]>();
   for (const item of pantryItems) {
     const name = normalizedStockName(item.normalizedName ?? item.name);
@@ -895,8 +989,9 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     return <View key={item.lineKey} style={styles.transferItemWrap}><GroceryShopRow item={item}
       quantity={shownQuantity(item)} unit={shownUnit(item)} warning={previewById.get(item.lineKey)?.warning} sourceLabel={sourceLabel}
       pantryAmounts={pantryAmountsByName.get(normalizedStockName(item.name))}
-      disabled={busy || conflict || Boolean(item.transferred)}
-      onToggle={() => { void saveItems(list.items.map((row) => row.lineKey === item.lineKey ? { ...row, checked: !row.checked } : row)); }}
+      pantryCheck={item.checked ? undefined : previewById.get(item.lineKey)?.pantryCheck}
+      disabled={busy || conflict || Boolean(item.transferred)} toggleDisabled={conflict || Boolean(item.transferred)}
+      onToggle={() => toggleItem(item)}
       onEdit={() => startEdit(item)}
       onDelete={() => deleteItem(item)} />
       {item.transferred ? <Text style={styles.transferredLabel}>Added to pantry this trip</Text> : null}
@@ -1046,6 +1141,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
               <View style={[styles.progressFill, { width: `${purchasedPercent}%` }]} />
             </View>
           </View> : null}
+          {checksOffline && pendingChecks.size > 0 ? <Text accessibilityRole="alert" style={styles.error}>You seem to be offline. Keep shopping: your ticks will save when you reconnect.</Text> : null}
           {pantryItemsError ? <Text style={styles.muted}>Pantry amounts are unavailable right now.</Text> : null}
           {activeItems.length > 0 ? <Text style={styles.muted}>Tap an item to edit · swipe left to remove</Text> : null}
           {activeItems.length === 0 ? <View style={styles.emptyCard}>
@@ -1277,7 +1373,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
                     placeholder="Quantity" style={[styles.input, styles.flex]} value={draft.quantity} />
                   <TextInput accessibilityLabel={`${draft.name} unit`} editable={!busy} maxLength={100}
                     onChangeText={(unit) => updateTransferDraft(draft.lineKey, { unit, action: "create", pantryItemId: null })}
-                    placeholder="Unit" style={[styles.input, styles.flex]} value={draft.unit} />
+                    placeholder="Unit (optional)" style={[styles.input, styles.flex]} value={draft.unit} />
                 </View>
                 <Text style={styles.label}>Location</Text>
                 <View style={styles.transferChoices}>{[null, ...pantryLocations].map((option) =>

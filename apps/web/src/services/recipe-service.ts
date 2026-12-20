@@ -4,14 +4,20 @@ import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { RecipeInput } from "@/schemas/recipe";
 import { Prisma } from "@/generated/prisma/client";
 
+const ingredientOrder = [
+  { position: "asc" },
+  { ingredientId: "asc" },
+] satisfies Prisma.RecipeIngredientOrderByWithRelationInput[];
+
 const recipeWithIngredients = {
   image: { select: { recipeId: true } },
   ingredients: {
+    orderBy: ingredientOrder,
     include: {
       ingredient: true,
     },
   },
-} as const;
+} satisfies Prisma.RecipeInclude;
 
 type CompleteRecipe = Prisma.RecipeGetPayload<{
   include: typeof recipeWithIngredients;
@@ -44,9 +50,10 @@ function flattenRecipe(recipe: CompleteRecipe) {
 }
 
 function ingredientCreates(input: RecipeInput) {
-  return input.ingredients.map((ingredient) => {
+  return input.ingredients.map((ingredient, position) => {
     const parsed = parseIngredientDetails(ingredient.name, ingredient);
     return {
+      position,
       quantity: formatIngredientQuantity(parsed.quantity),
       unit: parsed.unit,
       brand: parsed.brand,
@@ -115,6 +122,7 @@ export async function listRecipes(userId: string) {
       updatedAt: true,
       image: { select: { recipeId: true } },
       ingredients: {
+        orderBy: ingredientOrder,
         select: {
           quantity: true,
           unit: true,

@@ -20,4 +20,19 @@ describe("pantry transfer review", () => {
     expect(card).toMatch(/<label[^>]*>\s*<input[^>]*type="checkbox"[^>]*>\s*<span[^>]*>Limes<\/span>/);
     expect(card).not.toContain("Add as");
   });
+
+  it("requires a quantity but not a unit, so counted items can be transferred", () => {
+    const markup = renderToStaticMarkup(
+      <GroceryTransferDialog
+        busy={false}
+        error={null}
+        items={[{ lineKey: "onion", purchaseInstanceId: "purchase-1", name: "Onion", quantity: "2", unit: "" }]}
+        onClose={() => {}}
+        onSubmit={async () => {}}
+      />,
+    );
+
+    expect(markup.match(/Quantity\s*<input[^>]*>/)?.[0]).toContain("required");
+    expect(markup.match(/Unit\s*<input[^>]*>/)?.[0]).not.toContain("required");
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { remapSavedLineStates } from "@/components/GroceryList";
+import { availableRecipeOccurrences, remapSavedLineStates } from "@/components/GroceryList";
 
 const oldLineId = 'computed:["onion","cup"]';
 const newLineId = 'computed:["onion","ml"]';
@@ -64,5 +64,16 @@ describe("saved grocery line state remapping", () => {
     const remapped = remapSavedLineStates(lines, [savedItem], { [oldLineId]: savedState });
     expect(remapped[newLineId]).toBeUndefined();
     expect(remapped[lines[1].id]).toBeUndefined();
+  });
+});
+
+describe("saved recipe occurrences", () => {
+  it("keeps every batch of a repeated recipe and drops deleted recipes", () => {
+    const batch = { recipeId: "pasta", source: "MANUAL" as const, plannedServings: null };
+    const planned = { recipeId: "pasta", source: "WEEKLY_PLAN" as const, plannedServings: 2 };
+    const deleted = { recipeId: "deleted", source: "MANUAL" as const, plannedServings: null };
+
+    expect(availableRecipeOccurrences([batch, batch, batch, planned, deleted], [{ id: "pasta" }]))
+      .toEqual([batch, batch, batch, planned]);
   });
 });

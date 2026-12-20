@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "pnpm --filter @pantry/web test"
+    "test": "pnpm -r test"
   },
   "keywords": [],
   "author": "",

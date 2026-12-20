@@ -38,6 +38,8 @@ export type GroceryLineCalculation = {
   calculation: "computed" | "manual" | "unresolved";
   warning?: string;
   coverage?: "tentative";
+  /** Pantry stock of this ingredient in units that cannot be compared, such as "1 kg". */
+  pantryCheck?: string;
 };
 
 export type RecipeAvailability = {
@@ -468,6 +470,7 @@ function stripSortFields(line: SortableGroceryLine): GroceryLineCalculation {
     calculation: line.calculation,
     ...(line.warning ? { warning: line.warning } : {}),
     ...(line.coverage ? { coverage: line.coverage } : {}),
+    ...(line.pantryCheck ? { pantryCheck: line.pantryCheck } : {}),
   };
 }
 
@@ -515,6 +518,55 @@ function buildPantryStock(pantryItems: PantryItemForGroceryList[]) {
   }
 
   return pantryStock;
+}
+
+function groupPantryByName(pantryItems: PantryItemForGroceryList[]) {
+  const pantryByName = new Map<string, PantryItemForGroceryList[]>();
+
+  for (const pantryItem of pantryItems) {
+    const name = ingredientName(pantryItem).normalizedName;
+    const matching = pantryByName.get(name) ?? [];
+    matching.push(pantryItem);
+    pantryByName.set(name, matching);
+  }
+
+  return pantryByName;
+}
+
+/** Whether stock exists but cannot be subtracted from a requirement in this unit. */
+function isUncomparableStock(
+  item: PantryItemForGroceryList,
+  requiredUnit: string,
+  hasPhysicalDemand: boolean,
+): boolean {
+  const stockAmount = ingredientAmount(item);
+  if (!stockAmount) {
+    return true;
+  }
+  if (stockAmount.normalizedUnit === requiredUnit) {
+    return false;
+  }
+  return !(
+    !hasPhysicalDemand &&
+    packageUnits.has(requiredUnit) &&
+    packageUnits.get(normalizeUnit(item.unit)) === requiredUnit
+  );
+}
+
+function describePantryStock(items: PantryItemForGroceryList[]): string | undefined {
+  const amounts = items.flatMap((item) => {
+    const quantity = item.quantity?.trim();
+    if (!quantity) {
+      return ["some"];
+    }
+    const amount = ingredientAmount(item);
+    if (amount && amount.quantity.numerator <= ZERO) {
+      return [];
+    }
+    return [[formatIngredientQuantity(quantity), item.unit?.trim()].filter(Boolean).join(" ")];
+  });
+
+  return amounts.length > 0 ? [...new Set(amounts)].join(" + ") : undefined;
 }
 
 type RecipeRequirement = {
@@ -697,15 +749,9 @@ export function calculateIngredientAvailability(
 ): IngredientAvailability[] {
   const stock = buildPantryStock(pantryItems);
   const remainingStock = new Map<string, Rational>();
-  const pantryByName = new Map<string, PantryItemForGroceryList[]>();
+  const pantryByName = groupPantryByName(pantryItems);
   const physicalDemandNames = new Set<string>();
 
-  for (const pantryItem of pantryItems) {
-    const name = ingredientName(pantryItem).normalizedName;
-    const matching = pantryByName.get(name) ?? [];
-    matching.push(pantryItem);
-    pantryByName.set(name, matching);
-  }
   for (const ingredient of recipe.ingredients) {
     const amount = ingredientAmount(ingredient, true);
     if (amount?.normalizedUnit === "g" || amount?.normalizedUnit === "ml") {
@@ -742,20 +788,8 @@ export function calculateIngredientAvailability(
     const covered = compare(available, amount.quantity) < 0 ? available : amount.quantity;
     remainingStock.set(key, subtract(available, covered));
 
-    const uncomparableStock = (pantryByName.get(normalizedName) ?? []).some((item) => {
-      const stockAmount = ingredientAmount(item);
-      if (!stockAmount) {
-        return true;
-      }
-      if (stockAmount.normalizedUnit === amount.normalizedUnit) {
-        return false;
-      }
-      return !(
-        !hasPhysicalDemand &&
-        packageUnits.has(amount.normalizedUnit) &&
-        packageUnits.get(normalizeUnit(item.unit)) === amount.normalizedUnit
-      );
-    });
+    const uncomparableStock = (pantryByName.get(normalizedName) ?? []).some((item) =>
+      isUncomparableStock(item, amount.normalizedUnit, hasPhysicalDemand));
     const needed = subtract(amount.quantity, covered);
     const status = compare(needed, { numerator: ZERO, denominator: ONE }) <= 0
       ? "full"
@@ -868,6 +902,7 @@ export function calculateGroceryLines(
 ): GroceryLineCalculation[] {
   const computedRequirements = new Map<string, ComputedRequirement>();
   const unresolvedLines: SortableGroceryLine[] = [];
+  const pantryByName = groupPantryByName(pantryItems);
 
   for (const recipe of recipes) {
     const requestedMultiplier = recipeMultipliers?.get(recipe.id) ?? 1;
@@ -889,6 +924,8 @@ export function calculateGroceryLines(
       const normalizedUnit = amount?.normalizedUnit ?? normalizeUnit(ingredient.unit);
 
       if (!amount) {
+        // Without a required amount, any stock of this ingredient may be enough.
+        const pantryCheck = describePantryStock(pantryByName.get(normalizedName) ?? []);
         unresolvedLines.push({
           id: lineId("unresolved", [
             recipe.id,
@@ -908,6 +945,7 @@ export function calculateGroceryLines(
                 ? `${formatQuantity(multiplier)} preparations require manual quantity verification.`
                 : "Scaled serving amount requires manual quantity verification."
               : unresolvedQuantityWarning,
+          ...(pantryCheck ? { pantryCheck } : {}),
           normalizedName,
           normalizedUnit,
           sourceOrder: `${recipe.id}:${ingredientIndex.toString().padStart(8, "0")}`,
@@ -1062,6 +1100,15 @@ export function calculateGroceryLines(
     if (pantryItemId) {
       mergedPantryItemIds.add(pantryItemId);
     }
+    const pantryCheck = describePantryStock(
+      (pantryByName.get(requirement.normalizedName) ?? []).filter((item) =>
+        isUncomparableStock(
+          item,
+          requirement.normalizedUnit,
+          physicalDemandNames.has(requirement.normalizedName),
+        ),
+      ),
+    );
 
     lines.push({
       id: lineId("computed", [
@@ -1073,6 +1120,7 @@ export function calculateGroceryLines(
       unit: requirement.unit,
       recipeIds: sortedUnique(requirement.recipeIds),
       ...(pantryItemId ? { pantryItemId } : {}),
+      ...(pantryCheck ? { pantryCheck } : {}),
       calculation: "computed",
       normalizedName: requirement.normalizedName,
       normalizedUnit: requirement.normalizedUnit,

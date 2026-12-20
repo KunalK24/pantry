@@ -383,6 +383,15 @@ export function remapSavedLineStates(
   return remapped;
 }
 
+/** Repeated manual occurrences are separate recipe batches, so all of them are kept. */
+export function availableRecipeOccurrences(
+  occurrences: RecipeOccurrence[],
+  recipes: Array<{ id: string }>,
+) {
+  const recipeIds = new Set(recipes.map((recipe) => recipe.id));
+  return occurrences.filter((occurrence) => recipeIds.has(occurrence.recipeId));
+}
+
 function countRecipeOccurrences(occurrences: RecipeOccurrence[]) {
   const counts = new Map<string, number>();
 
@@ -670,23 +679,7 @@ export default function GroceryList() {
       return;
     }
 
-    const recipeIds = new Set(allRecipes.map((recipe) => recipe.id));
-    const seenManualRecipeIds = new Set<string>();
-    const availableOccurrences = (loadedList?.recipes ?? []).filter(
-      (occurrence) => {
-        if (!recipeIds.has(occurrence.recipeId)) {
-          return false;
-        }
-        if (occurrence.source === "WEEKLY_PLAN") {
-          return true;
-        }
-        if (seenManualRecipeIds.has(occurrence.recipeId)) {
-          return false;
-        }
-        seenManualRecipeIds.add(occurrence.recipeId);
-        return true;
-      },
-    );
+    const availableOccurrences = availableRecipeOccurrences(loadedList?.recipes ?? [], allRecipes);
     const selectedPantryIds = new Set(
       (loadedList?.items ?? []).flatMap((item) =>
         item.pantryItemId ? [item.pantryItemId] : [],
@@ -1023,7 +1016,8 @@ export default function GroceryList() {
   );
   const shoppingLines = useMemo(() => [...visibleLines].sort((left, right) =>
     Number((reconciledLineStates[left.id] ?? defaultLineState(left)).checked) -
-    Number((reconciledLineStates[right.id] ?? defaultLineState(right)).checked)),
+    Number((reconciledLineStates[right.id] ?? defaultLineState(right)).checked) ||
+    Number(Boolean(right.pantryCheck)) - Number(Boolean(left.pantryCheck))),
   [visibleLines, reconciledLineStates]);
   const dismissedLines = useMemo(
     () =>
@@ -1307,11 +1301,23 @@ export default function GroceryList() {
         throw new Error("Save the list before checking this new item.");
       }
       attemptedPatch = true;
-      const response = await clientFetch(`/api/grocery-lists/${listId}/items/${encodeURIComponent(line.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checked, expectedRevision: revisionRef.current }),
-      });
+      const saveCheck = (expectedRevision: number | null) =>
+        clientFetch(`/api/grocery-lists/${listId}/items/${encodeURIComponent(line.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ checked, expectedRevision }),
+        });
+      let response = await saveCheck(revisionRef.current);
+      let latestList: PersistedGroceryList | null = null;
+      if (response.status === 409 && !dirty) {
+        // Someone else changed the list. With no local edits to lose, tick the latest version.
+        const latestResponse = await clientFetch(`/api/grocery-lists/${listId}`, { cache: "no-store" });
+        const latestPayload: unknown = await latestResponse.json().catch(() => null);
+        latestList = latestResponse.ok && isGroceryListResponse(latestPayload) ? latestPayload.list : null;
+        if (latestList?.items.some((item) => item.lineKey === line.id && !item.dismissed)) {
+          response = await saveCheck(latestList.revision);
+        }
+      }
       const payload: unknown = await response.json().catch(() => null);
       if (response.status === 409 || response.status === 404) {
         throw new Error("This list changed elsewhere. Your edits are still here; reload before checking items.");
@@ -1320,6 +1326,16 @@ export default function GroceryList() {
         throw new Error("Could not save this purchase. Please try again.");
       }
       revisionRef.current = payload.revision;
+      if (latestList) {
+        // The hydrated revision stays behind so the page reloads its draft from this version.
+        setRefreshingDetail(true);
+        setLoadedList({
+          ...latestList,
+          revision: payload.revision,
+          items: latestList.items.map((item) => item.lineKey === line.id ? { ...item, checked } : item),
+        });
+        return;
+      }
       hydratedRevisionRef.current = payload.revision;
       setLoadedList((current) => current && current.id === listId ? {
         ...current,
@@ -2067,7 +2083,20 @@ export default function GroceryList() {
                       >
                         {line.name}
                       </p>
-                      {pantryAmounts.length > 0 ? <p className="mt-1 truncate text-xs font-semibold text-[#35644f]" title={`In pantry: ${pantryAmounts.join(" · ")}`}>In pantry: {pantryAmounts.join(" · ")}</p> : null}
+                      {line.pantryCheck && !state.checked ? (
+                        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-[#9b5f34]">
+                          You have {line.pantryCheck}. Is that enough?
+                          <button
+                            aria-label={`I have enough ${line.name}`}
+                            className="rounded-md font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
+                            disabled={mutating}
+                            onClick={() => dismissLine(line)}
+                            type="button"
+                          >
+                            I have enough
+                          </button>
+                        </p>
+                      ) : pantryAmounts.length > 0 ? <p className="mt-1 truncate text-xs font-semibold text-[#35644f]" title={`In pantry: ${pantryAmounts.join(" · ")}`}>In pantry: {pantryAmounts.join(" · ")}</p> : null}
                       {line.coverage === "tentative" ? (
                         <p className="mt-1 text-xs font-bold text-[#9b5f34]">Package size needs confirmation</p>
                       ) : null}
@@ -2077,7 +2106,7 @@ export default function GroceryList() {
                           {source}
                         </p>
                       ) : null}
-                      {line.warning ? (
+                      {line.warning && !line.pantryCheck ? (
                         <p className="mt-1 text-xs font-semibold text-[#9b5f34]">
                           {line.warning}
                         </p>

@@ -153,7 +153,8 @@ export function buildGroceryListPreview(
       unitOverride: previous?.unitOverride !== null && previous?.unitOverride !== previous?.baseUnit
         ? previous?.unitOverride ?? null : null,
       checked: sameBase ? previous.checked : false,
-      dismissed: previous?.dismissed ?? false,
+      // "I have enough" only answers for the amount that was shown.
+      dismissed: (previous?.dismissed ?? false) && (sameBase || !line.pantryCheck),
       pantryItemId: line.pantryItemId ?? null,
     };
   });

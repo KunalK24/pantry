@@ -5,14 +5,16 @@ import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react
 import type { GroceryItem } from "@/grocery/list";
 import { sansFont } from "@/theme/typography";
 
-export default function GroceryShopRow({ item, quantity, unit, warning, sourceLabel, pantryAmounts, disabled, onToggle, onEdit, onDelete }: {
+export default function GroceryShopRow({ item, quantity, unit, warning, sourceLabel, pantryAmounts, pantryCheck, disabled, toggleDisabled, onToggle, onEdit, onDelete }: {
   item: GroceryItem;
   quantity: string;
   unit: string;
   warning?: string;
   sourceLabel?: string;
   pantryAmounts?: string[];
+  pantryCheck?: string;
   disabled: boolean;
+  toggleDisabled: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => Promise<boolean>;
@@ -43,7 +45,7 @@ export default function GroceryShopRow({ item, quantity, unit, warning, sourceLa
     </View>
     <Animated.View {...responder.panHandlers} style={[styles.row, { transform: [{ translateX: offset }] }]}>
       <Pressable accessibilityRole="checkbox" accessibilityLabel={item.name}
-        accessibilityState={{ checked: item.checked, disabled }} disabled={disabled} onPress={onToggle} style={styles.checkboxTarget}>
+        accessibilityState={{ checked: item.checked, disabled: toggleDisabled }} disabled={toggleDisabled} onPress={onToggle} style={styles.checkboxTarget}>
         <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>
           {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
         </View>
@@ -55,11 +57,15 @@ export default function GroceryShopRow({ item, quantity, unit, warning, sourceLa
         <View style={styles.strikeTextBlock}>
           <Text style={[styles.itemName, item.checked && styles.checked, item.checked && styles.struck]}>{item.name}</Text>
           <Text style={[styles.quantity, item.checked && styles.checked]}>{[quantity, unit].filter(Boolean).join(" ") || "No quantity"}</Text>
-          {pantryAmounts?.length ? <Text style={styles.pantryAmount}>In pantry: {pantryAmounts.join(" · ")}</Text> : null}
+          {pantryCheck ? <Text style={styles.pantryCheck}>You have {pantryCheck}. Enough?</Text> : pantryAmounts?.length ? <Text style={styles.pantryAmount}>In pantry: {pantryAmounts.join(" · ")}</Text> : null}
           {sourceLabel ? <Text style={[styles.source, item.checked && styles.checked]} numberOfLines={1}>{sourceLabel}</Text> : null}
         </View>
-        {warning ? <Text style={[styles.warning, item.checked && styles.checked]}>{warning}</Text> : null}
+        {warning && !pantryCheck ? <Text style={[styles.warning, item.checked && styles.checked]}>{warning}</Text> : null}
       </Pressable>
+      {pantryCheck ? <Pressable accessibilityRole="button" accessibilityLabel={`I have enough ${item.name}`}
+        disabled={disabled} onPress={() => { void onDelete(); }} style={styles.enoughButton}>
+        <Text style={styles.enoughText}>Have it</Text>
+      </Pressable> : null}
     </Animated.View>
   </View>;
 }
@@ -79,6 +85,9 @@ const styles = StyleSheet.create({
   quantity: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
   source: { color: "#526354", fontFamily: sansFont, fontSize: 12 },
   pantryAmount: { color: "#35644f", fontFamily: sansFont, fontSize: 12, fontWeight: "700" },
+  pantryCheck: { color: "#946326", fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
+  enoughButton: { alignItems: "center", borderColor: "#aebfb0", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
+  enoughText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   checked: { color: "#89978c" },
   struck: { textDecorationLine: "line-through" },
   warning: { color: "#946326", fontFamily: sansFont, fontSize: 12, fontWeight: "600" },

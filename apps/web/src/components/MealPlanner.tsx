@@ -173,18 +173,23 @@ function toDraftMeals(plan: WeeklyPlan | null): PlannerDraftMeal[] {
   }));
 }
 
-function toPlanInput(meals: PlannerDraftMeal[]) {
+function toPlanInput(
+  meals: PlannerDraftMeal[],
+  recipeById: ReadonlyMap<string, MealPlannerRecipe>,
+) {
   return meals.flatMap((meal, index, allMeals) => {
     const position = allMeals
       .slice(0, index)
       .filter((candidate) => candidate.dayOffset === meal.dayOffset).length;
+    const recipe = recipeById.get(meal.recipeId);
 
     return [{
       recipeId: meal.recipeId,
       dayOffset: meal.dayOffset,
       position,
       mealSlot: meal.mealSlot,
-      plannedServings: meal.plannedServings,
+      // A recipe whose yield was removed after planning now counts as one full batch.
+      plannedServings: recipe && !recipe.servings ? null : meal.plannedServings,
     }];
   });
 }
@@ -414,7 +419,7 @@ export default function MealPlanner() {
       const response = await clientFetch(`/api/weekly-plans/${weekStart}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ meals: toPlanInput(draftMeals), expectedRevision: planRevision }),
+        body: JSON.stringify({ meals: toPlanInput(draftMeals, recipeById), expectedRevision: planRevision }),
       });
       const payload: unknown = await response.json().catch(() => null);
 
@@ -438,7 +443,7 @@ export default function MealPlanner() {
     } finally {
       setSaving(false);
     }
-  }, [draftMeals, hasInvalidServings, loadedWeek, planLoadState, planRevision, saving, weekStart]);
+  }, [draftMeals, hasInvalidServings, loadedWeek, planLoadState, planRevision, recipeById, saving, weekStart]);
 
   function navigateToWeek(nextWeek: string) {
     if (nextWeek === weekStart) {
@@ -535,7 +540,7 @@ export default function MealPlanner() {
 
   function plannedServingsField(meal: PlannerDraftMeal) {
     const recipe = recipeById.get(meal.recipeId);
-    if (!recipe?.servings && meal.plannedServings === null) {
+    if (recipe ? !recipe.servings : meal.plannedServings === null) {
       return <p className="text-xs text-[#69766c]">One recipe batch. Add a recipe yield to plan servings.</p>;
     }
     const value = servingsInputs[meal.key] ?? String(meal.plannedServings ?? "");

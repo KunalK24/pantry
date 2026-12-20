@@ -1284,3 +1284,52 @@ describe("structured ingredient coverage", () => {
     ]);
   });
 });
+
+describe("pantry stock in units that cannot be compared", () => {
+  function linesFor(
+    ingredient: { name: string; quantity: string | null; unit: string | null },
+    pantry: Array<{ name: string; quantity: string | null; unit: string | null }>,
+  ) {
+    return calculateGroceryLines(
+      [{ id: "recipe-1", name: "Recipe", ingredients: [ingredient] }],
+      pantry.map((item, index) => ({ id: `pantry-${index}`, ...item })),
+      new Set(),
+    );
+  }
+
+  it.each([
+    ["Rice", "1", "cup", "1", "kg", "1 kg"],
+    ["Oats", "1/2", "cup", "500", "g", "500 g"],
+    ["Cinnamon", "1", "tsp", "1", "jar", "1 jar"],
+    ["Garlic", "8", "cloves", "1", "bulb", "1 bulb"],
+  ])("asks about %s instead of only saying to buy it", (name, quantity, unit, stockQuantity, stockUnit, expected) => {
+    const lines = linesFor({ name, quantity, unit }, [{ name, quantity: stockQuantity, unit: stockUnit }]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ quantity, pantryCheck: expected });
+  });
+
+  it("subtracts comparable stock first and asks only about the rest", () => {
+    const lines = linesFor({ name: "Rice", quantity: "1", unit: "cup" }, [
+      { name: "Rice", quantity: "1/2", unit: "cup" },
+      { name: "Rice", quantity: "1", unit: "kg" },
+    ]);
+    expect(lines[0]).toMatchObject({ quantity: "1/2", pantryCheck: "1 kg" });
+  });
+
+  it("asks when stock has no quantity or the recipe has no comparable amount", () => {
+    expect(linesFor({ name: "Salt", quantity: "1", unit: "tsp" }, [
+      { name: "Salt", quantity: null, unit: null },
+    ])[0].pantryCheck).toBe("some");
+    expect(linesFor({ name: "Salt", quantity: "to taste", unit: null }, [
+      { name: "Salt", quantity: "500", unit: "g" },
+    ])[0].pantryCheck).toBe("500 g");
+  });
+
+  it("does not ask about missing, used-up, or comparable stock", () => {
+    const rice = { name: "Rice", quantity: "1", unit: "cup" };
+    expect(linesFor(rice, [])[0]).not.toHaveProperty("pantryCheck");
+    expect(linesFor(rice, [{ name: "Rice", quantity: "0", unit: "kg" }])[0]).not.toHaveProperty("pantryCheck");
+    expect(linesFor(rice, [{ name: "Rice", quantity: "1/2", unit: "cup" }])[0]).not.toHaveProperty("pantryCheck");
+    expect(linesFor(rice, [{ name: "Rice", quantity: "2", unit: "cups" }])).toEqual([]);
+  });
+});

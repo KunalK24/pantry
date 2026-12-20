@@ -44,7 +44,9 @@ export type GroceryPreviewLine = {
   calculation: "computed" | "manual" | "unresolved";
   warning?: string;
   coverage?: "tentative";
+  pantryCheck?: string;
 };
+export type GroceryItemCheck = { lineKey: string; checked: boolean; revision: number };
 export type GroceryRecommendation = {
   recipeId: string;
   name: string;
@@ -113,6 +115,11 @@ export function isGroceryListResponse(value: unknown): value is { list: GroceryL
   return isObject(value) && isGroceryList(value.list);
 }
 
+export function isGroceryItemCheck(value: unknown): value is GroceryItemCheck {
+  return isObject(value) && typeof value.lineKey === "string" && typeof value.checked === "boolean" &&
+    typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision >= 0;
+}
+
 export type GroceryTransferResponse = {
   list: GroceryList;
   pantryItems: PantryItem[];
@@ -137,7 +144,8 @@ export function isGroceryPreviewResponse(value: unknown): value is GroceryPrevie
       (line.pantryItemId === undefined || typeof line.pantryItemId === "string") &&
       (line.calculation === "computed" || line.calculation === "manual" || line.calculation === "unresolved") &&
       (line.warning === undefined || typeof line.warning === "string") &&
-      (line.coverage === undefined || line.coverage === "tentative")) &&
+      (line.coverage === undefined || line.coverage === "tentative") &&
+      (line.pantryCheck === undefined || typeof line.pantryCheck === "string")) &&
     value.recommendations.every((recommendation) => isObject(recommendation) &&
       typeof recommendation.recipeId === "string" && typeof recommendation.name === "string" &&
       isStringList(recommendation.pantryCoveredNames) && isStringList(recommendation.groceryOverlapNames) &&
