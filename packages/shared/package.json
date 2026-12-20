@@ -1,0 +1,12 @@
+{
+  "name": "@pantry/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./grocery": "./src/grocery.ts",
+    "./home": "./src/home.ts",
+    "./pantry": "./src/pantry.ts",
+    "./recipe": "./src/recipe.ts"
+  }
+}

@@ -1,9 +1,10 @@
+import { isPantryItem, pantryLocations, type PantryItem, type PantryLocation } from "@pantry/shared/pantry";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ApiError, postJson } from "@/api/client";
 import ExpirationDateField from "@/components/ExpirationDateField";
-import { isPantryItem, isValidPantryDate, pantryLocations, pantryModifiers, pantryPackageUnits, validPantryDetails, type PantryItem, type PantryLocation } from "@/pantry/item";
+import { isValidPantryDate, pantryModifiers, pantryPackageUnits, validPantryDetails } from "@/pantry/item";
 import { sansFont, serifFont } from "@/theme/typography";
 
 export default function AddPantryItemForm({

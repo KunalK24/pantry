@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ findRecipes: vi.fn(), findPantry: vi.fn(), getWeeklyPlan: vi.fn(), listGroceryLists: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: {
+  recipe: { findMany: mocks.findRecipes }, pantryItem: { findMany: mocks.findPantry },
+} }));
+vi.mock("@/services/weekly-plan-service", () => ({ getWeeklyPlan: mocks.getWeeklyPlan }));
+vi.mock("@/services/named-grocery-list-service", () => ({ listGroceryLists: mocks.listGroceryLists }));
+
+import { isHomeResponse } from "@pantry/shared/home";
+import { isPantryPage } from "@pantry/shared/pantry";
+import { isRecipeSummaryPage } from "@pantry/shared/recipe";
+
+import { InvalidPageCursorError, takePage } from "@/lib/page-cursor";
+import { pantryPageQuerySchema, recipeSummaryQuerySchema } from "@/schemas/list-page";
+import { getHome } from "@/services/home-service";
+import { listPantryPage } from "@/services/pantry-item-service";
+import { listRecipeSummaries } from "@/services/recipe-summary-service";
+
+const userId = "user-1";
+type Query = { where?: { id?: { in: string[] } }; take?: number };
+
+function recipeRow(id: string, day: number, ingredient: string) {
+  return {
+    id, name: `Recipe ${id}`, description: null, mealType: "dinner", timeMinutes: 20, servings: 2, isFavorite: false,
+    updatedAt: new Date(Date.UTC(2026, 10, day)), image: null,
+    ingredients: [{
+      quantity: "1", unit: null, brand: null, modifiers: [], packageQuantity: null, packageUnit: null,
+      ingredient: { name: ingredient, normalizedName: ingredient.toLowerCase() },
+    }],
+  };
+}
+
+function pantryRow(id: string, name: string, location: string | null, expiresOn: string | null) {
+  const date = new Date("2026-11-01T00:00:00.000Z");
+  return {
+    id, name, normalizedName: name.toLowerCase(), quantity: "1", unit: null, brand: null, modifiers: [],
+    packageQuantity: null, packageUnit: null, location, createdAt: date, updatedAt: date,
+    expiresOn: expiresOn ? new Date(`${expiresOn}T00:00:00.000Z`) : null,
+  };
+}
+
+/** Answers like the database for the ID filter, and leaves order to the service. */
+const answer = <T extends { id: string }>(rows: T[]) => async ({ where }: Query) =>
+  rows.filter(({ id }) => !where?.id || where.id.in.includes(id));
+
+const recipes = [recipeRow("a", 1, "Egg"), recipeRow("b", 3, "Rice"), recipeRow("c", 2, "Egg"), recipeRow("d", 3, "Milk")];
+const pantry = [
+  pantryRow("1", "Egg", "Fridge", "2026-12-19"),
+  pantryRow("2", "Flour", "Pantry", null),
+  pantryRow("3", "Cream", "Fridge", "2026-12-23"),
+  pantryRow("4", "Foil", null, null),
+  pantryRow("5", "Peas", "Freezer", "2026-12-24"),
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.findRecipes.mockImplementation(answer(recipes));
+  mocks.findPantry.mockImplementation(answer(pantry));
+  mocks.getWeeklyPlan.mockResolvedValue(null);
+  mocks.listGroceryLists.mockResolvedValue([]);
+});
+
+describe("list pages", () => {
+  it("continues after the last row even when that row is gone", () => {
+    const rows = [1, 2, 3, 4].map((id) => ({ id }));
+    const first = takePage(rows, ({ id }) => [id], { limit: 2 });
+    expect(first.rows.map(({ id }) => id)).toEqual([1, 2]);
+    const next = takePage(rows.filter(({ id }) => id !== 2), ({ id }) => [id], { limit: 2, cursor: first.nextCursor! });
+    expect(next).toEqual({ rows: [{ id: 3 }, { id: 4 }], nextCursor: null });
+  });
+
+  it("rejects a cursor from another list", () => {
+    const rows = [{ id: 1 }];
+    expect(() => takePage(rows, ({ id }) => [id], { cursor: "nonsense" })).toThrow(InvalidPageCursorError);
+    const { nextCursor } = takePage([{ id: "a" }, { id: "b" }], ({ id }) => [id], { limit: 1 });
+    expect(() => takePage(rows, ({ id }) => [id], { cursor: nextCursor! })).toThrow(InvalidPageCursorError);
+  });
+});
+
+describe("recipe summaries", () => {
+  it("pages newest first without repeating or skipping recipes", async () => {
+    const first = await listRecipeSummaries(userId, { limit: 2 });
+    expect(isRecipeSummaryPage(JSON.parse(JSON.stringify(first)))).toBe(true);
+    expect(first.recipes.map(({ id }) => id)).toEqual(["b", "d"]);
+    expect(first.total).toBe(4);
+    const second = await listRecipeSummaries(userId, { limit: 2, cursor: first.nextCursor! });
+    expect(second.recipes.map(({ id }) => id)).toEqual(["c", "a"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("loads ingredients only for the recipes on the page", async () => {
+    await listRecipeSummaries(userId, { limit: 1 });
+    expect(mocks.findRecipes.mock.calls[0][0].select).toEqual({ id: true, updatedAt: true });
+    expect(mocks.findRecipes.mock.calls[1][0].where).toEqual({ userId, id: { in: ["b"] } });
+  });
+
+  it("finds recipes that are ready to cook", async () => {
+    const ready = await listRecipeSummaries(userId, { ready: true, limit: 1 });
+    expect(ready).toMatchObject({ recipes: [{ id: "c", availability: { isReady: true } }], total: 2 });
+    expect(ready.nextCursor).not.toBeNull();
+  });
+
+  it("limits searches to the user and treats wildcards as text", async () => {
+    await listRecipeSummaries(userId, { q: "100%", mealType: "lunch", favorite: true });
+    const contains = { contains: "100\\%", mode: "insensitive" };
+    expect(mocks.findRecipes.mock.calls[0][0].where).toEqual({
+      userId, mealType: "lunch", isFavorite: true,
+      OR: [{ name: contains }, { description: contains }, { ingredients: { some: { ingredient: { name: contains } } } }],
+    });
+  });
+
+  it("validates the query", () => {
+    expect(recipeSummaryQuerySchema.safeParse({ limit: "20", ready: "true" }).data).toEqual({ limit: 20, ready: true });
+    for (const query of [{ limit: "0" }, { limit: "201" }, { mealType: "brunch" }, { favorite: "yes" }]) {
+      expect(recipeSummaryQuerySchema.safeParse(query).success).toBe(false);
+    }
+    expect(pantryPageQuerySchema.safeParse({ today: "2026-02-30" }).success).toBe(false);
+  });
+});
+
+describe("pantry pages", () => {
+  const today = "2026-12-20";
+
+  it("groups by location and counts the whole pantry", async () => {
+    const first = await listPantryPage(userId, { today, limit: 3 });
+    expect(isPantryPage(JSON.parse(JSON.stringify(first)))).toBe(true);
+    expect(first.items.map(({ name }) => name)).toEqual(["Cream", "Egg", "Flour"]);
+    expect(first.counts).toEqual({ total: 5, expired: 1, expiringSoon: 1, byLocation: { Fridge: 2, Pantry: 1, Freezer: 1 } });
+    const second = await listPantryPage(userId, { today, limit: 3, cursor: first.nextCursor! });
+    expect(second.items.map(({ name }) => name)).toEqual(["Peas", "Foil"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("filters by text, location, and expiry", async () => {
+    const names = async (query: object) =>
+      (await listPantryPage(userId, { today, ...query })).items.map(({ name }) => name);
+    expect(await names({ q: "EG" })).toEqual(["Egg"]);
+    expect(await names({ location: "Freezer" })).toEqual(["Peas"]);
+    expect(await names({ expiry: "expired" })).toEqual(["Egg"]);
+    expect(await names({ expiry: "soon" })).toEqual(["Cream"]);
+    expect((await listPantryPage(userId, { today, q: "egg" })).matchesByLocation).toEqual({ Fridge: 1 });
+  });
+});
+
+describe("home", () => {
+  it("returns only what the screen shows for that day", async () => {
+    const meal = (id: string, recipeId: string, dayOffset: number, mealSlot: string | null) =>
+      ({ id, recipeId, dayOffset, mealSlot, position: 0, plannedServings: null, cookedMealId: null });
+    mocks.getWeeklyPlan.mockResolvedValue({ meals: [
+      meal("m1", "b", 6, null), meal("m2", "a", 6, "breakfast"), meal("m3", "c", 5, "dinner"), meal("m4", "gone", 6, "dinner"),
+    ] });
+    mocks.listGroceryLists.mockResolvedValue([{ id: "list", name: "Shop", itemCount: 3, updatedAt: new Date(0) }]);
+
+    // 20 December 2026 is a Sunday, the last day of its week.
+    const home = await getHome(userId, "2026-12-20");
+    expect(isHomeResponse(JSON.parse(JSON.stringify(home)))).toBe(true);
+    expect(mocks.getWeeklyPlan).toHaveBeenCalledWith(userId, "2026-12-14");
+    expect(home.todayMeals.map(({ id, recipe }) => [id, recipe?.id ?? null])).toEqual([["m2", "a"], ["m4", null], ["m1", "b"]]);
+    expect(home.recommendations.map(({ recipe }) => recipe.id)).toEqual(["c"]);
+    expect(home.expiring.map(({ name }) => name)).toEqual(["Egg", "Cream"]);
+    expect(home).toMatchObject({ pantryCount: 5, recipeCount: 4, hasOnlyPlannedMatches: false, groceryList: { name: "Shop", itemCount: 3 } });
+  });
+});

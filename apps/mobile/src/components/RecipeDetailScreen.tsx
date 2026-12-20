@@ -1,3 +1,4 @@
+import { isIngredientAvailabilityResponse, type IngredientAvailability, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
 import { Link, router, useFocusEffect, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
@@ -6,12 +7,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, deleteJson, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
-import { getActiveGroceryListId } from "@/components/GroceryListScreen";
 import CookedMealAction from "@/components/CookedMealAction";
 import RecipeCover from "@/components/RecipeCover";
-import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@/grocery/list";
-import { availabilityNote, isPantryRecipeRecommendationsResponse, type IngredientAvailability } from "@/recipes/recommendations";
-import { formatMealType, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@/recipes/recipe";
+import { getActiveGroceryListId } from "@/grocery/api";
+import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@pantry/shared/grocery";
+import { availabilityNote } from "@/recipes/availability";
+import { formatMealType } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
 export default function RecipeDetailScreen({ id, session }: { id: string; session: Session }) {
@@ -20,7 +21,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const recipePath = `/api/recipes/${encodeURIComponent(id)}` as const;
   const [recipe, setRecipe] = useState<RecipeDetail | null>(() => peekJson(recipePath, isRecipeDetail, session.token));
   const [ingredientAvailability, setIngredientAvailability] = useState<IngredientAvailability[] | null>(() =>
-    peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token)?.ingredientAvailabilityByRecipe[id] ?? null);
+    peekJson(`/api/recipe-recommendations/${id}`, isIngredientAvailabilityResponse, session.token)?.ingredients ?? null);
   const [availabilityRecipeId, setAvailabilityRecipeId] = useState(id);
   const [availabilityError, setAvailabilityError] = useState(false);
   const [pantryVersion, setPantryVersion] = useState(0);
@@ -35,7 +36,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const deletingRef = useRef(false);
-  const [coverVersion, setCoverVersion] = useState(0);
   const [addingToGrocery, setAddingToGrocery] = useState(false);
   const [groceryChoices, setGroceryChoices] = useState<{ id: string; name: string }[] | null>(null);
   const addingToGroceryRef = useRef(false);
@@ -64,7 +64,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       (result) => {
         if (!active) return;
         setRecipe(result);
-        if (!cached || force) setCoverVersion((current) => current + 1);
         setError(null);
         setMissing(false);
         setLoading(false);
@@ -85,10 +84,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   useFocusEffect(useCallback(() => {
     if (invalidId) return;
     let active = true;
-    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token, pantryVersion > 0).then(
+    void getJson(`/api/recipe-recommendations/${id}`, isIngredientAvailabilityResponse, session.token, pantryVersion > 0).then(
       (result) => {
         if (!active) return;
-        setIngredientAvailability(result.ingredientAvailabilityByRecipe[id] ?? null);
+        setIngredientAvailability(result.ingredients);
         setAvailabilityRecipeId(id);
         setAvailabilityError(false);
       },
@@ -290,7 +289,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
             <Text style={styles.groceryCancelText}>Cancel</Text>
           </Pressable>
         </View> : null}
-        <RecipeCover recipe={recipe} token={session.token} large refreshKey={coverVersion} />
+        <RecipeCover recipe={recipe} token={session.token} large />
         {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
         <Text style={styles.heading}>Ingredients</Text>
         {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}

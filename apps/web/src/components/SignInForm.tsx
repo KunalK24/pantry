@@ -2,6 +2,7 @@
 
 import { clientFetch } from "@/lib/client-cache";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type SubmitEvent } from "react";
 
@@ -145,6 +146,12 @@ export default function SignInForm() {
             type="password"
             value={password}
           />
+          <Link
+            className="mt-2 inline-block text-sm font-bold text-[#35644f] underline-offset-4 hover:underline"
+            href="/forgot-password"
+          >
+            Forgot your password?
+          </Link>
         </div>
 
         <button

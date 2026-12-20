@@ -3,7 +3,13 @@ import { isIP } from "node:net";
 
 import { prisma } from "@/lib/prisma";
 
-type AuthAction = "sign-in" | "sign-up" | "access-request";
+type AuthAction =
+  | "sign-in"
+  | "sign-up"
+  | "access-request"
+  | "password-reset"
+  | "password-reset-confirm"
+  | "account-password";
 
 type RateLimitResult =
   | { status: "allowed" }
@@ -15,6 +21,9 @@ type BucketCount = { count: number; expiresAt: Date };
 const AUTH_RATE_LIMITS = {
   "sign-in": { emailLimit: 10, sourceLimit: 60, windowSeconds: 15 * 60 },
   "sign-up": { emailLimit: 5, sourceLimit: 20, windowSeconds: 60 * 60 },
+  "password-reset": { emailLimit: 5, sourceLimit: 20, windowSeconds: 60 * 60 },
+  "password-reset-confirm": { emailLimit: 10, sourceLimit: 30, windowSeconds: 15 * 60 },
+  "account-password": { emailLimit: 10, sourceLimit: 60, windowSeconds: 15 * 60 },
   "access-request": { emailLimit: 3, sourceLimit: 12, windowSeconds: 24 * 60 * 60 },
 } as const;
 
@@ -121,5 +130,16 @@ export async function checkAuthRateLimit(
   } catch (error) {
     console.error("Auth rate limit unavailable", error);
     return { status: "unavailable" };
+  }
+}
+
+/** Lets someone who just reset a forgotten password sign in straight away. */
+export async function clearSignInLimit(email: string) {
+  try {
+    await prisma.authRateLimit.deleteMany({
+      where: { key: hashBucketKey("sign-in", "email", email.trim().toLowerCase()) },
+    });
+  } catch (error) {
+    console.error("Sign-in limit could not be cleared", error);
   }
 }

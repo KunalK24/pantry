@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { RecipeInput } from "@/schemas/recipe";
+import { recipeImageFields } from "@/lib/recipe-image-version";
 import { Prisma } from "@/generated/prisma/client";
 
 const ingredientOrder = [
@@ -10,7 +11,7 @@ const ingredientOrder = [
 ] satisfies Prisma.RecipeIngredientOrderByWithRelationInput[];
 
 const recipeWithIngredients = {
-  image: { select: { recipeId: true } },
+  image: { select: { updatedAt: true } },
   ingredients: {
     orderBy: ingredientOrder,
     include: {
@@ -35,7 +36,7 @@ function flattenRecipe(recipe: CompleteRecipe) {
     isFavorite: recipe.isFavorite,
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
-    imageUrl: recipe.image ? `/api/recipes/${recipe.id}/image` : null,
+    ...recipeImageFields(recipe),
     ingredients: recipe.ingredients.map((recipeIngredient) => ({
       name: titleCaseIngredientName(recipeIngredient.ingredient.name),
       normalizedName: recipeIngredient.ingredient.normalizedName,
@@ -103,47 +104,42 @@ export async function createRecipe(userId: string, input: RecipeInput) {
   return flattenRecipe(recipe);
 }
 
-export async function listRecipes(userId: string) {
-  const recipes = await prisma.recipe.findMany({
-    where: {
-      userId,
-    },
-    orderBy: {
-      updatedAt: "desc",
-    },
+export const listedRecipeSelect = {
+  id: true,
+  name: true,
+  description: true,
+  mealType: true,
+  timeMinutes: true,
+  servings: true,
+  isFavorite: true,
+  updatedAt: true,
+  image: { select: { updatedAt: true } },
+  ingredients: {
+    orderBy: ingredientOrder,
     select: {
-      id: true,
-      name: true,
-      description: true,
-      mealType: true,
-      timeMinutes: true,
-      servings: true,
-      isFavorite: true,
-      updatedAt: true,
-      image: { select: { recipeId: true } },
-      ingredients: {
-        orderBy: ingredientOrder,
+      quantity: true,
+      unit: true,
+      brand: true,
+      modifiers: true,
+      packageQuantity: true,
+      packageUnit: true,
+      ingredient: {
         select: {
-          quantity: true,
-          unit: true,
-          brand: true,
-          modifiers: true,
-          packageQuantity: true,
-          packageUnit: true,
-          ingredient: {
-            select: {
-              name: true,
-              normalizedName: true,
-            },
-          },
+          name: true,
+          normalizedName: true,
         },
       },
     },
-  });
+  },
+} satisfies Prisma.RecipeSelect;
 
-  return recipes.map(({ ingredients, image, ...recipe }) => ({
+type ListedRecipeRow = Prisma.RecipeGetPayload<{ select: typeof listedRecipeSelect }>;
+export type ListedRecipe = ReturnType<typeof serializeListedRecipe>;
+
+export function serializeListedRecipe({ ingredients, image, ...recipe }: ListedRecipeRow) {
+  return {
     ...recipe,
-    imageUrl: image ? `/api/recipes/${recipe.id}/image` : null,
+    ...recipeImageFields({ id: recipe.id, image }),
     ingredients: ingredients.map((recipeIngredient) => ({
       name: titleCaseIngredientName(recipeIngredient.ingredient.name),
       normalizedName: recipeIngredient.ingredient.normalizedName,
@@ -154,7 +150,21 @@ export async function listRecipes(userId: string) {
       packageQuantity: recipeIngredient.packageQuantity,
       packageUnit: recipeIngredient.packageUnit,
     })),
-  }));
+  };
+}
+
+export async function listRecipes(userId: string) {
+  const recipes = await prisma.recipe.findMany({
+    where: {
+      userId,
+    },
+    orderBy: {
+      updatedAt: "desc",
+    },
+    select: listedRecipeSelect,
+  });
+
+  return recipes.map(serializeListedRecipe);
 }
 
 export async function getRecipeById(userId: string, id: string) {

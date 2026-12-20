@@ -1,6 +1,6 @@
 import type { RationalMultiplier } from "@/lib/grocery-list";
 
-type Occurrence = { recipeId: string; plannedServings: number | null };
+type Occurrence = { recipeId: string; plannedServings?: number | null };
 type RecipeYield = { id: string; servings?: number | null };
 
 function greatestCommonDivisor(left: bigint, right: bigint): bigint {

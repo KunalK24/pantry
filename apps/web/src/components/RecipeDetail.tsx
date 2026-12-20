@@ -2,6 +2,7 @@
 
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
+import { isRecipeDetail, recipeImagePath, type RecipeDetail as RecipeDetailData, type RecipeIngredient } from "@pantry/shared/recipe";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -11,27 +12,9 @@ import ActionIcon from "@/components/ActionIcon";
 import CookedMealAction from "@/components/CookedMealAction";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import IngredientAvailabilityNote from "@/components/IngredientAvailabilityNote";
-import { usePantryAvailability } from "@/hooks/usePantryAvailability";
-import { calculateIngredientAvailability } from "@/lib/grocery-list";
+import { useRecipeAvailability } from "@/hooks/useRecipeAvailability";
 import { addRecipeToGroceryList, listGroceryChoices, type GroceryListChoice } from "@/lib/recipe-grocery-handoff";
 import { formatLocalDate, getLocalWeekStart } from "@/lib/week";
-
-type Recipe = {
-  id: string;
-  name: string;
-  description: string | null;
-  instructions: string[];
-  imageUrl: string | null;
-  mealType: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
-  timeMinutes: number | null;
-  servings: number | null;
-  isFavorite: boolean;
-  ingredients: Array<{
-    name: string;
-    quantity: string | null;
-    unit: string | null;
-  }>;
-};
 
 const ABBREVIATED_UNITS: Readonly<Record<string, string>> = {
   tablespoon: "tbsp",
@@ -52,37 +35,11 @@ const ABBREVIATED_UNITS: Readonly<Record<string, string>> = {
   liters: "L",
 };
 
-function displayIngredientAmount(ingredient: Recipe["ingredients"][number]): string {
+function displayIngredientAmount(ingredient: RecipeIngredient): string {
   const unit = ingredient.unit?.trim() ?? "";
   return [ingredient.quantity?.trim(), ABBREVIATED_UNITS[unit.toLowerCase()] ?? unit]
     .filter(Boolean)
     .join(" ");
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return typeof value === "string" || value === null;
-}
-
-function isRecipe(value: unknown): value is Recipe {
-  return (
-    typeof value === "object" && value !== null &&
-    "id" in value && typeof value.id === "string" &&
-    "name" in value && typeof value.name === "string" &&
-    "description" in value && isNullableString(value.description) &&
-    "instructions" in value && Array.isArray(value.instructions) && value.instructions.every((step) => typeof step === "string") &&
-    "imageUrl" in value && isNullableString(value.imageUrl) &&
-    "mealType" in value && (value.mealType === null || ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(value.mealType as string)) &&
-    "timeMinutes" in value && (value.timeMinutes === null || (typeof value.timeMinutes === "number" && Number.isSafeInteger(value.timeMinutes) && value.timeMinutes > 0)) &&
-    "servings" in value && (value.servings === null || (typeof value.servings === "number" && Number.isSafeInteger(value.servings) && value.servings >= 1 && value.servings <= 10_000)) &&
-    "isFavorite" in value && typeof value.isFavorite === "boolean" &&
-    "ingredients" in value && Array.isArray(value.ingredients) &&
-    value.ingredients.every((ingredient) =>
-      typeof ingredient === "object" && ingredient !== null &&
-      "name" in ingredient && typeof ingredient.name === "string" &&
-      "quantity" in ingredient && isNullableString(ingredient.quantity) &&
-      "unit" in ingredient && isNullableString(ingredient.unit),
-    )
-  );
 }
 
 export default function RecipeDetail({ recipeId }: { recipeId: string }) {
@@ -96,7 +53,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       ? `/grocery-list?listId=${encodeURIComponent(searchParams.get("listId") ?? "")}`
       : "/recipes";
   const backLabel = backToPlanner ? "meal planner" : backToGroceryList ? "grocery list" : "recipe book";
-  const [recipe, setRecipe] = useState<Recipe | null>(() => peekClientCache(`/api/recipes/${recipeId}`, isRecipe));
+  const [recipe, setRecipe] = useState<RecipeDetailData | null>(() => peekClientCache(`/api/recipes/${recipeId}`, isRecipeDetail));
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [favoritePending, setFavoritePending] = useState(false);
@@ -109,10 +66,8 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [groceryMessage, setGroceryMessage] = useState<string | null>(null);
   const [groceryError, setGroceryError] = useState<string | null>(null);
   const [savedGroceryListId, setSavedGroceryListId] = useState<string | null>(null);
-  const pantry = usePantryAvailability();
-  const availability = recipe && pantry.items
-    ? calculateIngredientAvailability(recipe, pantry.items)
-    : null;
+  const pantry = useRecipeAvailability(recipeId);
+  const availability = pantry.ingredients;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,7 +83,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           return;
         }
 
-        if (!response.ok || !isRecipe(payload)) {
+        if (!response.ok || !isRecipeDetail(payload)) {
           throw new Error("Unable to load this recipe. Please try again.");
         }
 
@@ -167,7 +122,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         body: JSON.stringify({ isFavorite: !recipe.isFavorite }),
       });
       const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok || !isRecipe(payload)) {
+      if (!response.ok || !isRecipeDetail(payload)) {
         throw new Error("Unable to update favorite. Please try again.");
       }
       setRecipe(payload);
@@ -277,7 +232,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           ) : null}
 
           {recipe.imageUrl ? (
-            <Image alt={recipe.name} className="mt-8 aspect-[16/9] max-h-[32rem] w-full rounded-2xl object-cover" height={675} src={recipe.imageUrl} unoptimized width={1200} />
+            <Image alt={recipe.name} className="mt-8 aspect-[16/9] max-h-[32rem] w-full rounded-2xl object-cover" height={675} src={recipeImagePath(recipe) ?? recipe.imageUrl} unoptimized width={1200} />
           ) : null}
 
           <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
@@ -287,7 +242,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
                 <p className="mt-3 text-xs font-semibold text-[#8a6b2f]" role="alert">
                   Pantry availability could not be refreshed. <button className="underline" onClick={pantry.retry} type="button">Try again</button>
                 </p>
-              ) : !pantry.items ? (
+              ) : !pantry.ingredients ? (
                 <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
               ) : null}
               {recipe.ingredients.length ? (

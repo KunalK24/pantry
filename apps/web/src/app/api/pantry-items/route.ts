@@ -5,9 +5,12 @@ import {
 } from "@/lib/request-json";
 import { pantryItemInputSchema } from "@/schemas/pantry-item";
 import { requireAuth } from "@/lib/auth";
+import { InvalidPageCursorError } from "@/lib/page-cursor";
+import { pantryPageQuerySchema } from "@/schemas/list-page";
 import {
   createPantryItem,
   listPantryItems,
+  listPantryPage,
   PantryItemConflictError,
 } from "@/services/pantry-item-service";
 
@@ -31,11 +34,25 @@ export async function GET(request: Request) {
     return auth.response;
   }
 
+  const { view, ...filters } = Object.fromEntries(new URL(request.url).searchParams);
+  const query = pantryPageQuerySchema.safeParse(filters);
+
+  if (view !== undefined && (view !== "page" || !query.success)) {
+    return Response.json({ error: "Invalid pantry filters" }, { status: 400 });
+  }
+
   try {
+    if (view === "page" && query.success) {
+      return Response.json(await listPantryPage(auth.user.id, query.data));
+    }
+
     const items = await listPantryItems(auth.user.id);
 
     return Response.json({ items });
   } catch (error) {
+    if (error instanceof InvalidPageCursorError) {
+      return Response.json({ error: "Invalid pantry filters" }, { status: 400 });
+    }
     return internalServerErrorResponse(error);
   }
 }

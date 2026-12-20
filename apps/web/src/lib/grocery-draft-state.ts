@@ -1,40 +1,63 @@
-type RecipeOccurrence = { recipeId: string; source: "MANUAL" | "WEEKLY_PLAN"; plannedServings?: number | null };
-type DraftLine = { id: string; name: string; quantity: string; unit: string };
-type DraftLineState = {
-  quantity: string;
-  unit: string;
-  checked: boolean;
-  dismissed: boolean;
+import {
+  isManualGroceryItem, selectedPantryItemIds,
+  type GroceryItem, type GroceryPreview, type GroceryRecipe,
+} from "@pantry/shared/grocery";
+
+/** The list being edited. The server calculates its items; the user's own changes sit on top. */
+export type GroceryDraft = {
+  importedWeeklyPlanId: string | null;
+  recipes: GroceryRecipe[];
+  /** Pantry items the user added directly. Several can share one calculated line. */
+  pantryItemIds: string[];
+  items: GroceryItem[];
 };
 
-export function isOlderGroceryRevision(incoming: number | null, current: number | null) {
-  return incoming !== null && current !== null && incoming < current;
+export function draftFromPreview(preview: GroceryPreview, pantryItemIds?: string[]): GroceryDraft {
+  return { ...preview.snapshot, pantryItemIds: pantryItemIds ?? selectedPantryItemIds(preview.snapshot.items) };
+}
+
+export function countRecipes(recipes: GroceryRecipe[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { recipeId } of recipes) {
+    counts.set(recipeId, (counts.get(recipeId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** Only user-editable values belong in the dirty baseline. Calculated quantities do not. */
-export function groceryDraftFingerprint(
-  recipes: RecipeOccurrence[],
-  selectedPantryItemIds: string[],
-  lines: DraftLine[],
-  states: Record<string, DraftLineState>,
-) {
+/**
+ * Sets how many batches of a recipe the user added by hand, keeping every recipe in its place.
+ * New batches go after the recipe's last one, or at the end if it is new to the list.
+ */
+export function withManualRecipeCount(recipes: GroceryRecipe[], recipeId: string, count: number): GroceryRecipe[] {
+  const isManual = (entry: GroceryRecipe) => entry.source === "MANUAL" && entry.recipeId === recipeId;
+  const current = recipes.filter(isManual).length;
+  if (count > current) {
+    const added = Array.from({ length: count - current }, () => ({ recipeId, source: "MANUAL" as const, plannedServings: null }));
+    const last = recipes.findLastIndex(isManual);
+    const at = last < 0 ? recipes.length : last + 1;
+    return [...recipes.slice(0, at), ...added, ...recipes.slice(at)];
+  }
+  let toRemove = current - count;
+  // Remove the newest batches first.
+  return recipes.toReversed().filter((entry) => !(isManual(entry) && toRemove-- > 0)).toReversed();
+}
+
+export function groceryDraftFingerprint({ recipes, pantryItemIds, items }: GroceryDraft) {
   return JSON.stringify({
     recipes: recipes.map(({ recipeId, source, plannedServings }) =>
       `${source}:${recipeId}:${plannedServings ?? "batch"}`).sort(),
-    selectedPantryItemIds: [...selectedPantryItemIds].sort(),
-    items: lines.map((line) => {
-      const state = states[line.id];
-      return {
-        id: line.id,
-        manual: line.id.startsWith("custom:")
-          ? { name: line.name, quantity: line.quantity, unit: line.unit }
-          : null,
-        quantityOverride: state && state.quantity !== line.quantity ? state.quantity : null,
-        unitOverride: state && state.unit !== line.unit ? state.unit : null,
-        checked: state?.checked ?? false,
-        dismissed: state?.dismissed ?? false,
-      };
-    }).sort((a, b) => a.id.localeCompare(b.id)),
+    pantryItemIds: [...pantryItemIds].sort(),
+    items: items.map((item) => ({
+      id: item.lineKey,
+      manual: isManualGroceryItem(item)
+        ? { name: item.name, quantity: item.baseQuantity, unit: item.baseUnit }
+        : null,
+      quantityOverride: item.quantityOverride,
+      unitOverride: item.unitOverride,
+      checked: item.checked,
+      dismissed: item.dismissed,
+    })).sort((a, b) => a.id.localeCompare(b.id)),
   });
 }
 

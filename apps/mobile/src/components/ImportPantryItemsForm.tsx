@@ -1,3 +1,4 @@
+import { isPantryItem, type PantryItem } from "@pantry/shared/pantry";
 import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -5,7 +6,6 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View 
 import { ApiError, postJson } from "@/api/client";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { isPantryExtractionResponse, type PantrySuggestion } from "@/pantry/extraction";
-import { isPantryItem, type PantryItem } from "@/pantry/item";
 import { sansFont, serifFont } from "@/theme/typography";
 
 const IMPORT_TIMEOUT_MS = 100_000;

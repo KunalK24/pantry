@@ -1,17 +1,22 @@
+import { isPantryItem, isPantryPage, pantryLocations, type PantryItem, type PantryPage } from "@pantry/shared/pantry";
 import { useCallback, useRef, useState } from "react";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ApiError, deleteJson, getJson, peekJson } from "@/api/client";
+import { ApiError, deleteJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import AddPantryItemForm from "@/components/AddPantryItemForm";
 import EditPantryItemForm from "@/components/EditPantryItemForm";
 import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
-import { isPantryItem, isPantryResponse, pantryLocations, type PantryItem } from "@/pantry/item";
+import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
 import { formatPantryItemDescription } from "@/pantry/display";
+import { localDateKey } from "@/recipes/cooking";
 import { sansFont, serifFont } from "@/theme/typography";
+
+const PAGE_SIZE = 50;
+const itemsOf = (page: PantryPage) => page.items;
 
 function expirationLabel(expiresOn: string) {
   const [year, month, day] = expiresOn.split("-").map(Number);
@@ -21,12 +26,10 @@ function expirationLabel(expiresOn: string) {
 export default function PantryScreen({ session }: { session: Session }) {
   const { add } = useLocalSearchParams<{ add?: string }>();
   const { clearSession } = useAuth();
-  const [items, setItems] = useState<PantryItem[]>(() => peekJson("/api/pantry-items", isPantryResponse, session.token)?.items ?? []);
-  const [loading, setLoading] = useState(() => !peekJson("/api/pantry-items", isPantryResponse, session.token));
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string | null>(null);
-  const [expiryFilter, setExpiryFilter] = useState<"all" | "expiring" | "expired">("all");
+  const [expiryFilter, setExpiryFilter] = useState<"all" | "soon" | "expired">("all");
   const [showAddForm, setShowAddForm] = useState(false);
   const [showImportForm, setShowImportForm] = useState(false);
   const [editingItem, setEditingItem] = useState<PantryItem | null>(null);
@@ -40,49 +43,22 @@ export default function PantryScreen({ session }: { session: Session }) {
       setShowAddForm(true);
       router.setParams({ add: "" });
     }
-    let active = true;
-    setLoading(!peekJson("/api/pantry-items", isPantryResponse, session.token));
-    getJson("/api/pantry-items", isPantryResponse, session.token).then(
-      (result) => {
-        if (!active) return;
-        setItems(result.items);
-        setError(null);
-        setLoading(false);
-      },
-      (caught: unknown) => {
-        if (!active) return;
-        if (caught instanceof ApiError && caught.status === 401) {
-          clearSession();
-          return;
-        }
-        setError(caught instanceof Error ? caught.message : "Unable to load pantry items.");
-        setLoading(false);
-      },
-    );
-    return () => { active = false; };
-  }, [add, clearSession, session.token]));
+  }, [add]));
 
-  async function refresh() {
-    if (loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await getJson("/api/pantry-items", isPantryResponse, session.token, true);
-      setItems(result.items);
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) {
-        clearSession();
-        return;
-      }
-      setError(caught instanceof Error ? caught.message : "Unable to load pantry items.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const today = new Date();
+  const todayKey = localDateKey(today);
+  const cutoffKey = localDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3));
+  const search = useDebouncedValue(query).trim();
+  const path = `/api/pantry-items?view=page&today=${todayKey}${search ? `&q=${encodeURIComponent(search)}` : ""}${
+    locationFilter ? `&location=${encodeURIComponent(locationFilter)}` : ""}${expiryFilter === "all" ? "" : `&expiry=${expiryFilter}`}` as const;
+  const list = usePagedList({ path, pageSize: PAGE_SIZE, isPage: isPantryPage, itemsOf, token: session.token, onUnauthorized: clearSession });
+  const { items, loading, refresh } = list;
+  const error = actionError ?? list.error;
+  const counts = list.latest?.counts;
 
   function openEdit(item: PantryItem) {
     if (loading || editingItem || deletingId || showAddForm || showImportForm) return;
-    setError(null);
+    setActionError(null);
     setNotice(null);
     setEditSubmitting(false);
     setEditingItem(item);
@@ -92,11 +68,11 @@ export default function PantryScreen({ session }: { session: Session }) {
     if (deletingRef.current !== null) return;
     deletingRef.current = item.id;
     setDeletingId(item.id);
-    setError(null);
+    setActionError(null);
     setNotice(null);
     try {
       await deleteJson(`/api/pantry-items/${item.id}`, isPantryItem, session.token);
-      setItems((current) => current.filter((currentItem) => currentItem.id !== item.id));
+      list.updatePages((page) => ({ ...page, items: page.items.filter(({ id }) => id !== item.id) }));
       setNotice(`${item.name} deleted from your pantry.`);
       void refresh();
     } catch (caught) {
@@ -106,7 +82,7 @@ export default function PantryScreen({ session }: { session: Session }) {
         setNotice(`${item.name} is no longer in your pantry.`);
         void refresh();
       } else {
-        setError(caught instanceof Error ? caught.message : "Unable to delete this item.");
+        setActionError(caught instanceof Error ? caught.message : "Unable to delete this item.");
       }
     } finally {
       deletingRef.current = null;
@@ -122,36 +98,21 @@ export default function PantryScreen({ session }: { session: Session }) {
     ]);
   }
 
-  const locations = [...new Set(items.map((item) => item.location).filter((location): location is string => Boolean(location)))].sort();
-  const today = new Date();
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const expiryCutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3);
-  const cutoffKey = `${expiryCutoff.getFullYear()}-${String(expiryCutoff.getMonth() + 1).padStart(2, "0")}-${String(expiryCutoff.getDate()).padStart(2, "0")}`;
-  const expiredCount = items.filter((item) => item.expiresOn !== null && item.expiresOn < todayKey).length;
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const visibleItems = items.filter((item) =>
-    (!normalizedQuery || item.name.toLocaleLowerCase().includes(normalizedQuery) || item.brand?.toLocaleLowerCase().includes(normalizedQuery)) &&
-    (!locationFilter || item.location === locationFilter) &&
-    (expiryFilter === "all" || (item.expiresOn !== null && (expiryFilter === "expired"
-      ? item.expiresOn < todayKey : item.expiresOn >= todayKey && item.expiresOn <= cutoffKey))),
-  );
-  const groupedItems = new Map<string | null, PantryItem[]>();
-  for (const item of visibleItems) {
-    const location = item.location || null;
-    const group = groupedItems.get(location) ?? [];
-    group.push(item);
-    groupedItems.set(location, group);
+  const locations = Object.keys(counts?.byLocation ?? {}).sort((left, right) => {
+    const rank = (location: string) => {
+      const index = pantryLocations.findIndex((known) => known === location);
+      return index < 0 ? pantryLocations.length : index;
+    };
+    return rank(left) - rank(right) || left.localeCompare(right);
+  });
+  const expiredCount = counts?.expired ?? 0;
+  // Items arrive grouped by location, so sections only need to be split where it changes.
+  const sections: { title: string; data: PantryItem[] }[] = [];
+  for (const item of items) {
+    const title = item.location || "No location";
+    if (sections.at(-1)?.title !== title) sections.push({ title, data: [] });
+    sections.at(-1)?.data.push(item);
   }
-  const locationOrder = [
-    ...pantryLocations.filter((location) => groupedItems.has(location)),
-    ...[...groupedItems.keys()].filter((location): location is string =>
-      location !== null && !pantryLocations.some((known) => known === location)).sort(),
-    ...(groupedItems.has(null) ? [null] : []),
-  ];
-  const sections = locationOrder.map((location) => ({
-    title: location ?? "No location",
-    data: (groupedItems.get(location) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
-  }));
   const itemBusy = loading || showAddForm || showImportForm || editingItem !== null || deletingId !== null;
 
   return (
@@ -162,7 +123,10 @@ export default function PantryScreen({ session }: { session: Session }) {
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         onRefresh={() => void refresh()}
-        refreshing={loading}
+        refreshing={loading && !list.isStale}
+        onEndReached={() => { void list.loadMore(); }}
+        onEndReachedThreshold={1}
+        ListFooterComponent={list.loadingMore ? <ActivityIndicator accessibilityLabel="Loading more pantry items" color="#35644f" /> : undefined}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <View style={styles.header}>
@@ -193,9 +157,9 @@ export default function PantryScreen({ session }: { session: Session }) {
                 style={[styles.filter, expiryFilter === "expired" && styles.activeFilter]}>
                 <Text style={[styles.filterText, expiryFilter === "expired" && styles.activeFilterText]}>Expired ({expiredCount})</Text>
               </Pressable> : null}
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: expiryFilter === "expiring" }} onPress={() => { setExpiryFilter("expiring"); setLocationFilter(null); }}
-                style={[styles.filter, expiryFilter === "expiring" && styles.activeFilter]}>
-                <Text style={[styles.filterText, expiryFilter === "expiring" && styles.activeFilterText]}>Expiring soon</Text>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: expiryFilter === "soon" }} onPress={() => { setExpiryFilter("soon"); setLocationFilter(null); }}
+                style={[styles.filter, expiryFilter === "soon" && styles.activeFilter]}>
+                <Text style={[styles.filterText, expiryFilter === "soon" && styles.activeFilterText]}>Expiring soon</Text>
               </Pressable>
               {locations.map((location) => <Pressable key={location} accessibilityRole="button" accessibilityState={{ selected: locationFilter === location }}
                 onPress={() => { setLocationFilter((current) => current === location ? null : location); setExpiryFilter("all"); }} style={[styles.filter, locationFilter === location && styles.activeFilter]}>
@@ -208,7 +172,7 @@ export default function PantryScreen({ session }: { session: Session }) {
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           </View>
         }
-        ListEmptyComponent={!loading && !error ? <Text style={styles.empty}>{items.length === 0 ? "Your pantry is empty. Add an item above or import a photo of your groceries to get cooking ideas." : "No pantry items match these filters."}</Text> : undefined}
+        ListEmptyComponent={!loading && !error ? <Text style={styles.empty}>{counts?.total === 0 ? "Your pantry is empty. Add an item above or import a photo of your groceries to get cooking ideas." : "No pantry items match these filters."}</Text> : undefined}
         renderSectionHeader={({ section }) => <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.sectionRule} />
@@ -253,7 +217,6 @@ export default function PantryScreen({ session }: { session: Session }) {
                 token={session.token}
                 onUnauthorized={clearSession}
                 onCreated={(created, addAnother) => {
-                  setItems((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
                   if (!addAnother) setShowAddForm(false);
                   setNotice(`${created.name} added to your pantry.`);
                   void refresh();
@@ -262,10 +225,7 @@ export default function PantryScreen({ session }: { session: Session }) {
               {showImportForm ? <ImportPantryItemsForm
                 token={session.token}
                 onUnauthorized={clearSession}
-                onCreated={(created) => {
-                  setItems((current) => [...current, ...created].sort((a, b) => a.name.localeCompare(b.name)));
-                  void refresh();
-                }}
+                onCreated={() => { void refresh(); }}
               /> : null}
             </ScrollView>
           </KeyboardAvoidingView>
@@ -290,8 +250,7 @@ export default function PantryScreen({ session }: { session: Session }) {
                     void refresh();
                   }}
                   onSaved={(saved) => {
-                    setItems((current) => current.map((item) => item.id === saved.id ? saved : item)
-                      .sort((a, b) => a.name.localeCompare(b.name)));
+                    list.updatePages((page) => ({ ...page, items: page.items.map((item) => item.id === saved.id ? saved : item) }));
                     setEditingItem(null);
                     setNotice(`${saved.name} updated.`);
                     void refresh();

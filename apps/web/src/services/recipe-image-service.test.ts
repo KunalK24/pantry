@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 
@@ -16,13 +17,19 @@ vi.mock("@/services/recipe-url-acquisition-service", async (importOriginal) => (
 vi.mock("node:https", () => ({ default: { request: requestImage } }));
 vi.mock("node:http", () => ({ default: { request: requestImage } }));
 
-import { RecipeImageError, saveImportedRecipeImage, validateImage } from "./recipe-image-service";
+import { RecipeImageError, saveImportedRecipeImage, saveRecipeImage, validateImage } from "./recipe-image-service";
 
 const userId = "cm12345678901234567890123";
 const recipeId = "cm22345678901234567890123";
 const jobId = "cm32345678901234567890123";
 const dishUrl = "https://example.com/dish.jpg";
-const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+const jpeg = await sharp({ create: { width: 1600, height: 900, channels: 3, background: "#c0503a" } }).jpeg().toBuffer();
+/** Detail that does not compress away, like a real photo. */
+function noisyPixels(width: number, height: number) {
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let index = 0; index < pixels.length; index++) {pixels[index] = (index * 7919 + (index >> 9) * 31) % 251;}
+  return sharp(pixels, { raw: { width, height, channels: 3 } });
+}
 const draft = { name: "Dish", instructions: ["Cook it."], ingredients: [{ name: "Food", quantity: "1" }] };
 
 type MockIncoming = EventEmitter & { headers: Record<string, string>; statusCode: number; destroy: () => void };
@@ -55,7 +62,7 @@ beforeEach(() => {
   findRecipe.mockResolvedValue({ id: recipeId });
   findJob.mockResolvedValue({ resultJson: { draft, imageCandidate: { kind: "source_url", url: dishUrl } } });
   pinAddress.mockResolvedValue({ address: "93.184.215.14", family: 4 });
-  upsertImage.mockResolvedValue({});
+  upsertImage.mockResolvedValue({ updatedAt: new Date(36) });
 });
 
 describe("recipe image validation", () => {
@@ -109,13 +116,13 @@ describe("imported recipe image storage", () => {
     });
     respond(200, { "content-type": "image/jpeg", "content-length": String(jpeg.length) });
 
-    await expect(saveImportedRecipeImage(userId, recipeId, jobId)).resolves.toBe(`/api/recipes/${recipeId}/image`);
+    await expect(saveImportedRecipeImage(userId, recipeId, jobId)).resolves.toEqual({ imageUrl: `/api/recipes/${recipeId}/image`, imageVersion: "10" });
   });
 
   it("pins each redirect target and stores the verified bytes", async () => {
     respond(302, { location: "https://images.example.com/final.jpg" });
     respond(200, { "content-type": "image/jpeg", "content-length": String(jpeg.length) });
-    await expect(saveImportedRecipeImage(userId, recipeId, jobId)).resolves.toBe(`/api/recipes/${recipeId}/image`);
+    await expect(saveImportedRecipeImage(userId, recipeId, jobId)).resolves.toEqual({ imageUrl: `/api/recipes/${recipeId}/image`, imageVersion: "10" });
     expect(pinAddress.mock.calls.map(([url]) => url.href)).toEqual([dishUrl, "https://images.example.com/final.jpg"]);
     expect(requestImage).toHaveBeenCalledTimes(2);
     const firstLookup = requestImage.mock.calls[0][1].lookup;
@@ -125,8 +132,9 @@ describe("imported recipe image storage", () => {
     expect(addresses).toEqual([{ address: "93.184.215.14", family: 4 }]);
     expect(upsertImage).toHaveBeenCalledWith({
       where: { recipeId },
-      create: { recipeId, data: Uint8Array.from(jpeg), mimeType: "image/jpeg" },
-      update: { data: Uint8Array.from(jpeg), mimeType: "image/jpeg" },
+      create: { recipeId, data: Uint8Array.from(jpeg), mimeType: "image/jpeg", thumbnail: expect.any(Uint8Array) },
+      update: { data: Uint8Array.from(jpeg), mimeType: "image/jpeg", thumbnail: expect.any(Uint8Array) },
+      select: { updatedAt: true },
     });
   });
 
@@ -143,6 +151,42 @@ describe("imported recipe image storage", () => {
     expect(upsertImage).not.toHaveBeenCalled();
     respond(200, { "content-type": "image/png", "content-length": String(jpeg.length) });
     await expect(saveImportedRecipeImage(userId, recipeId, jobId)).rejects.toMatchObject({ code: "invalid_image" });
+    expect(upsertImage).not.toHaveBeenCalled();
+  });
+});
+
+describe("recipe photo thumbnails", () => {
+  it("stores a small WebP copy next to the photo", async () => {
+    await saveRecipeImage(userId, recipeId, jpeg, "image/jpeg");
+    const { thumbnail } = upsertImage.mock.calls[0][0].create;
+    const metadata = await sharp(thumbnail).metadata();
+    expect(metadata).toMatchObject({ format: "webp", width: 640, height: 360 });
+    expect(thumbnail.length).toBeLessThan(jpeg.length);
+  });
+
+  it("keeps no copy of a photo that is already small", async () => {
+    const small = await noisyPixels(300, 400).jpeg({ quality: 40 }).toBuffer();
+    await saveRecipeImage(userId, recipeId, small, "image/jpeg");
+    expect(upsertImage.mock.calls[0][0].create.thumbnail).toBeNull();
+  });
+
+  it("does not enlarge a small photo whose copy is still worth keeping", async () => {
+    const small = await noisyPixels(300, 400).jpeg({ quality: 95 }).toBuffer();
+    await saveRecipeImage(userId, recipeId, small, "image/jpeg");
+    expect(await sharp(upsertImage.mock.calls[0][0].create.thumbnail).metadata()).toMatchObject({ width: 300, height: 400 });
+  });
+
+  it("turns a photo upright from its camera orientation", async () => {
+    // Orientation 6 means the camera was turned a quarter, so the stored pixels are sideways.
+    const sideways = await sharp({ create: { width: 800, height: 400, channels: 3, background: "#000" } })
+      .jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    await saveRecipeImage(userId, recipeId, sideways, "image/jpeg");
+    expect(await sharp(upsertImage.mock.calls[0][0].create.thumbnail).metadata()).toMatchObject({ width: 320, height: 640 });
+  });
+
+  it("rejects a file that only starts like a photo, without storing it", async () => {
+    await expect(saveRecipeImage(userId, recipeId, Buffer.from([0xff, 0xd8, 0xff, 0x00]), "image/jpeg"))
+      .rejects.toMatchObject({ code: "invalid_image" });
     expect(upsertImage).not.toHaveBeenCalled();
   });
 });

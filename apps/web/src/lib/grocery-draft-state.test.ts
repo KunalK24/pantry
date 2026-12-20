@@ -1,68 +1,69 @@
+import type { GroceryItem } from "@pantry/shared/grocery";
 import { describe, expect, it } from "vitest";
 
-import { groceryDraftFingerprint, isOlderGroceryRevision, withSavedGroceryCheck } from "./grocery-draft-state";
+import { countRecipes, groceryDraftFingerprint, withManualRecipeCount, withSavedGroceryCheck, type GroceryDraft } from "./grocery-draft-state";
 
-const recipes = [{ recipeId: "recipe-1", source: "MANUAL" as const }];
+function item(values: Partial<GroceryItem> = {}): GroceryItem {
+  return {
+    lineKey: "ingredient-1", name: "Flour", baseQuantity: "2", baseUnit: "cups",
+    quantityOverride: null, unitOverride: null, checked: false, dismissed: false, pantryItemId: null, ...values,
+  };
+}
+
+function draft(values: Partial<GroceryDraft> = {}): GroceryDraft {
+  return { importedWeeklyPlanId: null, recipes: [{ recipeId: "recipe-1", source: "MANUAL" }], pantryItemIds: [], items: [item()], ...values };
+}
 
 describe("grocery draft changes", () => {
   it("does not mark recalculated pantry quantities as an edit", () => {
-    const before = groceryDraftFingerprint(recipes, ["pantry-1"], [
-      { id: "ingredient-1", name: "Flour", quantity: "2", unit: "cups" },
-    ], {});
-    const after = groceryDraftFingerprint(recipes, ["pantry-1"], [
-      { id: "ingredient-1", name: "Flour", quantity: "1", unit: "cup" },
-    ], {});
-
-    expect(after).toBe(before);
+    expect(groceryDraftFingerprint(draft({ items: [item({ baseQuantity: "1", baseUnit: "cup" })] })))
+      .toBe(groceryDraftFingerprint(draft()));
   });
 
   it("recognizes a reverted quantity and checkbox as clean", () => {
-    const lines = [{ id: "ingredient-1", name: "Flour", quantity: "2", unit: "cups" }];
-    const initial = groceryDraftFingerprint(recipes, [], lines, {});
-    const edited = groceryDraftFingerprint(recipes, [], lines, {
-      "ingredient-1": { quantity: "3", unit: "cups", checked: true, dismissed: false },
-    });
-    const reverted = groceryDraftFingerprint(recipes, [], lines, {
-      "ingredient-1": { quantity: "2", unit: "cups", checked: false, dismissed: false },
-    });
-
-    expect(edited).not.toBe(initial);
-    expect(reverted).toBe(initial);
+    const initial = groceryDraftFingerprint(draft());
+    expect(groceryDraftFingerprint(draft({ items: [item({ quantityOverride: "3", checked: true })] }))).not.toBe(initial);
+    expect(groceryDraftFingerprint(draft({ items: [item({ quantityOverride: null, checked: false })] }))).toBe(initial);
   });
 
-  it("tracks manual items and recipe selections", () => {
-    const initial = groceryDraftFingerprint([], [], [], {});
-    expect(groceryDraftFingerprint([], [], [
-      { id: "custom:1", name: "Milk", quantity: "1", unit: "carton" },
-    ], {})).not.toBe(initial);
-    expect(groceryDraftFingerprint(recipes, [], [], {})).not.toBe(initial);
-  });
-
-  it("tracks changed planned servings even when the recipe count stays the same", () => {
-    const before = groceryDraftFingerprint([
-      { recipeId: "recipe-1", source: "WEEKLY_PLAN", plannedServings: 2 },
-    ], [], [], {});
-    const after = groceryDraftFingerprint([
-      { recipeId: "recipe-1", source: "WEEKLY_PLAN", plannedServings: 4 },
-    ], [], [], {});
-    expect(after).not.toBe(before);
-  });
-
-  it("ignores a detail response started before a successful save", () => {
-    expect(isOlderGroceryRevision(1, 2)).toBe(true);
-    expect(isOlderGroceryRevision(2, 2)).toBe(false);
-    expect(isOlderGroceryRevision(3, 2)).toBe(false);
+  it("tracks manual items, recipes, pantry picks, and planned servings", () => {
+    const initial = groceryDraftFingerprint(draft());
+    const planned = (plannedServings: number) =>
+      groceryDraftFingerprint(draft({ recipes: [{ recipeId: "recipe-1", source: "WEEKLY_PLAN", plannedServings }] }));
+    expect(groceryDraftFingerprint(draft({ items: [item(), item({ lineKey: "custom:1", name: "Milk" })] }))).not.toBe(initial);
+    expect(groceryDraftFingerprint(draft({ recipes: [] }))).not.toBe(initial);
+    expect(groceryDraftFingerprint(draft({ pantryItemIds: ["pantry-1"] }))).not.toBe(initial);
+    expect(planned(2)).not.toBe(planned(4));
   });
 
   it("clears a saved check while retaining an unsaved quantity edit", () => {
-    const lines = [{ id: "ingredient-1", name: "Flour", quantity: "2", unit: "cups" }];
-    const initial = groceryDraftFingerprint(recipes, [], lines, {});
-    const checkedBaseline = withSavedGroceryCheck(initial, "ingredient-1", true);
-    expect(groceryDraftFingerprint(recipes, [], lines, {
-      "ingredient-1": { quantity: "2", unit: "cups", checked: true, dismissed: false },
-    })).toBe(checkedBaseline);
-    expect(groceryDraftFingerprint(recipes, [], lines, {
-      "ingredient-1": { quantity: "3", unit: "cups", checked: true, dismissed: false },
-    })).not.toBe(checkedBaseline);
+    const baseline = withSavedGroceryCheck(groceryDraftFingerprint(draft()), "ingredient-1", true);
+    expect(groceryDraftFingerprint(draft({ items: [item({ checked: true })] }))).toBe(baseline);
+    expect(groceryDraftFingerprint(draft({ items: [item({ checked: true, quantityOverride: "3" })] }))).not.toBe(baseline);
+  });
+
+  it("counts repeated recipes as separate batches", () => {
+    expect(countRecipes([
+      { recipeId: "pasta", source: "MANUAL" },
+      { recipeId: "pasta", source: "WEEKLY_PLAN", plannedServings: 2 },
+    ]).get("pasta")).toBe(2);
+  });
+});
+
+describe("changing recipe batches", () => {
+  const manual = (recipeId: string) => ({ recipeId, source: "MANUAL" as const, plannedServings: null });
+  const planned = (recipeId: string) => ({ recipeId, source: "WEEKLY_PLAN" as const, plannedServings: 2 });
+  const order = (recipes: { recipeId: string; source: string }[]) => recipes.map(({ recipeId, source }) => `${recipeId}:${source[0]}`);
+  const list = [manual("a"), planned("b"), manual("c"), manual("a"), manual("d")];
+
+  it("keeps every recipe in its place when adding a batch", () => {
+    expect(order(withManualRecipeCount(list, "c", 2))).toEqual(["a:M", "b:W", "c:M", "c:M", "a:M", "d:M"]);
+    expect(order(withManualRecipeCount(list, "e", 1))).toEqual([...order(list), "e:M"]);
+  });
+
+  it("removes the newest batches and leaves planned meals alone", () => {
+    expect(order(withManualRecipeCount(list, "a", 1))).toEqual(["a:M", "b:W", "c:M", "d:M"]);
+    expect(order(withManualRecipeCount(list, "b", 0))).toEqual(order(list));
+    expect(withManualRecipeCount(list, "a", 2)).toEqual(list);
   });
 });

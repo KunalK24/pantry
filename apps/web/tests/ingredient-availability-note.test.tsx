@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import IngredientAvailabilityNote from "@/components/IngredientAvailabilityNote";
-import type { IngredientAvailability } from "@/lib/grocery-list";
+import type { IngredientAvailability } from "@pantry/shared/recipe";
 
 const base: IngredientAvailability = {
   index: 0,

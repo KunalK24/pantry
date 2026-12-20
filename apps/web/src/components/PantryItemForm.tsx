@@ -86,31 +86,14 @@ export default function PantryItemForm(
     if (mode !== "create") {return;}
     const controller = new AbortController();
     async function loadSuggestions() {
-      const results = await Promise.allSettled([
-        clientFetch("/api/pantry-items", { signal: controller.signal }),
-        clientFetch("/api/recipes", { signal: controller.signal }),
-      ]);
-      if (controller.signal.aborted) {return;}
-      const names = new Map<string, string>();
-      for (const [index, result] of results.entries()) {
-        if (result.status !== "fulfilled" || !result.value.ok) {continue;}
-        const payload: unknown = await result.value.json().catch(() => null);
-        if (!payload || typeof payload !== "object") {continue;}
-        const list = index === 0 && "items" in payload ? payload.items : index === 1 && "recipes" in payload ? payload.recipes : null;
-        if (!Array.isArray(list)) {continue;}
-        for (const item of list) {
-          const candidates = index === 0 ? [item] : item && typeof item === "object" && Array.isArray(item.ingredients) ? item.ingredients : [];
-          for (const candidate of candidates) {
-            if (candidate && typeof candidate === "object" && typeof candidate.name === "string") {
-              const suggested = candidate.name.trim();
-              if (suggested) {names.set(suggested.toLocaleLowerCase(), suggested);}
-            }
-          }
-        }
+      const response = await clientFetch("/api/ingredient-names", { signal: controller.signal });
+      const payload: unknown = response.ok ? await response.json() : null;
+      if (!controller.signal.aborted && typeof payload === "object" && payload !== null && "names" in payload && Array.isArray(payload.names)) {
+        setNameSuggestions(payload.names.filter((suggestion) => typeof suggestion === "string"));
       }
-      if (!controller.signal.aborted) {setNameSuggestions([...names.values()].sort((a, b) => a.localeCompare(b)).slice(0, 300));}
     }
-    void loadSuggestions();
+    // Suggestions are optional, so the form still works without them.
+    void loadSuggestions().catch(() => undefined);
     return () => controller.abort();
   }, [mode]);
 

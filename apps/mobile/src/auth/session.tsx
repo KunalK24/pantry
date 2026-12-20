@@ -15,6 +15,7 @@ type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, inviteToken: string) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: (password: string) => Promise<void>;
   clearSession: () => void;
 };
 
@@ -178,8 +179,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function deleteAccount(password: string) {
+    if (!session) return;
+    // Large accounts can take longer than an ordinary request.
+    await postNoContent("/api/account/delete", session.token, { password }, 40_000);
+    clearApiCache();
+    clearRecipeImportWork();
+    let notice: SignOutNotice = { kind: "confirmed", message: "Your account and its data have been deleted." };
+    try {
+      await writeStoredSession(null);
+    } catch {
+      notice = {
+        kind: "unconfirmed",
+        message: "Your account was deleted, but the saved sign-in could not be removed from this device.",
+      };
+    }
+    setSignOutNotice(notice);
+    setSession(null);
+  }
+
   return (
-    <AuthContext.Provider value={{ session, signOutNotice, signIn, signUp, signOut, clearSession }}>
+    <AuthContext.Provider value={{ session, signOutNotice, signIn, signUp, signOut, deleteAccount, clearSession }}>
       {children}
     </AuthContext.Provider>
   );

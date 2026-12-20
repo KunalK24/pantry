@@ -1,29 +1,13 @@
 "use client";
 
+import { recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
 import { useEffect, useRef, useState } from "react";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
-import { usePantryAvailability } from "@/hooks/usePantryAvailability";
-import { calculateIngredientAvailability } from "@/lib/grocery-list";
-
-export type MealPlannerRecipe = {
-  id: string;
-  name: string;
-  mealType: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
-  updatedAt: string;
-  imageUrl: string | null;
-  timeMinutes: number | null;
-  servings: number | null;
-  ingredients: Array<{
-    name: string;
-    quantity: string | null;
-    unit: string | null;
-  }>;
-};
 
 type MealRecipeDialogProps = {
   dayLabel: string;
   open: boolean;
-  recipes: MealPlannerRecipe[];
+  recipes: RecipeSummary[];
   onAdd: (recipeId: string) => void;
   onClose: () => void;
 };
@@ -41,7 +25,6 @@ export default function MealRecipeDialog({
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [search, setSearch] = useState("");
   const [mealType, setMealType] = useState("all");
-  const pantry = usePantryAvailability(open);
   const filteredRecipes = recipes.filter((recipe) =>
     recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) &&
     (mealType === "all" || recipe.mealType === mealType),
@@ -154,13 +137,6 @@ export default function MealRecipeDialog({
             <option value="snack">Snack</option>
             <option value="dessert">Dessert</option>
           </select>
-          {pantry.error ? (
-            <p className="mt-3 text-xs font-semibold text-[#8a6b2f]" role="alert">
-              Pantry availability could not be refreshed. <button className="underline" onClick={pantry.retry} type="button">Try again</button>
-            </p>
-          ) : !pantry.items ? (
-            <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
-          ) : null}
           {filteredRecipes.length === 0 ? (
             <p className="py-6 text-sm text-[#6f7a71]" role="status">
               {recipes.length === 0
@@ -169,25 +145,22 @@ export default function MealRecipeDialog({
             </p>
           ) : (
             <ul className="mt-4 space-y-3">
-              {filteredRecipes.map((recipe) => {
-                const availability = pantry.items ? calculateIngredientAvailability(recipe, pantry.items) : null;
-                const availableCount = availability?.filter((row) => row.status === "full").length ?? 0;
-                return (
+              {filteredRecipes.map((recipe) => (
                 <li
                   className="flex items-center gap-3 rounded-xl border border-[#e5e1d8] bg-white p-3"
                   key={recipe.id}
                 >
-                  <RecipeThumbnail className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
+                  <RecipeThumbnail className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipeImagePath(recipe, "thumb")} name={recipe.name} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-[#24342b]">
                       {recipe.name}
                     </p>
                     <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-[#78837b]">
                       {recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}
-                      <span>{recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}</span>
+                      <span>{recipe.ingredientCount} {recipe.ingredientCount === 1 ? "ingredient" : "ingredients"}</span>
                     </p>
-                    {availability && recipe.ingredients.length > 0 ? (
-                      <p className="mt-1 text-xs font-bold text-[#35644f]">{availableCount}/{availability.length} ingredients available</p>
+                    {recipe.ingredientCount > 0 ? (
+                      <p className="mt-1 text-xs font-bold text-[#35644f]">{recipe.availability.available}/{recipe.availability.total} ingredients available</p>
                     ) : null}
                   </div>
                   <button
@@ -198,7 +171,7 @@ export default function MealRecipeDialog({
                     Add
                   </button>
                 </li>
-              );})}
+              ))}
             </ul>
           )}
         </div>

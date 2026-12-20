@@ -6,6 +6,9 @@ import {
 import { createRecipe, listRecipes } from "@/services/recipe-service";
 import { recipeInputSchema } from "@/schemas/recipe";
 import { requireAuth } from "@/lib/auth";
+import { InvalidPageCursorError } from "@/lib/page-cursor";
+import { recipeSummaryQuerySchema } from "@/schemas/list-page";
+import { listRecipeSummaries } from "@/services/recipe-summary-service";
 
 export async function POST(request: Request) {
   const auth = await requireAuth(request);
@@ -76,11 +79,25 @@ export async function GET(request: Request) {
     return auth.response;
   }
 
+  const { view, ...filters } = Object.fromEntries(new URL(request.url).searchParams);
+  const query = recipeSummaryQuerySchema.safeParse(filters);
+
+  if (view !== undefined && (view !== "summary" || !query.success)) {
+    return Response.json({ error: "Invalid recipe filters" }, { status: 400 });
+  }
+
   try {
+    if (view === "summary" && query.success) {
+      return Response.json(await listRecipeSummaries(auth.user.id, query.data));
+    }
+
     const recipes = await listRecipes(auth.user.id);
 
     return Response.json({ recipes });
   } catch (error) {
+    if (error instanceof InvalidPageCursorError) {
+      return Response.json({ error: "Invalid recipe filters" }, { status: 400 });
+    }
     console.error(error);
     return Response.json(
       {

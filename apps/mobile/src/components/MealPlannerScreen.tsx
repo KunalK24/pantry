@@ -1,3 +1,4 @@
+import { isRecipeSummaryPage, type RecipeMealType, type RecipeSummary } from "@pantry/shared/recipe";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -7,8 +8,9 @@ import { ApiError, getJson, peekJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
 import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, mealSlots, shiftCalendarDate, type MealSlot, type WeeklyPlan } from "@/meal-planner/plan";
-import { availabilityNote, isPantryRecipeRecommendationsResponse, isReadyToCook, type PantryRecipeRecommendationsResponse } from "@/recipes/recommendations";
-import { filterRecipes, formatMealType, isRecipeList, type RecipeSummary } from "@/recipes/recipe";
+import { availabilityNote } from "@/recipes/availability";
+import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
+import { formatMealType, recipeListPath, recipesOf } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
 function formatWeekRange(weekStart: string) {
@@ -66,16 +68,13 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   const [planError, setPlanError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson("/api/recipes", isRecipeList, session.token)?.recipes ?? []);
-  const [recipesLoading, setRecipesLoading] = useState(() => !peekJson("/api/recipes", isRecipeList, session.token));
+  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson(recipeListPath(), isRecipeSummaryPage, session.token)?.recipes ?? []);
+  const [recipesLoading, setRecipesLoading] = useState(() => !peekJson(recipeListPath(), isRecipeSummaryPage, session.token));
   const [recipesError, setRecipesError] = useState<string | null>(null);
-  const [availability, setAvailability] = useState<PantryRecipeRecommendationsResponse | null>(() =>
-    peekJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token));
-  const [availabilityError, setAvailabilityError] = useState(false);
   const [recipeAttempt, setRecipeAttempt] = useState(0);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [query, setQuery] = useState("");
-  const [pickerMealType, setPickerMealType] = useState<RecipeSummary["mealType"]>(null);
+  const [pickerMealType, setPickerMealType] = useState<RecipeMealType | null>(null);
   const [duplicateMealKey, setDuplicateMealKey] = useState<string | null>(null);
   const [duplicateDays, setDuplicateDays] = useState<number[]>([]);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
@@ -148,7 +147,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
 
   useEffect(() => {
     let active = true;
-    getJson("/api/recipes", isRecipeList, session.token, recipeAttempt > 0).then(
+    getJson(recipeListPath(), isRecipeSummaryPage, session.token, recipeAttempt > 0).then(
       ({ recipes: loaded }) => {
         if (!active) return;
         setRecipes(loaded);
@@ -164,23 +163,6 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
     );
     return () => { active = false; };
   }, [clearSession, recipeAttempt, session.token]);
-
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    void getJson("/api/recipe-recommendations", isPantryRecipeRecommendationsResponse, session.token, recipeAttempt > 0).then(
-      (result) => {
-        if (!active) return;
-        setAvailability(result);
-        setAvailabilityError(false);
-      },
-      (caught: unknown) => {
-        if (!active) return;
-        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-        setAvailabilityError(true);
-      },
-    );
-    return () => { active = false; };
-  }, [clearSession, recipeAttempt, session.token]));
 
   function changeWeek(amount: number) {
     if (savingRef.current) return;
@@ -224,27 +206,29 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
     }
   }
 
-  function addMeal(recipeId: string) {
+  function addMeal(recipe: RecipeSummary) {
     if (!picker || savingRef.current || meals.length >= 70) return;
-    addMealToSlot(recipeId, picker.dayOffset, picker.mealSlot);
+    // The picker can show a recipe that was saved after this screen loaded.
+    if (!recipesById.has(recipe.id)) setRecipes((current) => [...current, recipe]);
+    addMealToSlot(recipe.id, recipe.name, picker.dayOffset, picker.mealSlot);
     setPicker(null);
     setQuery("");
     setPickerMealType(null);
   }
 
-  function addMealToSlot(recipeId: string, dayOffset: number, mealSlot: MealSlot) {
+  function addMealToSlot(recipeId: string, recipeName: string, dayOffset: number, mealSlot: MealSlot) {
     setMeals((current) => [...current, { key: `new-${nextKey.current++}`, recipeId, dayOffset, mealSlot, plannedServings: "" }]);
     setDirty(true);
     dirtyRef.current = true;
     setSaveError(null);
     setJustSaved(false);
-    const recipeName = recipes.find((recipe) => recipe.id === recipeId)?.name ?? "Recipe";
     setPlacementNotice(`${recipeName} added to ${mealSlot} on ${formatDayLabel(weekStart, dayOffset)}. Save your plan to keep it.`);
   }
 
   function openPicker(dayOffset: number, mealSlot: MealSlot) {
-    if (quickRecipeId && recipes.some((recipe) => recipe.id === quickRecipeId)) {
-      addMealToSlot(quickRecipeId, dayOffset, mealSlot);
+    const chosen = quickRecipeId ? recipes.find((recipe) => recipe.id === quickRecipeId) : undefined;
+    if (chosen) {
+      addMealToSlot(chosen.id, chosen.name, dayOffset, mealSlot);
       dismissQuickRecipe();
       return;
     }
@@ -370,7 +354,10 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   }
 
   const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  const matches = filterRecipes(recipes, query).filter((recipe) => !pickerMealType || recipe.mealType === pickerMealType);
+  const picks = usePagedList({
+    path: recipeListPath({ query: useDebouncedValue(query), mealType: pickerMealType }), pageSize: 30, isPage: isRecipeSummaryPage,
+    itemsOf: recipesOf, token: session.token, onUnauthorized: clearSession, enabled: picker !== null,
+  });
   const duplicateSource = meals.find((meal) => meal.key === duplicateMealKey);
   const quickRecipe = recipes.find((recipe) => recipe.id === quickRecipeId);
   const canEdit = loadedWeek === weekStart && !loading && !saving;
@@ -543,7 +530,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
           <TextInput accessibilityLabel="Search recipes to plan" onChangeText={setQuery} placeholder="Search recipes" style={styles.search} value={query} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterStrip} accessibilityLabel="Filter recipes by meal type">
             {[null, "breakfast", "lunch", "dinner", "snack", "dessert"].map((type) => {
-              const mealType = type as RecipeSummary["mealType"];
+              const mealType = type as RecipeMealType | null;
               const selected = pickerMealType === mealType;
               return <Pressable key={type ?? "all"} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setPickerMealType(mealType)}
                 style={[styles.filterButton, selected && styles.selectedFilterButton]}>
@@ -551,29 +538,28 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
               </Pressable>;
             })}
           </ScrollView>
-          {recipesLoading ? <ActivityIndicator color="#35644f" /> : null}
-          {recipesError ? <Text accessibilityRole="alert" style={styles.error}>{recipesError}</Text> : null}
-          {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
-          {recipesError ? <Pressable accessibilityRole="button" onPress={() => { setRecipesLoading(true); setRecipeAttempt((value) => value + 1); }} style={styles.smallButton}><Text style={styles.buttonText}>Retry recipes</Text></Pressable> : null}
+          {picks.loading ? <ActivityIndicator color="#35644f" /> : null}
+          {picks.error ? <Text accessibilityRole="alert" style={styles.error}>{picks.error}</Text> : null}
+          {picks.error ? <Pressable accessibilityRole="button" onPress={() => void picks.refresh()} style={styles.smallButton}><Text style={styles.buttonText}>Retry recipes</Text></Pressable> : null}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.recipeResults}>
-            {!recipesLoading && !recipesError && matches.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
-            {!recipesLoading && !recipesError ? matches.slice(0, 30).map((recipe) => {
-              const rows = availability?.ingredientAvailabilityByRecipe[recipe.id];
-              const needs = rows?.filter((row) => row.status !== "full") ?? [];
-              return <Pressable key={recipe.id} accessibilityRole="button" onPress={() => addMeal(recipe.id)} style={styles.recipeChoice}>
+            {!picks.loading && !picks.error && picks.items.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
+            {picks.items.map((recipe) => {
+              const { isReady, available, total, needs } = recipe.availability;
+              const uncovered = total - available;
+              return <Pressable key={recipe.id} accessibilityRole="button" onPress={() => addMeal(recipe)} style={styles.recipeChoice}>
                 <RecipeCover recipe={recipe} token={session.token} />
                 <View style={styles.recipeChoiceBody}>
                   <Text style={styles.mealName}>{recipe.name}</Text>
-                  {rows ? <Text style={styles.recipeAvailability}>
-                    {isReadyToCook(rows) ? "Ready to cook" : `${rows.filter((row) => row.status === "full").length}/${rows.length} ingredients available`}
-                  </Text> : null}
-                  {needs.slice(0, 2).map((row) => <Text key={row.index} style={styles.recipeNeed} numberOfLines={1}>{row.name}: {availabilityNote(row)}</Text>)}
-                  {needs.length > 2 ? <Text style={styles.recipeNeed}>+{needs.length - 2} more to check</Text> : null}
+                  <Text style={styles.recipeAvailability}>{isReady ? "Ready to cook" : `${available}/${total} ingredients available`}</Text>
+                  {needs.map((row) => <Text key={row.index} style={styles.recipeNeed} numberOfLines={1}>{row.name}: {availabilityNote(row)}</Text>)}
+                  {uncovered > needs.length ? <Text style={styles.recipeNeed}>+{uncovered - needs.length} more to check</Text> : null}
                 </View>
                 <Text style={styles.addText}>+</Text>
               </Pressable>;
-            }) : null}
-            {matches.length > 30 ? <Text style={styles.muted}>Showing 30 recipes. Search to narrow the list.</Text> : null}
+            })}
+            {picks.latest?.nextCursor ? <Pressable accessibilityRole="button" disabled={picks.loadingMore} onPress={() => void picks.loadMore()} style={styles.smallButton}>
+              <Text style={styles.buttonText}>{picks.loadingMore ? "Loading…" : "Show more recipes"}</Text>
+            </Pressable> : null}
           </ScrollView>
         </SafeAreaView>
       </Modal>

@@ -56,6 +56,8 @@ For deployment, first apply the new migration to the intended production databas
 
 Access request delivery requires `RESEND_API_KEY`, `ACCESS_REQUEST_FROM_EMAIL` (a verified sender), and `ACCESS_REQUEST_TO_EMAIL` in the web app's server-side environment. Recipe and pantry AI imports also have a shared limit of 100 attempts per rolling 24 hours by default; set `IMPORT_GLOBAL_DAILY_LIMIT` to adjust it. The existing per-user limit still applies.
 
+Password reset emails use the same `RESEND_API_KEY` and `ACCESS_REQUEST_FROM_EMAIL` sender, plus `APP_ORIGIN` for the link. Until all three are set in production, password reset reports that it is unavailable. Deleting an account also removes its approval, so that person needs a new invitation to return.
+
 If something feels confusing or breaks, I would love to hear about it. Early feedback is helping me make Pantry useful in a real kitchen.
 
 ## Run it locally
@@ -68,7 +70,7 @@ You will need Node.js 22+, pnpm, and PostgreSQL.
 4. Start the app with `pnpm --filter @pantry/web dev`.
 5. Open <http://localhost:3000>.
 
-For deployment, run the web app with PostgreSQL and apply migrations before serving traffic. Recipe and pantry imports finish within their requests, so configure the hosting platform to allow the import routes' execution time. Configure `APP_ORIGIN` and `AUTH_CLIENT_IP_HEADER` as described in the environment example.
+For deployment, run the web app with PostgreSQL and apply migrations before serving traffic. After the migration that adds photo thumbnails, run `pnpm --filter @pantry/web thumbnails:backfill` once to make small copies of photos saved earlier. Deploy the web app before releasing a mobile build, since new mobile builds use its newer endpoints. Recipe and pantry imports finish within their requests, so configure the hosting platform to allow the import routes' execution time. Configure `APP_ORIGIN` and `AUTH_CLIENT_IP_HEADER` as described in the environment example.
 
 ## Repository map
 
@@ -78,5 +80,8 @@ For deployment, run the web app with PostgreSQL and apply migrations before serv
 | [`apps/web/src/services`](apps/web/src/services) | Recipe, pantry, planning, grocery, and import logic |
 | [`apps/web/src/lib`](apps/web/src/lib) | Shared infrastructure and deterministic grocery calculations |
 | [`apps/web/prisma`](apps/web/prisma) | PostgreSQL schema and migrations |
+| [`apps/mobile`](apps/mobile) | Expo iOS app, which uses the web app's API |
+| [`packages/shared`](packages/shared) | Types and response checks shared by both apps |
+| [`docs/architecture.md`](docs/architecture.md) | Where calculations happen, paging, and photo caching |
 
 Run `pnpm --filter @pantry/web lint`, `pnpm --filter @pantry/web exec tsc --noEmit`, and `pnpm --filter @pantry/web test` to check the app.

@@ -220,8 +220,13 @@ export async function deleteNoContent(path: `/${string}`, token: string): Promis
   });
 }
 
-export async function postNoContent(path: `/${string}`, token: string): Promise<void> {
-  return request(path, { method: "POST", token }, async (response) => {
+export async function postNoContent(
+  path: `/${string}`,
+  token: string,
+  body?: unknown,
+  timeoutMs?: number,
+): Promise<void> {
+  return request(path, { method: "POST", token, body, timeoutMs }, async (response) => {
     if (response.status !== 204) {
       throw new ApiError("invalid-response", "Pantry returned an unexpected response.");
     }

@@ -1,67 +1,21 @@
 "use client";
 
-import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
+import { clientFetch } from "@/lib/client-cache";
 
-import { useEffect, useMemo, useState } from "react";
+import { isPantryPage, pantryLocations, type PantryItem, type PantryPage } from "@pantry/shared/pantry";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
 import CreatePantryItemDialog from "@/components/CreatePantryItemDialog";
 import EditPantryItemDialog from "@/components/EditPantryItemDialog";
-import { PANTRY_LOCATIONS } from "@/components/PantryItemForm";
+import LoadMore from "@/components/LoadMore";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePagedList } from "@/hooks/usePagedList";
 import { formatPantryItemDescription } from "@/lib/pantry-item-display";
 
-type PantryItemSummary = {
-  id: string;
-  name: string;
-  quantity: string | null;
-  unit: string | null;
-  brand?: string | null;
-  modifiers?: string[];
-  packageQuantity?: string | null;
-  packageUnit?: string | null;
-  location: string | null;
-  expiresOn: string | null;
-  updatedAt: string;
-};
+const PAGE_SIZE = 50;
 
-type PantryLibraryResponse = { items: PantryItemSummary[] };
-
-function isPantryItemSummary(value: unknown): value is PantryItemSummary {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    "quantity" in value &&
-    (typeof value.quantity === "string" || value.quantity === null) &&
-    "unit" in value &&
-    (typeof value.unit === "string" || value.unit === null) &&
-    (!("brand" in value) || typeof value.brand === "string" || value.brand === null) &&
-    (!("modifiers" in value) || Array.isArray(value.modifiers) && value.modifiers.every((part) => typeof part === "string")) &&
-    (!("packageQuantity" in value) || typeof value.packageQuantity === "string" || value.packageQuantity === null) &&
-    (!("packageUnit" in value) || typeof value.packageUnit === "string" || value.packageUnit === null) &&
-    "location" in value &&
-    (typeof value.location === "string" || value.location === null) &&
-    "expiresOn" in value &&
-    (typeof value.expiresOn === "string" || value.expiresOn === null) &&
-    "updatedAt" in value &&
-    typeof value.updatedAt === "string"
-  );
-}
-
-function isPantryLibraryResponse(
-  payload: unknown,
-): payload is PantryLibraryResponse {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    "items" in payload &&
-    Array.isArray(payload.items) &&
-    payload.items.every(isPantryItemSummary)
-  );
-}
+const itemsOf = (page: PantryPage) => page.items;
 
 function localDateKey(date: Date) {
   return [
@@ -91,115 +45,50 @@ export default function PantryLibrary({
   onPantryItemCreated,
   refreshSignal = 0,
 }: PantryLibraryProps) {
-  const [items, setItems] = useState<PantryItemSummary[] | null>(() => peekClientCache("/api/pantry-items", isPantryLibraryResponse)?.items ?? null);
-  const [error, setError] = useState<string | null>(null);
-  const [requestNumber, setRequestNumber] = useState(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [editingItem, setEditingItem] = useState<PantryItemSummary | null>(
+  const [editingItem, setEditingItem] = useState<PantryItem | null>(
     null,
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLocation, setSelectedLocation] = useState("");
   const [selectedExpiration, setSelectedExpiration] = useState<
-    "expired" | "expiringSoon" | null
+    "expired" | "soon" | null
   >(null);
   const today = new Date();
   const todayKey = localDateKey(today);
   const expiringSoonEndKey = localDateKey(
     new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3),
   );
-  const visibleItems = useMemo(() => {
-    const query = searchQuery.trim().toLocaleLowerCase();
-    return items?.filter((item) => {
-      if (!item.name.toLocaleLowerCase().includes(query) &&
-        !item.brand?.toLocaleLowerCase().includes(query)) {
-        return false;
-      }
-      if (selectedLocation && item.location !== selectedLocation) {
-        return false;
-      }
-      if (selectedExpiration === "expired") {
-        return item.expiresOn !== null && item.expiresOn < todayKey;
-      }
-      if (selectedExpiration === "expiringSoon") {
-        return item.expiresOn !== null &&
-          item.expiresOn >= todayKey &&
-          item.expiresOn <= expiringSoonEndKey;
-      }
-      return true;
-    }) ?? [];
-  }, [items, searchQuery, selectedLocation, selectedExpiration, todayKey, expiringSoonEndKey]);
-  const groupedVisibleItems = useMemo(() => {
-    const groups = new Map<string, PantryItemSummary[]>();
-    for (const item of visibleItems) {
-      const location = item.location || "No location";
+  const settledQuery = useDebouncedValue(searchQuery.trim());
+  const path = [
+    `/api/pantry-items?view=page&today=${todayKey}`,
+    settledQuery && `q=${encodeURIComponent(settledQuery)}`,
+    selectedLocation && `location=${encodeURIComponent(selectedLocation)}`,
+    selectedExpiration && `expiry=${selectedExpiration}`,
+  ].filter(Boolean).join("&");
+  const list = usePagedList({ path, pageSize: PAGE_SIZE, isPage: isPantryPage, itemsOf, cachePrefix: "/api/pantry-items" });
+  const { items, latest, reload } = list;
+  const groupedItems = useMemo(() => {
+    const groups = new Map<string, PantryItem[]>();
+    for (const item of items) {
+      const location = item.location ?? "";
       groups.set(location, [...(groups.get(location) ?? []), item]);
     }
-    return [...groups].sort(([left], [right]) => {
-      const leftIndex = PANTRY_LOCATIONS.indexOf(left as typeof PANTRY_LOCATIONS[number]);
-      const rightIndex = PANTRY_LOCATIONS.indexOf(right as typeof PANTRY_LOCATIONS[number]);
-      return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex) || left.localeCompare(right);
-    });
-  }, [visibleItems]);
-  const locationCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of items ?? []) {
-      if (item.location) {
-        counts.set(item.location, (counts.get(item.location) ?? 0) + 1);
-      }
-    }
-    return counts;
+    return [...groups];
   }, [items]);
-  const expirationCounts = useMemo(() => {
-    return {
-      expired: items?.filter((item) => item.expiresOn && item.expiresOn < todayKey).length ?? 0,
-      expiringSoon: items?.filter((item) =>
-        item.expiresOn && item.expiresOn >= todayKey && item.expiresOn <= expiringSoonEndKey,
-      ).length ?? 0,
-    };
-  }, [items, todayKey, expiringSoonEndKey]);
 
+  const reloadRef = useRef(reload);
+  const seenSignalRef = useRef(refreshSignal);
+  useEffect(() => { reloadRef.current = reload; });
   useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadPantryItems() {
-      try {
-        const response = await clientFetch("/api/pantry-items", {
-          signal: controller.signal,
-        });
-        const payload: unknown = await response.json().catch(() => null);
-
-        if (!response.ok || !isPantryLibraryResponse(payload)) {
-          throw new Error("Unable to load your pantry.");
-        }
-
-        setItems(payload.items);
-        setError(null);
-      } catch (requestError) {
-        if (
-          requestError instanceof DOMException &&
-          requestError.name === "AbortError"
-        ) {
-          return;
-        }
-
-        setError("Unable to load your pantry. Please try again.");
-      }
+    if (seenSignalRef.current !== refreshSignal) {
+      seenSignalRef.current = refreshSignal;
+      reloadRef.current();
     }
+  }, [refreshSignal]);
 
-    void loadPantryItems();
-
-    return () => controller.abort();
-  }, [requestNumber, refreshSignal]);
-
-  function retry() {
-    setError(null);
-    invalidateClientCache(["/api/pantry-items"]);
-    setRequestNumber((current) => current + 1);
-  }
-
-  async function handleDeletePantryItem(item: PantryItemSummary) {
+  async function handleDeletePantryItem(item: PantryItem) {
     if (deletingId !== null) {
       return;
     }
@@ -231,10 +120,9 @@ export default function PantryLibrary({
         throw new Error(message);
       }
 
-      setItems(
-        (current) =>
-          current?.filter((currentItem) => currentItem.id !== item.id) ?? null,
-      );
+      // Take the item out at once, then refresh the counts beside the list.
+      list.updatePages((page) => ({ ...page, items: page.items.filter(({ id }) => id !== item.id) }));
+      reload();
     } catch (error) {
       setDeleteError(
         error instanceof Error
@@ -246,13 +134,13 @@ export default function PantryLibrary({
     }
   }
 
-  if (error) {
+  if (list.hasError) {
     return (
       <div className="space-y-4 border-y border-red-200 py-5" role="alert">
-        <p className="text-sm font-semibold text-red-800">{error}</p>
+        <p className="text-sm font-semibold text-red-800">Unable to load your pantry. Please try again.</p>
         <button
           className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
-          onClick={retry}
+          onClick={reload}
           type="button"
         >
           Try again
@@ -261,7 +149,7 @@ export default function PantryLibrary({
     );
   }
 
-  if (items === null) {
+  if (latest === null) {
     return (
       <p
         className="pantry-loading"
@@ -291,7 +179,7 @@ export default function PantryLibrary({
           <div className="mt-6 border-t border-[#e8e9e1] pt-5" role="group" aria-label="Filter by location">
             <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]">Locations</h2>
             <div className="mt-3 space-y-1">
-              {["", ...PANTRY_LOCATIONS].map((pantryLocation) => (
+              {["", ...pantryLocations].map((pantryLocation) => (
                 <button
                   aria-pressed={selectedLocation === pantryLocation}
                   className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${selectedLocation === pantryLocation ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "text-[#526258] hover:bg-[#f5f6f1]"}`}
@@ -301,7 +189,7 @@ export default function PantryLibrary({
                 >
                   <span className="min-w-0">{pantryLocation || "All items"}</span>
                   <span className="shrink-0 text-xs text-[#7f8d81]">
-                    {pantryLocation ? locationCounts.get(pantryLocation) ?? 0 : items.length}
+                    {pantryLocation ? latest.counts.byLocation[pantryLocation] ?? 0 : latest.counts.total}
                   </span>
                 </button>
               ))}
@@ -319,16 +207,16 @@ export default function PantryLibrary({
               type="button"
             >
               <span>Expired</span>
-              <span>{expirationCounts.expired}</span>
+              <span>{latest.counts.expired}</span>
             </button>
             <button
-              aria-pressed={selectedExpiration === "expiringSoon"}
-              className={`mt-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#71502b] transition-colors hover:bg-[#fff7e9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#71502b] ${selectedExpiration === "expiringSoon" ? "bg-[#fff7e9]" : ""}`}
-              onClick={() => setSelectedExpiration((current) => current === "expiringSoon" ? null : "expiringSoon")}
+              aria-pressed={selectedExpiration === "soon"}
+              className={`mt-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#71502b] transition-colors hover:bg-[#fff7e9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#71502b] ${selectedExpiration === "soon" ? "bg-[#fff7e9]" : ""}`}
+              onClick={() => setSelectedExpiration((current) => current === "soon" ? null : "soon")}
               type="button"
             >
               <span>Expiring in 3 days</span>
-              <span>{expirationCounts.expiringSoon}</span>
+              <span>{latest.counts.expiringSoon}</span>
             </button>
           </section>
         </aside>
@@ -341,7 +229,7 @@ export default function PantryLibrary({
               {deleteError}
             </p>
           ) : null}
-          {items.length === 0 ? (
+          {latest.counts.total === 0 ? (
             <div className="space-y-4 border-y border-dashed border-[#d8d3c8] py-8 text-center">
               <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
                 Your pantry is ready.
@@ -352,7 +240,7 @@ export default function PantryLibrary({
               <div className="flex flex-wrap justify-center gap-3">
                 <CreatePantryItemDialog
                   onPantryItemCreated={() => {
-                    retry();
+                    reload();
                     onPantryItemCreated?.();
                   }}
                 />
@@ -367,17 +255,17 @@ export default function PantryLibrary({
                 )}
               </div>
             </div>
-          ) : visibleItems.length === 0 ? (
+          ) : items.length === 0 && !list.isRefreshing ? (
             <div className="border-y border-dashed border-[#d8d3c8] py-8 text-center">
               <p className="text-sm text-[#6f7a71]">No pantry items match these filters.</p>
               <button className="mt-3 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setSelectedLocation(""); setSelectedExpiration(null); }} type="button">Clear filters</button>
             </div>
           ) : (
-            <div className="space-y-7">
-              {groupedVisibleItems.map(([location, groupItems]) => <section key={location}>
+            <div aria-busy={list.isRefreshing} className="space-y-7">
+              {groupedItems.map(([location, groupItems]) => <section key={location}>
                 <div className="mb-3 flex items-baseline justify-between border-b border-[#e5e1d8] pb-2">
-                  <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">{location}</h2>
-                  <span className="text-xs font-semibold text-[#78837b]">{groupItems.length} {groupItems.length === 1 ? "item" : "items"}</span>
+                  <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">{location || "No location"}</h2>
+                  <span className="text-xs font-semibold text-[#78837b]">{latest.matchesByLocation[location] ?? groupItems.length} {(latest.matchesByLocation[location] ?? groupItems.length) === 1 ? "item" : "items"}</span>
                 </div>
                 <ul className="space-y-3">
               {groupItems.map((item) => {
@@ -434,6 +322,7 @@ export default function PantryLibrary({
               })}
                 </ul>
               </section>)}
+              {list.hasMore ? <LoadMore onLoadMore={list.loadMore} state={list.moreState} /> : null}
             </div>
           )}
         </div>
@@ -444,7 +333,7 @@ export default function PantryLibrary({
           itemName={editingItem.name}
           onClose={() => setEditingItem(null)}
           onPantryItemUpdated={() => {
-            retry();
+            reload();
             onPantryItemCreated?.();
           }}
         />

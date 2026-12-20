@@ -2,15 +2,35 @@ import { describe, expect, it } from "vitest";
 
 import {
   calculateGroceryLines,
-  calculateIngredientAvailability,
-  calculateRecipeAvailability,
-  calculateRecipeRecommendations,
+  calculateIngredientAvailability as calculateIndexedIngredientAvailability,
+  calculateRecipeAvailability as calculateIndexedRecipeAvailability,
+  calculateRecipeRecommendations as calculateIndexedRecommendations,
+  describePantryAmounts,
   formatIngredientQuantity,
+  indexPantry,
   normalizeGroceryText,
+  summarizeRecipeAvailability,
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
 } from "@/lib/grocery-list";
+
+const calculateIngredientAvailability = (
+  candidate: RecipeForGroceryList,
+  pantry: PantryItemForGroceryList[],
+) => calculateIndexedIngredientAvailability(candidate, indexPantry(pantry));
+
+const calculateRecipeAvailability = (
+  candidate: RecipeForGroceryList,
+  pantry: PantryItemForGroceryList[],
+) => calculateIndexedRecipeAvailability(candidate, indexPantry(pantry));
+
+const calculateRecipeRecommendations = (
+  recipes: RecipeForGroceryList[],
+  pantry: PantryItemForGroceryList[],
+  lines: GroceryLineCalculation[],
+  selectedRecipeIds: ReadonlySet<string>,
+) => calculateIndexedRecommendations(recipes, indexPantry(pantry), lines, selectedRecipeIds);
 
 function recipe(
   id: string,
@@ -1331,5 +1351,55 @@ describe("pantry stock in units that cannot be compared", () => {
     expect(linesFor(rice, [{ name: "Rice", quantity: "0", unit: "kg" }])[0]).not.toHaveProperty("pantryCheck");
     expect(linesFor(rice, [{ name: "Rice", quantity: "1/2", unit: "cup" }])[0]).not.toHaveProperty("pantryCheck");
     expect(linesFor(rice, [{ name: "Rice", quantity: "2", unit: "cups" }])).toEqual([]);
+  });
+});
+
+describe("recipe list availability", () => {
+  const candidate = recipe("soup", [
+    { name: "Tomato", quantity: "2", unit: null },
+    { name: "Onion", quantity: "1", unit: null },
+    { name: "Rice", quantity: "1", unit: "cup" },
+    { name: "Salt", quantity: "1", unit: "tsp" },
+  ]);
+
+  it("summarizes what is covered, needed, and unclear", () => {
+    expect(summarizeRecipeAvailability(candidate, indexPantry([
+      pantryItem("tomato", "Tomato", "2", null),
+      pantryItem("rice", "Rice", null, null),
+    ]))).toMatchObject({
+      available: 1,
+      total: 4,
+      isReady: false,
+      neededCount: 2,
+      unknownCount: 1,
+      needs: [{ name: "Onion", status: "missing" }, { name: "Rice", status: "unknown" }],
+    });
+  });
+
+  it("is ready only when every ingredient is fully covered", () => {
+    const pantry = indexPantry([
+      pantryItem("tomato", "Tomato", "2", null),
+      pantryItem("onion", "Onion", "1", null),
+      pantryItem("rice", "Rice", "2", "cups"),
+      pantryItem("salt", "Salt", "1", "tbsp"),
+    ]);
+    expect(summarizeRecipeAvailability(candidate, pantry)).toMatchObject({ isReady: true, needs: [] });
+    expect(summarizeRecipeAvailability(recipe("empty", []), pantry).isReady).toBe(false);
+  });
+
+  it("uses no stock up between recipes that share one pantry index", () => {
+    const pantry = indexPantry([pantryItem("tomato", "Tomato", "2", null)]);
+    const tomatoes = recipe("tomatoes", [{ name: "Tomato", quantity: "2", unit: null }]);
+    expect(summarizeRecipeAvailability(tomatoes, pantry).isReady).toBe(true);
+    expect(summarizeRecipeAvailability(tomatoes, pantry).isReady).toBe(true);
+  });
+
+  it("adds comparable pantry amounts together and keeps the rest apart", () => {
+    const amounts = describePantryAmounts(indexPantry([
+      pantryItem("a", "Scallion", "1", "bunch"),
+      pantryItem("b", "Green onions", "2", "bunch"),
+      pantryItem("c", "Green onion", null, null),
+    ]));
+    expect([...amounts.values()]).toEqual([["3 bunch", "quantity not set"]]);
   });
 });

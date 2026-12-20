@@ -1,4 +1,4 @@
-import type { PantryItem } from "@/pantry/item";
+import type { PantryItem } from "@pantry/shared/pantry";
 
 function containsPhrase(text: string, phrase: string): boolean {
   const escaped = phrase.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");

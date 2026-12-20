@@ -80,18 +80,29 @@ describe("clientFetch", () => {
 
   it("keeps unrelated cached data when a pantry item changes", async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(Response.json({ recipes: ["saved"] }))
+      .mockResolvedValueOnce(Response.json({ plan: "saved" }))
       .mockResolvedValueOnce(Response.json({ items: ["old"] }))
       .mockResolvedValueOnce(Response.json({ ok: true }))
       .mockResolvedValueOnce(Response.json({ items: ["new"] }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await clientFetch("/api/recipes");
+    await clientFetch("/api/weekly-plans/2026-12-14");
     await clientFetch("/api/pantry-items");
     await clientFetch("/api/pantry-items/1", { method: "PATCH" });
-    expect(await (await clientFetch("/api/recipes")).json()).toEqual({ recipes: ["saved"] });
+    expect(await (await clientFetch("/api/weekly-plans/2026-12-14")).json()).toEqual({ plan: "saved" });
     expect(await (await clientFetch("/api/pantry-items")).json()).toEqual({ items: ["new"] });
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("refreshes recipe lists and Home when pantry stock changes", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const paths = ["/api/recipes?view=summary", "/api/home?date=2026-12-20"];
+
+    for (const path of paths) {await clientFetch(path);}
+    await clientFetch("/api/pantry-items/1", { method: "PATCH" });
+    for (const path of paths) {await clientFetch(path);}
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("keeps recipe data fresh when an import only returns a draft", async () => {

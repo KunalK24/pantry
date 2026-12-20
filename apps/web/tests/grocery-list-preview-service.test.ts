@@ -145,6 +145,40 @@ describe("grocery list preview", () => {
     });
   });
 
+  it("carries unsaved edits instead of the saved ones", () => {
+    const initial = buildGroceryListPreview({ items: [] }, [soup, salad], [], input);
+    const edited = { ...initial.snapshot.items[0], quantityOverride: "5", dismissed: true };
+    const result = buildGroceryListPreview({ items: [manual] }, [soup, salad], [], { ...input, items: [edited] });
+    expect(result.snapshot.items).toEqual([expect.objectContaining({ quantityOverride: "5", dismissed: true })]);
+    // A removed item no longer counts toward recipe ideas.
+    expect(initial.recommendations).toHaveLength(1);
+    expect(result.recommendations).toEqual([]);
+  });
+
+  it("describes the pantry stock and recipes behind each line", () => {
+    const result = buildGroceryListPreview({ items: [] }, [{ ...soup, servings: 4 }, salad], [
+      { id: "pantry-carrot", name: "Carrot", quantity: "1/2", unit: "cup" },
+    ], input);
+    expect(result.lines[0]).toMatchObject({ name: "Carrot", pantryAmounts: ["1/2 cup"] });
+    expect(result.recipes).toEqual([{ id: soup.id, name: "Soup", servings: 4 }]);
+    expect(result.recipeCount).toBe(2);
+  });
+
+  it("describes the pantry stock for saved items the pantry now covers", () => {
+    const saved = buildGroceryListPreview({ items: [] }, [soup], [], input).snapshot.items;
+    const result = buildGroceryListPreview({ items: saved }, [soup], [
+      { id: "pantry-carrot", name: "Carrot", quantity: "2", unit: "cup" },
+    ], input);
+    expect(result.lines).toEqual([]);
+    expect(result.itemPantryAmounts).toEqual({ [saved[0].lineKey]: ["2 cup"] });
+    const removed = saved.map((item) => ({ ...item, dismissed: true }));
+    expect(buildGroceryListPreview({ items: removed }, [soup], [
+      { id: "pantry-carrot", name: "Carrot", quantity: "2", unit: "cup" },
+    ], input).itemPantryAmounts).toBeUndefined();
+    // Lines already carry their own stock, so a fresh list sends nothing extra.
+    expect(buildGroceryListPreview({ items: [] }, [soup], [], input).itemPantryAmounts).toBeUndefined();
+  });
+
   it("rejects recipe and pantry IDs absent from the authenticated account's data", () => {
     expect(() => buildGroceryListPreview({ items: [] }, [soup], [], {
       ...input, recipes: [{ recipeId: "other-user-recipe", source: "MANUAL" }],

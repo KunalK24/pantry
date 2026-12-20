@@ -1,3 +1,6 @@
+import type { GroceryPreviewLine } from "@pantry/shared/grocery";
+import type { IngredientAvailability, RecipeAvailabilitySummary } from "@pantry/shared/recipe";
+
 import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
 
 export type RecipeForGroceryList = {
@@ -28,19 +31,7 @@ export type PantryItemForGroceryList = {
   packageUnit?: string | null;
 };
 
-export type GroceryLineCalculation = {
-  id: string;
-  name: string;
-  quantity: string;
-  unit: string;
-  recipeIds: string[];
-  pantryItemId?: string;
-  calculation: "computed" | "manual" | "unresolved";
-  warning?: string;
-  coverage?: "tentative";
-  /** Pantry stock of this ingredient in units that cannot be compared, such as "1 kg". */
-  pantryCheck?: string;
-};
+export type GroceryLineCalculation = Omit<GroceryPreviewLine, "pantryAmounts" | "pantryItemName">;
 
 export type RecipeAvailability = {
   available: number;
@@ -49,18 +40,8 @@ export type RecipeAvailability = {
   tentativeNames?: string[];
 };
 
-export type IngredientAvailability = {
-  index: number;
-  name: string;
-  quantity: string | null;
-  unit: string | null;
-  status: "full" | "partial" | "missing" | "unknown";
-  availableQuantity: string | null;
-  remainingQuantity: string | null;
-};
-
-export type RecipeRecommendation = {
-  recipe: RecipeForGroceryList;
+export type RecipeRecommendation<TRecipe extends RecipeForGroceryList = RecipeForGroceryList> = {
+  recipe: TRecipe;
   pantryCoveredNames: string[];
   tentativePantryNames?: string[];
   groceryOverlapNames: string[];
@@ -520,6 +501,16 @@ function buildPantryStock(pantryItems: PantryItemForGroceryList[]) {
   return pantryStock;
 }
 
+/** Pantry stock prepared once, so comparing many recipes does not re-read every item. */
+export type PantryIndex = {
+  stock: PantryStock;
+  itemsByName: Map<string, PantryItemForGroceryList[]>;
+};
+
+export function indexPantry(pantryItems: PantryItemForGroceryList[]): PantryIndex {
+  return { stock: buildPantryStock(pantryItems), itemsByName: groupPantryByName(pantryItems) };
+}
+
 function groupPantryByName(pantryItems: PantryItemForGroceryList[]) {
   const pantryByName = new Map<string, PantryItemForGroceryList[]>();
 
@@ -705,9 +696,8 @@ function requirementCoverage(
 
 export function calculateRecipeAvailability(
   recipe: RecipeForGroceryList,
-  pantryItems: PantryItemForGroceryList[],
+  { stock: pantryStock }: PantryIndex,
 ): RecipeAvailability {
-  const pantryStock = buildPantryStock(pantryItems);
   const requirements = recipeRequirementsByName(recipe);
   const availableNames: string[] = [];
   const tentativeNames: string[] = [];
@@ -745,11 +735,9 @@ export function calculateRecipeAvailability(
 /** Allocate comparable pantry stock to ingredient rows in recipe order. */
 export function calculateIngredientAvailability(
   recipe: RecipeForGroceryList,
-  pantryItems: PantryItemForGroceryList[],
+  { stock, itemsByName: pantryByName }: PantryIndex,
 ): IngredientAvailability[] {
-  const stock = buildPantryStock(pantryItems);
   const remainingStock = new Map<string, Rational>();
-  const pantryByName = groupPantryByName(pantryItems);
   const physicalDemandNames = new Set<string>();
 
   for (const ingredient of recipe.ingredients) {
@@ -808,12 +796,53 @@ export function calculateIngredientAvailability(
   });
 }
 
-export function calculateRecipeRecommendations(
-  recipes: RecipeForGroceryList[],
-  pantryItems: PantryItemForGroceryList[],
-  visibleGroceryLines: GroceryLineCalculation[],
+const MAX_SUMMARY_NEEDS = 2;
+
+/** What a recipe list shows about pantry stock. */
+export function summarizeRecipeAvailability(
+  recipe: RecipeForGroceryList,
+  pantry: PantryIndex,
+): RecipeAvailabilitySummary {
+  const { available, total, tentativeNames } = calculateRecipeAvailability(recipe, pantry);
+  const rows = calculateIngredientAvailability(recipe, pantry);
+  const needs = rows.filter((row) => row.status !== "full");
+  const unknownCount = needs.filter((row) => row.status === "unknown").length;
+  return {
+    available,
+    total,
+    tentative: tentativeNames?.length ?? 0,
+    isReady: rows.length > 0 && needs.length === 0,
+    neededCount: needs.length - unknownCount,
+    unknownCount,
+    needs: needs.slice(0, MAX_SUMMARY_NEEDS),
+  };
+}
+
+/** Pantry stock for each normalized name, with comparable amounts added together. */
+export function describePantryAmounts({ itemsByName }: PantryIndex): Map<string, string[]> {
+  return new Map([...itemsByName].map(([name, items]) => {
+    const amounts: Array<{ quantity: string | null; unit: string | null }> = [];
+    for (const { quantity, unit } of items) {
+      const match = quantity
+        ? amounts.find((amount) => combineCompatibleIngredientQuantities(amount.quantity, amount.unit, quantity, unit ?? "") !== null)
+        : undefined;
+      if (match && quantity) {
+        match.quantity = combineCompatibleIngredientQuantities(match.quantity, match.unit, quantity, unit ?? "");
+      } else {
+        amounts.push({ quantity, unit });
+      }
+    }
+    return [name, amounts.map(({ quantity, unit }) =>
+      quantity ? [quantity, unit].filter(Boolean).join(" ") : "quantity not set")];
+  }));
+}
+
+export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryList>(
+  recipes: TRecipe[],
+  { stock: pantryStock }: PantryIndex,
+  visibleGroceryLines: Pick<GroceryLineCalculation, "name" | "unit">[],
   selectedRecipeIds: ReadonlySet<string>,
-): RecipeRecommendation[] {
+): RecipeRecommendation<TRecipe>[] {
   const groceryNames = new Set(
     visibleGroceryLines.map(
       (line) =>
@@ -825,7 +854,6 @@ export function calculateRecipeRecommendations(
     .filter((recipe) => !selectedRecipeIds.has(recipe.id))
     .map((recipe) => {
       const requirements = recipeRequirementsByName(recipe);
-      const pantryStock = buildPantryStock(pantryItems);
       const pantryCoveredNames: string[] = [];
       const tentativePantryNames: string[] = [];
       const groceryOverlapNames: string[] = [];

@@ -1,3 +1,4 @@
+import { isPantryItem } from "@pantry/shared/pantry";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -60,6 +61,20 @@ describe("grocery to pantry transfer", () => {
     expect(mocks.updatedList).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ revision: 3, shoppingCycle: 1 }),
     }));
+  });
+
+  it("returns the added pantry items in the same shape as the pantry list", async () => {
+    mocks.pantryItems.mockResolvedValue([{
+      id: "pantry-new", name: "carrots", normalizedName: "carrots", quantity: "2", unit: "kg", brand: null,
+      modifiers: [], packageQuantity: null, packageUnit: null, location: "Fridge",
+      expiresOn: new Date("2026-12-24T00:00:00Z"), createdAt: new Date(), updatedAt: new Date(),
+    }]);
+    const result = await transferGroceryItemsToPantry("user-1", listId, input);
+    expect(mocks.pantryItems).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-1", id: { in: ["pantry-new"] } } }));
+    expect(result.pantryItems).toMatchObject([{ id: "pantry-new", name: "Carrots", expiresOn: "2026-12-24" }]);
+    // Check what the client receives: JSON, with dates as strings.
+    const sent: unknown[] = JSON.parse(JSON.stringify(result.pantryItems));
+    expect(sent.every(isPantryItem)).toBe(true);
   });
 
   it("rejects a repeated transfer before making a pantry write", async () => {

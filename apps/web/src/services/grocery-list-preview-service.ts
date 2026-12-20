@@ -1,12 +1,17 @@
+import { isManualGroceryItem, type GroceryItem, type GroceryPreview, type GroceryPreviewLine } from "@pantry/shared/grocery";
+import type { RecipeImage } from "@pantry/shared/recipe";
+
 import {
   calculateGroceryLines,
   calculateRecipeRecommendations,
   coveredQuantity,
+  describePantryAmounts,
+  indexPantry,
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
-  type RationalMultiplier,
 } from "@/lib/grocery-list";
+import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
 import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
 import type { GroceryListPreviewInput } from "@/schemas/grocery-list-preview";
@@ -14,10 +19,7 @@ import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
 import { getGroceryList, NamedGroceryListNotFoundError } from "@/services/named-grocery-list-service";
 
-type SavedList = NonNullable<Awaited<ReturnType<typeof getGroceryList>>>;
-type SavedItem = Pick<SavedList["items"][number],
-  "lineKey" | "name" | "baseQuantity" | "baseUnit" | "quantityOverride" |
-  "unitOverride" | "checked" | "dismissed" | "pantryItemId">;
+type PreviewRecipe = RecipeForGroceryList & Partial<RecipeImage>;
 
 export class GroceryListPreviewReferenceError extends Error {
   constructor() {
@@ -40,14 +42,14 @@ function signature(name: string, unit: string) {
   ]);
 }
 
-function savedStateForLines(lines: GroceryLineCalculation[], items: SavedItem[]) {
+function savedStateForLines(lines: GroceryLineCalculation[], items: GroceryItem[]) {
   const lineIds = new Set(lines.map((line) => line.id));
   const savedById = new Map(items.map((item) => [item.lineKey, item]));
-  const oldBySignature = new Map<string, SavedItem[]>();
+  const oldBySignature = new Map<string, GroceryItem[]>();
   const newBySignature = new Map<string, GroceryLineCalculation[]>();
 
   for (const item of items) {
-    if (lineIds.has(item.lineKey) || item.lineKey.startsWith("custom:")) {continue;}
+    if (lineIds.has(item.lineKey) || isManualGroceryItem(item)) {continue;}
     const key = signature(item.name, item.baseUnit);
     oldBySignature.set(key, [...(oldBySignature.get(key) ?? []), item]);
   }
@@ -67,35 +69,18 @@ function savedStateForLines(lines: GroceryLineCalculation[], items: SavedItem[])
 }
 
 export function buildGroceryListPreview(
-  list: { items: SavedItem[] },
-  allRecipes: RecipeForGroceryList[],
+  list: { items: GroceryItem[] },
+  allRecipes: PreviewRecipe[],
   pantryItems: PantryItemForGroceryList[],
   input: GroceryListPreviewInput,
-) {
+): GroceryPreview {
+  // Unsaved edits replace the saved ones, so the result is always the list to save next.
+  const currentItems: GroceryItem[] = input.items ?? list.items;
   const recipesById = new Map(allRecipes.map((recipe) => [recipe.id, recipe]));
-  const counts = new Map<string, number>();
-  for (const occurrence of input.recipes) {
-    counts.set(occurrence.recipeId, (counts.get(occurrence.recipeId) ?? 0) + 1);
-  }
-  const effectiveRecipes = [...counts.keys()].map((id) => recipesById.get(id));
-  if (effectiveRecipes.some((recipe) => !recipe)) {throw new GroceryListPreviewReferenceError();}
-  const multipliers = new Map<string, RationalMultiplier>();
-  for (const occurrence of input.recipes) {
-    const recipe = recipesById.get(occurrence.recipeId)!;
-    const numerator = BigInt(
-      occurrence.plannedServings && recipe.servings
-        ? occurrence.plannedServings : 1,
-    );
-    const denominator = BigInt(
-      occurrence.plannedServings && recipe.servings
-        ? recipe.servings : 1,
-    );
-    const previous = multipliers.get(recipe.id) ?? { numerator: BigInt(0), denominator: BigInt(1) };
-    multipliers.set(recipe.id, {
-      numerator: previous.numerator * denominator + numerator * previous.denominator,
-      denominator: previous.denominator * denominator,
-    });
-  }
+  const recipeIds = [...new Set(input.recipes.map(({ recipeId }) => recipeId))];
+  const effectiveRecipes = recipeIds.flatMap((id) => recipesById.get(id) ?? []);
+  if (effectiveRecipes.length !== recipeIds.length) {throw new GroceryListPreviewReferenceError();}
+  const multipliers = groceryRecipeMultipliers(input.recipes, effectiveRecipes);
 
   const selectedPantryItemIds = new Set(input.selectedPantryItemIds);
   const pantryIds = new Set(pantryItems.map((item) => item.id));
@@ -104,13 +89,13 @@ export function buildGroceryListPreview(
   }
 
   const calculatedLines = calculateGroceryLines(
-    effectiveRecipes.filter((recipe): recipe is RecipeForGroceryList => Boolean(recipe)),
+    effectiveRecipes,
     pantryItems,
     selectedPantryItemIds,
     multipliers,
   );
   const neededLines = calculateGroceryLines(
-    effectiveRecipes.filter((recipe): recipe is RecipeForGroceryList => Boolean(recipe)),
+    effectiveRecipes,
     [],
     new Set<string>(),
     multipliers,
@@ -139,7 +124,7 @@ export function buildGroceryListPreview(
       review,
     };
   });
-  const savedById = savedStateForLines(calculatedLines, list.items);
+  const savedById = savedStateForLines(calculatedLines, currentItems);
   const calculatedItems = calculatedLines.map((line) => {
     const previous = savedById.get(line.id);
     const sameBase = previous?.baseQuantity === line.quantity && previous.baseUnit === line.unit;
@@ -158,7 +143,7 @@ export function buildGroceryListPreview(
       pantryItemId: line.pantryItemId ?? null,
     };
   });
-  const manualItems = list.items.filter((item) => item.lineKey.startsWith("custom:"));
+  const manualItems = currentItems.filter((item) => isManualGroceryItem(item));
   const items = [...calculatedItems, ...manualItems];
   if (items.length > 1000) {throw new GroceryListPreviewLimitError();}
   const manualLines: GroceryLineCalculation[] = manualItems.map((item) => ({
@@ -171,14 +156,19 @@ export function buildGroceryListPreview(
   }));
   const lines = [...calculatedLines, ...manualLines];
   const dismissedIds = new Set(items.filter((item) => item.dismissed).map((item) => item.lineKey));
+  const pantry = indexPantry(pantryItems);
+  const pantryAmounts = describePantryAmounts(pantry);
+  const pantryItemNames = new Map(pantryItems.map((item) => [item.id, item.name]));
   const recommendations = calculateRecipeRecommendations(
     allRecipes,
-    pantryItems,
+    pantry,
     lines.filter((line) => !dismissedIds.has(line.id)),
-    new Set(counts.keys()),
+    new Set(recipeIds),
   ).map((recommendation) => ({
     recipeId: recommendation.recipe.id,
     name: recommendation.recipe.name,
+    imageUrl: recommendation.recipe.imageUrl ?? null,
+    imageVersion: recommendation.recipe.imageVersion ?? null,
     pantryCoveredNames: recommendation.pantryCoveredNames,
     ...(recommendation.tentativePantryNames
       ? { tentativePantryNames: recommendation.tentativePantryNames } : {}),
@@ -187,15 +177,36 @@ export function buildGroceryListPreview(
     total: recommendation.total,
   }));
 
+  const amountsFor = (name: string, unit: string) =>
+    pantryAmounts.get(normalizeGroceryIngredientName(name, unit).normalizedName);
+  // A saved list can hold items the preview no longer makes, such as ones the pantry now covers.
+  // Clients still show those that weren't removed, so they get the pantry stock too.
+  const lineIds = new Set(lines.map((line) => line.id));
+  const itemPantryAmounts = Object.fromEntries(currentItems.flatMap((item) => {
+    const amounts = item.dismissed || lineIds.has(item.lineKey) ? undefined : amountsFor(item.name, item.baseUnit);
+    return amounts ? [[item.lineKey, amounts]] : [];
+  }));
+
   return {
     snapshot: {
       importedWeeklyPlanId: input.importedWeeklyPlanId,
       recipes: input.recipes,
       items,
     },
-    lines,
+    lines: lines.map((line): GroceryPreviewLine => {
+      const amounts = amountsFor(line.name, line.unit);
+      const pantryItemName = line.pantryItemId ? pantryItemNames.get(line.pantryItemId) : undefined;
+      return {
+        ...line,
+        ...(amounts ? { pantryAmounts: amounts } : {}),
+        ...(pantryItemName ? { pantryItemName } : {}),
+      };
+    }),
+    recipes: effectiveRecipes.map(({ id, name, servings }) => ({ id, name, servings: servings ?? null })),
+    recipeCount: allRecipes.length,
     recommendations,
     pantryCoverage,
+    ...(Object.keys(itemPantryAmounts).length ? { itemPantryAmounts } : {}),
   };
 }
 

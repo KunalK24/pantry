@@ -40,6 +40,8 @@ model RecipeImage {
   recipeId  String   @id
   data      Bytes
   mimeType  String
+  /// A small WebP copy for lists and cards. Null for photos saved before thumbnails existed.
+  thumbnail Bytes?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -286,6 +288,17 @@ model User {
   groceryLists GroceryList[]
   cookedMeals  CookedMeal[]
   aiJobs       AiJob[]
+
+  passwordResetToken PasswordResetToken?
+}
+
+model PasswordResetToken {
+  // One row per user, so only the newest reset link works.
+  userId    String   @id
+  tokenHash String   @unique
+  expiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Session {

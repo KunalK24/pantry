@@ -93,6 +93,7 @@ const completeRecipe = {
 const flattenedRecipe = {
   id: completeRecipe.id,
   imageUrl: null,
+  imageVersion: null,
   name: completeRecipe.name,
   description: completeRecipe.description,
   instructions: completeRecipe.instructions,
@@ -253,6 +254,7 @@ describe("createRecipe", () => {
     ).resolves.toEqual({
       id: "recipe_1",
       imageUrl: null,
+      imageVersion: null,
       name: "Tomato Soup",
       description: "A quick soup",
       instructions: ["Simmer until warm."],
@@ -344,7 +346,7 @@ describe("createRecipe", () => {
         },
       },
       include: {
-        image: { select: { recipeId: true } },
+        image: { select: { updatedAt: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: {
@@ -367,7 +369,7 @@ describe("listRecipes", () => {
         timeMinutes: 10,
         isFavorite: true,
         updatedAt: new Date("2026-09-25T12:00:00.000Z"),
-        image: { recipeId: "recipe_2" },
+        image: { updatedAt: new Date("2026-09-25T12:00:00.000Z") },
         ingredients: [
           {
             quantity: "2",
@@ -408,6 +410,7 @@ describe("listRecipes", () => {
       {
         id: "recipe_2",
         imageUrl: "/api/recipes/recipe_2/image",
+        imageVersion: new Date("2026-09-25T12:00:00.000Z").getTime().toString(36),
         name: "New recipe",
         description: null,
         mealType: "breakfast",
@@ -419,6 +422,7 @@ describe("listRecipes", () => {
       {
         id: "recipe_1",
         imageUrl: null,
+        imageVersion: null,
         name: "Old recipe",
         description: "Earlier",
         mealType: null,
@@ -443,7 +447,7 @@ describe("listRecipes", () => {
         servings: true,
         isFavorite: true,
         updatedAt: true,
-        image: { select: { recipeId: true } },
+        image: { select: { updatedAt: true } },
         ingredients: {
           orderBy: ingredientOrder,
           select: {
@@ -473,7 +477,7 @@ describe("getRecipeById", () => {
     expect(findRecipeByIdMock).toHaveBeenCalledWith({
       where: { id: completeRecipe.id, userId },
       include: {
-        image: { select: { recipeId: true } },
+        image: { select: { updatedAt: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: {
@@ -565,7 +569,7 @@ describe("updateRecipe", () => {
         },
       },
       include: {
-        image: { select: { recipeId: true } },
+        image: { select: { updatedAt: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: { ingredient: true },
@@ -683,7 +687,7 @@ describe("deleteRecipe", () => {
     expect(transactionFindRecipeMock).toHaveBeenCalledWith({
       where: { id: completeRecipe.id, userId },
       include: {
-        image: { select: { recipeId: true } },
+        image: { select: { updatedAt: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: { ingredient: true },

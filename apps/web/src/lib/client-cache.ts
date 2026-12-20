@@ -7,6 +7,11 @@ const entries = new Map<string, Entry>();
 let generation = 0;
 let userId: string | null = null;
 let sessionRequest: Promise<void> | null = null;
+const sessionEndingPaths = new Set([
+  "/api/auth/sign-out",
+  "/api/auth/password-reset/confirm",
+  "/api/account/delete",
+]);
 const pathVersions = new Map<string, number>();
 let storageListenerInstalled = false;
 
@@ -109,24 +114,33 @@ async function establishSession() {
   return sessionRequest;
 }
 
+// Recipe lists and the Home screen include pantry availability, so stock changes affect them.
+const STOCK_PATHS = [
+  "/api/pantry-items", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists",
+  "/api/home", "/api/ingredient-names",
+];
+
 function affectedPaths(path: string): string[] {
   if (path.startsWith("/api/recipe-imports")) {
     return [];
   }
   if (path.startsWith("/api/recipes")) {
-    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists"];
+    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names"];
   }
   if (path.startsWith("/api/pantry-items") || path.startsWith("/api/pantry-extractions")) {
-    return ["/api/pantry-items", "/api/recipe-recommendations", "/api/grocery-lists"];
+    return STOCK_PATHS;
   }
   if (path.startsWith("/api/cooked-meals")) {
-    return ["/api/pantry-items", "/api/recipe-recommendations", "/api/grocery-lists", "/api/weekly-plans"];
+    return [...STOCK_PATHS, "/api/weekly-plans"];
   }
   if (path.startsWith("/api/weekly-plans")) {
-    return ["/api/weekly-plans"];
+    return ["/api/weekly-plans", "/api/home"];
   }
   if (path.startsWith("/api/grocery-lists")) {
-    return ["/api/grocery-lists"];
+    if (path.endsWith("/preview")) {
+      return [];
+    }
+    return path.endsWith("/transfer-to-pantry") ? STOCK_PATHS : ["/api/grocery-lists", "/api/home"];
   }
   return [path];
 }
@@ -163,7 +177,7 @@ export async function clientFetch(input: string, init?: RequestInit): Promise<Re
   } else if ((input === "/api/auth/sign-in" || input === "/api/auth/sign-up") && response.ok) {
     setClientCacheUser(readUserId(await response.clone().json().catch(() => null)));
     announceAuthChange();
-  } else if (input === "/api/auth/sign-out" && response.ok) {
+  } else if (sessionEndingPaths.has(input) && response.ok) {
     setClientCacheUser(null);
     announceAuthChange();
   } else if (response.status === 401) {

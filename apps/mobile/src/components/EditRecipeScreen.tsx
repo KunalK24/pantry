@@ -1,3 +1,4 @@
+import { isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
 import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -6,7 +7,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, getJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
-import { isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@/recipes/recipe";
 import { sansFont } from "@/theme/typography";
 
 export default function EditRecipeScreen({ id, session }: { id: string; session: Session }) {

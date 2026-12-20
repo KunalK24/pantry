@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createRecipeMock, listRecipesMock, requireAuthMock } = vi.hoisted(
+const { createRecipeMock, listRecipesMock, listRecipeSummariesMock, requireAuthMock } = vi.hoisted(
   () => ({
     createRecipeMock: vi.fn(),
     listRecipesMock: vi.fn(),
+    listRecipeSummariesMock: vi.fn(),
     requireAuthMock: vi.fn(),
   }),
 );
@@ -13,11 +14,14 @@ vi.mock("@/services/recipe-service", () => ({
   listRecipes: listRecipesMock,
 }));
 
+vi.mock("@/services/recipe-summary-service", () => ({ listRecipeSummaries: listRecipeSummariesMock }));
+
 vi.mock("@/lib/auth", () => ({
   requireAuth: requireAuthMock,
 }));
 
 import { GET, POST } from "@/app/api/recipes/route";
+import { InvalidPageCursorError } from "@/lib/page-cursor";
 
 const userId = "auth-user";
 const authUser = { id: userId, email: "cook@example.com" };
@@ -371,5 +375,29 @@ describe("GET /api/recipes", () => {
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({ error: "Unauthorized" });
     expect(listRecipesMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/recipes?view=summary", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthMock.mockResolvedValue({ user: authUser, response: null });
+  });
+
+  it("passes validated filters to the summary list", async () => {
+    const page = { recipes: [], nextCursor: null, total: 0 };
+    listRecipeSummariesMock.mockResolvedValue(page);
+    const response = await GET(new Request("http://localhost/api/recipes?view=summary&limit=5&q=soup"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(page);
+    expect(listRecipeSummariesMock).toHaveBeenCalledWith(userId, { limit: 5, q: "soup" });
+    expect(listRecipesMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects bad filters and cursors", async () => {
+    expect((await GET(new Request("http://localhost/api/recipes?view=summary&limit=x"))).status).toBe(400);
+    expect((await GET(new Request("http://localhost/api/recipes?view=other"))).status).toBe(400);
+    listRecipeSummariesMock.mockRejectedValue(new InvalidPageCursorError());
+    expect((await GET(new Request("http://localhost/api/recipes?view=summary&cursor=bad"))).status).toBe(400);
   });
 });

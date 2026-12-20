@@ -2,13 +2,12 @@
 
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
+import { isRecipeSummaryPage, recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import MealRecipeDialog, {
-  type MealPlannerRecipe,
-} from "@/components/MealRecipeDialog";
+import MealRecipeDialog from "@/components/MealRecipeDialog";
 import RemoveIcon from "@/components/RemoveIcon";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
 import { isMealSlot, MEAL_SLOTS, mealSlotLabel, type MealSlot } from "@/lib/meal-slots";
@@ -42,6 +41,7 @@ type WeeklyPlan = {
 type PlanLoadState = "loading" | "ready" | "error";
 type RecipeLoadState = "loading" | "ready" | "error";
 
+const RECIPES_PATH = "/api/recipes?view=summary";
 const MAX_MEALS_PER_WEEK = 70;
 const MAX_SERVINGS = 10_000;
 
@@ -54,57 +54,6 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });
-
-function isNullableString(value: unknown): value is string | null {
-  return typeof value === "string" || value === null;
-}
-
-function isRecipe(value: unknown): value is MealPlannerRecipe {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    "mealType" in value &&
-    (value.mealType === null ||
-      (typeof value.mealType === "string" &&
-        ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(value.mealType))) &&
-    "updatedAt" in value &&
-    typeof value.updatedAt === "string" &&
-    "imageUrl" in value && isNullableString(value.imageUrl) &&
-    "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
-    "servings" in value &&
-    (value.servings === null ||
-      (typeof value.servings === "number" && Number.isInteger(value.servings) && value.servings >= 1 && value.servings <= MAX_SERVINGS)) &&
-    "ingredients" in value &&
-    Array.isArray(value.ingredients) &&
-    value.ingredients.every(
-      (ingredient) =>
-        typeof ingredient === "object" &&
-        ingredient !== null &&
-        "name" in ingredient &&
-        typeof ingredient.name === "string" &&
-        "quantity" in ingredient &&
-        isNullableString(ingredient.quantity) &&
-        "unit" in ingredient &&
-        isNullableString(ingredient.unit),
-    )
-  );
-}
-
-function isRecipeResponse(
-  value: unknown,
-): value is { recipes: MealPlannerRecipe[] } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "recipes" in value &&
-    Array.isArray(value.recipes) &&
-    value.recipes.every(isRecipe)
-  );
-}
 
 function isWeeklyPlanMeal(value: unknown): value is WeeklyPlanMeal {
   return (
@@ -175,7 +124,7 @@ function toDraftMeals(plan: WeeklyPlan | null): PlannerDraftMeal[] {
 
 function toPlanInput(
   meals: PlannerDraftMeal[],
-  recipeById: ReadonlyMap<string, MealPlannerRecipe>,
+  recipeById: ReadonlyMap<string, RecipeSummary>,
 ) {
   return meals.flatMap((meal, index, allMeals) => {
     const position = allMeals
@@ -199,7 +148,7 @@ function PlannedRecipeDetails({
   recipeId,
   weekStart,
 }: {
-  recipe: MealPlannerRecipe | undefined;
+  recipe: RecipeSummary | undefined;
   recipeId: string;
   weekStart: string;
 }) {
@@ -215,7 +164,7 @@ function PlannedRecipeDetails({
         <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-[#78837b]">
           {recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}
           <span>
-            {recipe.ingredients.length} {recipe.ingredients.length === 1 ? "ingredient" : "ingredients"}
+            {recipe.ingredientCount} {recipe.ingredientCount === 1 ? "ingredient" : "ingredients"}
           </span>
           {recipe.servings ? <span>Recipe yields {recipe.servings}</span> : null}
         </p>
@@ -235,9 +184,9 @@ export default function MealPlanner() {
     [requestedWeek],
   );
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart]);
-  const cachedRecipes = peekClientCache("/api/recipes", isRecipeResponse)?.recipes;
+  const cachedRecipes = peekClientCache(RECIPES_PATH, isRecipeSummaryPage)?.recipes;
   const cachedPlan = peekClientCache(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse);
-  const [recipes, setRecipes] = useState<MealPlannerRecipe[]>(() => cachedRecipes ?? []);
+  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => cachedRecipes ?? []);
   const [recipeLoadState, setRecipeLoadState] =
     useState<RecipeLoadState>(() => cachedRecipes ? "ready" : "loading");
   const [recipeRequestNumber, setRecipeRequestNumber] = useState(0);
@@ -259,7 +208,7 @@ export default function MealPlanner() {
   const [duplicateDays, setDuplicateDays] = useState<number[]>([]);
   const [headerHeight, setHeaderHeight] = useState(0);
   const duplicateDialogRef = useRef<HTMLDialogElement>(null);
-  const recipesRef = useRef<MealPlannerRecipe[]>(cachedRecipes ?? []);
+  const recipesRef = useRef<RecipeSummary[]>(cachedRecipes ?? []);
   const recipesReadyRef = useRef(Boolean(cachedRecipes));
   const planReadyRef = useRef(Boolean(cachedPlan));
   const dirtyRef = useRef(false);
@@ -301,11 +250,11 @@ export default function MealPlanner() {
   useEffect(() => {
     const controller = new AbortController();
 
-    clientFetch("/api/recipes", { signal: controller.signal })
+    clientFetch(RECIPES_PATH, { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
-        if (!response.ok || !isRecipeResponse(payload)) {
+        if (!response.ok || !isRecipeSummaryPage(payload)) {
           throw new Error("Unable to load recipes");
         }
 
@@ -874,7 +823,7 @@ export default function MealPlanner() {
                           <ol className="mt-3 space-y-2">
                             {slotMeals.map((meal) => (
                               <li className="flex min-w-0 items-start gap-3 rounded-lg bg-white p-3 xl:flex-col xl:items-stretch xl:gap-2 xl:p-2" key={meal.key}>
-                                <RecipeThumbnail className="h-16 w-16 shrink-0 xl:hidden" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
+                                <RecipeThumbnail className="h-16 w-16 shrink-0 xl:hidden" id={meal.recipeId} imageUrl={recipeImagePath(recipeById.get(meal.recipeId) ?? { imageUrl: null }, "thumb")} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
                                 <div className="min-w-0 flex-1 xl:w-full">
                                   <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
                                   <div className="mt-2">{plannedServingsField(meal)}</div>
@@ -917,7 +866,7 @@ export default function MealPlanner() {
                     <ul className="mt-3 space-y-2">
                       {dayMeals.filter((meal) => meal.mealSlot === null).map((meal) => (
                         <li className="flex flex-wrap items-start gap-3 rounded-lg bg-white p-3" key={meal.key}>
-                          <RecipeThumbnail className="h-12 w-12" id={meal.recipeId} imageUrl={recipeById.get(meal.recipeId)?.imageUrl} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
+                          <RecipeThumbnail className="h-12 w-12" id={meal.recipeId} imageUrl={recipeImagePath(recipeById.get(meal.recipeId) ?? { imageUrl: null }, "thumb")} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
                           <div className="min-w-0 flex-1">
                             <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
                             <div className="mt-2">{plannedServingsField(meal)}</div>

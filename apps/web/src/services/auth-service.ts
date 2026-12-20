@@ -60,7 +60,7 @@ function isKnownPrismaError(error: unknown, code: string) {
   );
 }
 
-async function hashPassword(
+export async function hashPassword(
   password: string,
   salt = randomBytes(16).toString("base64url"),
 ) {
@@ -73,7 +73,7 @@ async function hashPassword(
   return `scrypt$${salt}$${derivedKey.toString("base64url")}`;
 }
 
-async function verifyPassword(password: string, storedHash: string) {
+export async function verifyPassword(password: string, storedHash: string) {
   const [algorithm, salt, hash] = storedHash.split("$");
 
   if (algorithm !== "scrypt" || !salt || !hash) {

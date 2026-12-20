@@ -1,4 +1,4 @@
-import type { RecipeSummary } from "@/recipes/recipe";
+import type { RecipeSummary } from "@pantry/shared/recipe";
 import type { PreparedPhoto } from "@/images/photo";
 
 export type RecipeImportDraft = {

@@ -3,6 +3,8 @@ import https from "node:https";
 import { AiJobStatus, AiJobType } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
+import { recipeImageFields, recipeImageVersion } from "@/lib/recipe-image-version";
+import { isWorthStoring, makeRecipeThumbnail, THUMBNAIL_MIME } from "@/lib/recipe-thumbnail";
 import { recipeInputSchema } from "@/schemas/recipe";
 import { RecipeNotFoundError } from "@/services/recipe-service";
 import { pinAddress, validateUrl } from "@/services/recipe-url-acquisition-service";
@@ -35,20 +37,47 @@ async function ownedRecipe(userId: string, recipeId: string) {
   if (!recipe) {throw new RecipeNotFoundError(recipeId);}
 }
 
-export async function getRecipeImage(userId: string, recipeId: string) {
-  await ownedRecipe(userId, recipeId);
-  return prisma.recipeImage.findUnique({ where: { recipeId } });
+/** The current photo version, read without loading the photo itself. */
+export async function getRecipeImageVersion(userId: string, recipeId: string) {
+  const recipe = await prisma.recipe.findFirst({
+    where: { id: recipeId, userId },
+    select: { image: { select: { updatedAt: true } } },
+  });
+  if (!recipe) {throw new RecipeNotFoundError(recipeId);}
+  return recipe.image ? recipeImageVersion(recipe.image.updatedAt) : null;
+}
+
+export type RecipeImageSize = "full" | "thumb";
+
+/** The photo, or its small copy. A photo saved before thumbnails existed is served in full. */
+export async function getRecipeImage(userId: string, recipeId: string, size: RecipeImageSize = "full") {
+  const where = { recipeId, recipe: { userId } };
+  const version = (image: { updatedAt: Date }) => recipeImageVersion(image.updatedAt);
+  if (size === "thumb") {
+    const image = await prisma.recipeImage.findFirst({ where, select: { thumbnail: true, updatedAt: true } });
+    if (image?.thumbnail) {
+      return { data: image.thumbnail, mimeType: THUMBNAIL_MIME, version: version(image) };
+    }
+  }
+  const image = await prisma.recipeImage.findFirst({ where, select: { data: true, mimeType: true, updatedAt: true } });
+  return image ? { data: image.data, mimeType: image.mimeType, version: version(image) } : null;
 }
 
 export async function saveRecipeImage(userId: string, recipeId: string, data: Buffer, mimeType: string) {
   const type = validateImage(data, mimeType);
   await ownedRecipe(userId, recipeId);
-  await prisma.recipeImage.upsert({
-    where: { recipeId },
-    create: { recipeId, data: Uint8Array.from(data), mimeType: type },
-    update: { data: Uint8Array.from(data), mimeType: type },
+  const copy = await makeRecipeThumbnail(data).catch(() => {
+    throw new RecipeImageError("invalid_image");
   });
-  return `/api/recipes/${recipeId}/image`;
+  // Without a copy, lists are sent the original, which is already small.
+  const thumbnail = isWorthStoring(copy, data) ? Uint8Array.from(copy) : null;
+  const image = await prisma.recipeImage.upsert({
+    where: { recipeId },
+    create: { recipeId, data: Uint8Array.from(data), mimeType: type, thumbnail },
+    update: { data: Uint8Array.from(data), mimeType: type, thumbnail },
+    select: { updatedAt: true },
+  });
+  return recipeImageFields({ id: recipeId, image });
 }
 
 export async function deleteRecipeImage(userId: string, recipeId: string) {

@@ -6,6 +6,7 @@ import { normalizeGroceryIngredientName, parseIngredientDetails, titleCaseIngred
 import { prisma } from "@/lib/prisma";
 import type { GroceryShoppingCycleInput, GroceryTransferInput } from "@/schemas/named-grocery-list";
 import { getGroceryList, NamedGroceryListNotFoundError, NamedGroceryListRevisionConflictError } from "@/services/named-grocery-list-service";
+import { getPantryItemsByIds } from "@/services/pantry-item-service";
 
 export class GroceryTransferInvalidError extends Error {}
 export class GroceryTransferReferenceError extends Error {}
@@ -109,13 +110,11 @@ export async function transferGroceryItemsToPantry(userId: string, listId: strin
     return results;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-  const pantryItems = await prisma.pantryItem.findMany({
-    where: { userId, id: { in: transferred.map((entry) => entry.pantryItemId) } },
-    select: { id: true, name: true, quantity: true, unit: true, location: true, expiresOn: true },
-  });
+  // Full pantry items, so clients can check them like any other pantry response.
+  const pantryItems = await getPantryItemsByIds(userId, [...new Set(transferred.map((entry) => entry.pantryItemId))]);
   return {
     list: await getGroceryList(userId, listId),
-    pantryItems: pantryItems.map((item) => ({ ...item, expiresOn: item.expiresOn?.toISOString().slice(0, 10) ?? null })),
+    pantryItems,
     transferred,
   };
 }

@@ -1,4 +1,4 @@
-import type { IngredientAvailability } from "@/lib/grocery-list";
+import type { IngredientAvailability } from "@pantry/shared/recipe";
 
 const styles = {
   full: "text-[#35644f]",

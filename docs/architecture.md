@@ -1,11 +1,45 @@
-Frontend:
-Next.js
+# Architecture
 
-Backend:
-Next.js Route Handlers
+## Pieces
 
-Database:
-None yet
+| Part | What it is |
+| --- | --- |
+| `apps/web` | Next.js app: the web interface and the API both apps use (route handlers under `src/app/api`). |
+| `apps/mobile` | Expo (React Native) iOS app. Talks only to the web app's API, signed in with a bearer token. |
+| `packages/shared` | Types and response checks used by both apps (`@pantry/shared/pantry`, `/recipe`, `/grocery`, `/home`). No runtime dependencies. |
+| Database | PostgreSQL (Neon in production), through Prisma. Schema in `apps/web/prisma/schema.prisma`. |
+| AI | Google Gemini, only for reading recipes and pantry photos into drafts the user reviews. |
 
-Rules:
-Core planning logic remains deterministic
+## Inside the web app
+
+- **Routes stay thin.** A route checks the session, validates input with a Zod schema from `src/schemas`, calls a service, and turns errors into status codes.
+- **Services hold the logic** (`src/services`), and use the shared Prisma client.
+- **Planning is deterministic.** Grocery quantities, pantry coverage, and recipe availability are calculated in code (`src/lib/grocery-list.ts`), never by AI.
+
+## Where calculations happen
+
+The server does every calculation that both apps show, so they always agree:
+
+- **Grocery lists.** `POST /api/grocery-lists/:id/preview` returns the items a list would hold for a set of recipes, with what the pantry already covers. Both apps save what it returns. Neither app calculates quantities itself.
+- **Recipe availability.** Recipe lists include a short availability summary per recipe. A recipe page asks `GET /api/recipe-recommendations/:recipeId` for its own ingredients.
+- **Home.** `GET /api/home?date=YYYY-MM-DD` returns only what the home screen shows for that day.
+
+The pantry is read and indexed once per request, then each recipe is compared against that index.
+
+## Lists load in pages
+
+Recipes (`GET /api/recipes?view=summary`) and pantry items (`GET /api/pantry-items?view=page`) are filtered on the server and returned a page at a time, with a cursor for the next page. Calling either without `view` still returns everything, for older mobile builds.
+
+## Photos
+
+Recipe photos are stored in Postgres (`RecipeImage`): the original, up to 3 MB, and a small WebP copy up to 640 px made with `sharp` when the photo is saved.
+
+- Lists and cards ask for `?size=thumb`; the recipe page asks for the full photo.
+- Photo addresses carry a version (`?v=`) that changes when the photo does. A versioned address is cached by the browser or phone for good; an unversioned one is checked each time with an ETag.
+- Photos saved before thumbnails existed are served in full until `pnpm --filter @pantry/web thumbnails:backfill` makes their small copies.
+
+If photo storage grows, photos can move to object storage without changing these addresses.
+
+## Caching in the apps
+
+Both apps keep recent API responses in memory for a couple of minutes, and drop the affected ones after any change (`apps/web/src/lib/client-cache.ts`, `apps/mobile/src/api/client.ts`).

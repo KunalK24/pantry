@@ -1,21 +1,24 @@
 "use client";
 
+import type { GroceryRecommendation } from "@pantry/shared/grocery";
+import { recipeImagePath } from "@pantry/shared/recipe";
 import { useEffect, useRef, useState } from "react";
 
-import type { RecipeRecommendation } from "@/lib/grocery-list";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
 
 type RecipeRecommendationsDialogProps = {
   disabled: boolean;
   emptyMessage: string;
   onAddRecipe: (recipeId: string) => void;
-  recommendations: RecipeRecommendation[];
+  onOpen: () => void;
+  recommendations: GroceryRecommendation[];
 };
 
 export default function RecipeRecommendationsDialog({
   disabled,
   emptyMessage,
   onAddRecipe,
+  onOpen,
   recommendations,
 }: RecipeRecommendationsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -26,7 +29,7 @@ export default function RecipeRecommendationsDialog({
   const addedRecipeIdRef = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const filteredRecommendations = recommendations.filter((recommendation) =>
-    recommendation.recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    recommendation.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   );
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export default function RecipeRecommendationsDialog({
     if (
       addedRecipeId === null ||
       recommendations.some(
-        (recommendation) => recommendation.recipe.id === addedRecipeId,
+        (recommendation) => recommendation.recipeId === addedRecipeId,
       )
     ) {
       return;
@@ -51,6 +54,7 @@ export default function RecipeRecommendationsDialog({
 
   function openDialog() {
     setSearch("");
+    onOpen();
     dialogRef.current?.showModal();
     requestAnimationFrame(() => {
       (searchRef.current ?? firstAddRef.current ?? closeRef.current)?.focus();
@@ -135,12 +139,12 @@ export default function RecipeRecommendationsDialog({
                   const covered = pantryCount + groceryCount;
 
                   return (
-                    <li className="flex items-center gap-3 rounded-2xl border border-[#e5e1d8] bg-white p-3" key={recommendation.recipe.id}>
-                      <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recommendation.recipe.id} imageUrl={"imageUrl" in recommendation.recipe && typeof recommendation.recipe.imageUrl === "string" ? recommendation.recipe.imageUrl : null} name={recommendation.recipe.name} />
+                    <li className="flex items-center gap-3 rounded-2xl border border-[#e5e1d8] bg-white p-3" key={recommendation.recipeId}>
+                      <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recommendation.recipeId} imageUrl={recipeImagePath({ imageUrl: recommendation.imageUrl ?? null, imageVersion: recommendation.imageVersion }, "thumb")} name={recommendation.name} />
                       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <h3 className="[font-family:Georgia,serif] text-lg font-bold text-[#24342b]">
-                            {recommendation.recipe.name}
+                            {recommendation.name}
                           </h3>
                           <p className="mt-1 text-xs font-semibold text-[#35644f]">
                             {covered}/{recommendation.total} ready · {recommendation.missingNames.length} to buy
@@ -153,7 +157,8 @@ export default function RecipeRecommendationsDialog({
                         </div>
                         <button
                           className="pantry-button-primary shrink-0"
-                          onClick={() => addRecipe(recommendation.recipe.id)}
+                          disabled={disabled}
+                          onClick={() => addRecipe(recommendation.recipeId)}
                           ref={index === 0 ? firstAddRef : undefined}
                           type="button"
                         >

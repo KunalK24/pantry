@@ -4,6 +4,8 @@ import { clearSessionCookie, getSessionToken } from "@/lib/auth";
 import { getSessionUser } from "@/services/auth-service";
 
 const publicPaths = new Set(["/sign-in", "/sign-up"]);
+// Password help must open whether or not this browser is signed in.
+const passwordPaths = new Set(["/forgot-password", "/reset-password"]);
 
 function isPublicPath(pathname: string) {
   return publicPaths.has(pathname);
@@ -40,7 +42,7 @@ async function handlePageAuth(
     return new NextResponse("Service Unavailable", { status: 503 });
   }
 
-  if (!user && !isPublicPath(pathname)) {
+  if (!user && !isPublicPath(pathname) && !passwordPaths.has(pathname)) {
     if (token) {
       return redirectWithClearedSession(request, "/sign-in");
     }
@@ -78,5 +80,8 @@ export const config = {
     "/grocery-list/:path*",
     "/sign-in",
     "/sign-up",
+    "/forgot-password",
+    "/reset-password",
+    "/account",
   ],
 };

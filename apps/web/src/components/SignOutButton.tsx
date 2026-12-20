@@ -1,6 +1,7 @@
 "use client";
 
-import { clientFetch, setClientCacheUser } from "@/lib/client-cache";
+import { clearSessionData } from "@/lib/clear-session-data";
+import { clientFetch } from "@/lib/client-cache";
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -21,22 +22,7 @@ export default function SignOutButton() {
     try {
       await clientFetch("/api/auth/sign-out", { method: "POST" });
     } finally {
-      setClientCacheUser(null);
-      try {
-        const { clearRecipeImportDraftMemory } = await import("@/components/ImportRecipeDialog");
-        clearRecipeImportDraftMemory();
-      } catch {
-        // Navigation still completes if the import dialog module cannot load.
-      }
-      try {
-        for (const key of Object.keys(window.sessionStorage)) {
-          if (key.startsWith("pantry.recipe-import.draft.")) {
-            window.sessionStorage.removeItem(key);
-          }
-        }
-      } catch {
-        // Sign-out still clears the in-memory cache when storage is unavailable.
-      }
+      await clearSessionData();
       submittingRef.current = false;
       setIsSubmitting(false);
       router.push("/sign-in");

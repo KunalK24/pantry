@@ -90,6 +90,12 @@ function resolveCredential(request: Request): RequestCredential {
   return token ? { kind: "cookie", token } : { kind: "none" };
 }
 
+/** The session token that authenticated this request, from either client. */
+export function getRequestSessionToken(request: Request): string | null {
+  const credential = resolveCredential(request);
+  return "token" in credential ? credential.token : null;
+}
+
 function unauthorizedResponse() {
   return Response.json({ error: "Unauthorized" }, { status: 401 });
 }

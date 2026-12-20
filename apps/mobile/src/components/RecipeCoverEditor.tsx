@@ -1,3 +1,4 @@
+import { isRecipeImage, type RecipeDetail, type RecipeImage } from "@pantry/shared/recipe";
 import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
@@ -6,13 +7,9 @@ import { ApiError, deleteNoContent, postFormJson } from "@/api/client";
 import { useAuth } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
-import type { RecipeDetail } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
 const COVER_UPLOAD_TIMEOUT_MS = 60_000;
-type ImageResponse = { imageUrl: string };
-const isImageResponse = (value: unknown): value is ImageResponse =>
-  typeof value === "object" && value !== null && "imageUrl" in value && typeof value.imageUrl === "string";
 
 export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelectionChange }: {
   recipe: RecipeDetail;
@@ -21,13 +18,12 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
   onSelectionChange: (selected: boolean) => void;
 }) {
   const { clearSession } = useAuth();
-  const [imageUrl, setImageUrl] = useState(recipe.imageUrl);
+  const [image, setImage] = useState<RecipeImage>({ imageUrl: recipe.imageUrl, imageVersion: recipe.imageVersion });
   const [selectedCover, setSelectedCover] = useState<PreparedPhoto | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [coverVersion, setCoverVersion] = useState(0);
   const busyRef = useRef(false);
 
   function updateSelection(photo: PreparedPhoto | null) {
@@ -79,12 +75,8 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
       const form = new FormData();
       // React Native FormData accepts a local URI file part; DOM's Blob type omits this native shape.
       form.append("file", { uri: selectedCover.uri, name: "cover.jpg", type: "image/jpeg" } as unknown as Blob);
-      const result = await postFormJson(path, form, isImageResponse, token, COVER_UPLOAD_TIMEOUT_MS);
-      if (result.imageUrl !== `/api/recipes/${recipe.id}/image`) {
-        throw new ApiError("invalid-response", "Pantry returned an unexpected image path.");
-      }
-      setImageUrl(result.imageUrl);
-      setCoverVersion((current) => current + 1);
+      const result = await postFormJson(path, form, (value): value is RecipeImage => isRecipeImage(value, recipe.id), token, COVER_UPLOAD_TIMEOUT_MS);
+      setImage(result);
       updateSelection(null);
       setNotice("Cover photo saved.");
     } catch (caught) {
@@ -100,7 +92,7 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
   }
 
   async function removeCover() {
-    if (!imageUrl || busyRef.current) return;
+    if (!image.imageUrl || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     onBusyChange(true);
@@ -109,9 +101,8 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
     setNotice(null);
     try {
       await deleteNoContent(`/api/recipes/${encodeURIComponent(recipe.id)}/image`, token);
-      setImageUrl(null);
+      setImage({ imageUrl: null });
       updateSelection(null);
-      setCoverVersion((current) => current + 1);
       setNotice("Cover photo removed.");
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
@@ -126,7 +117,7 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
   }
 
   function confirmRemoveCover() {
-    if (!imageUrl || busyRef.current) return;
+    if (!image.imageUrl || busyRef.current) return;
     Alert.alert("Remove cover photo?", `Remove the cover photo from ${recipe.name}?`, [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => { void removeCover(); } },
@@ -135,7 +126,7 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
 
   return <View style={styles.section}>
     <Text style={styles.heading}>Cover photo</Text>
-    <RecipeCover recipe={{ id: recipe.id, name: recipe.name, imageUrl }} token={token} large refreshKey={coverVersion} />
+    <RecipeCover recipe={{ id: recipe.id, name: recipe.name, ...image }} token={token} large />
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={() => void chooseCover("library")} style={styles.action}>
         <Text style={styles.actionText}>Choose photo</Text>
@@ -143,7 +134,7 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
       <Pressable accessibilityRole="button" disabled={busy} onPress={() => void chooseCover("camera")} style={styles.action}>
         <Text style={styles.actionText}>Take photo</Text>
       </Pressable>
-      {imageUrl ? <Pressable accessibilityRole="button" disabled={busy} onPress={confirmRemoveCover} style={styles.action}>
+      {image.imageUrl ? <Pressable accessibilityRole="button" disabled={busy} onPress={confirmRemoveCover} style={styles.action}>
         <Text style={styles.removeText}>Remove cover</Text>
       </Pressable> : null}
     </View>

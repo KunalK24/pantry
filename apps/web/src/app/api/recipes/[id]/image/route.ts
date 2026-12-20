@@ -6,7 +6,9 @@ import { recipeIdSchema } from "@/schemas/recipe";
 import {
   deleteRecipeImage,
   getRecipeImage,
+  getRecipeImageVersion,
   RecipeImageError,
+  type RecipeImageSize,
   saveImportedRecipeImage,
   saveRecipeImage,
 } from "@/services/recipe-image-service";
@@ -65,13 +67,35 @@ async function readBoundedBody(request: Request, limit: number): Promise<Buffer>
   return Buffer.concat(chunks);
 }
 
+/** A photo address with the current version never changes. Any other address is checked each time. */
+function cacheHeaders(request: Request, version: string, size: RecipeImageSize) {
+  const isVersioned = new URL(request.url).searchParams.get("v") === version;
+  return {
+    "Cache-Control": isVersioned ? "private, max-age=31536000, immutable" : "private, no-cache",
+    ETag: entityTag(version, size),
+    Vary: "Authorization, Cookie",
+  };
+}
+
+const entityTag = (version: string, size: RecipeImageSize) => `"${version}${size === "thumb" ? "-thumb" : ""}"`;
+const sizeSchema = z.enum(["full", "thumb"]).default("full");
+
 export async function GET(request: Request, context: Context) {
   const scope = await contextFor(request, context);
   if (scope.response) {
     return scope.response;
   }
+  const size = sizeSchema.safeParse(new URL(request.url).searchParams.get("size") ?? undefined);
+  if (!size.success) {
+    return Response.json({ error: "Invalid image size" }, { status: 400 });
+  }
   try {
-    const image = await getRecipeImage(scope.userId!, scope.recipeId!);
+    const version = await getRecipeImageVersion(scope.userId!, scope.recipeId!);
+    const knownVersions = request.headers.get("if-none-match")?.split(",").map((tag) => tag.trim().replace(/^W\//u, ""));
+    if (version && knownVersions?.includes(entityTag(version, size.data))) {
+      return new Response(null, { status: 304, headers: cacheHeaders(request, version, size.data) });
+    }
+    const image = version ? await getRecipeImage(scope.userId!, scope.recipeId!, size.data) : null;
     if (!image) {
       return Response.json({ error: "Image not found" }, { status: 404 });
     }
@@ -83,7 +107,7 @@ export async function GET(request: Request, context: Context) {
       headers: {
         "Content-Type": image.mimeType,
         "Content-Length": String(image.data.length),
-        "Cache-Control": "private, no-store",
+        ...cacheHeaders(request, image.version, size.data),
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -98,7 +122,7 @@ export async function POST(request: Request, context: Context) {
     return scope.response;
   }
   try {
-    let imageUrl: string;
+    let image: Awaited<ReturnType<typeof saveRecipeImage>>;
     const contentType = request.headers.get("content-type") || "";
     if (contentType.startsWith("multipart/form-data")) {
       const body = await readBoundedBody(request, MAX_IMAGE_BYTES + 64 * 1024);
@@ -115,18 +139,18 @@ export async function POST(request: Request, context: Context) {
       if (file.size > MAX_IMAGE_BYTES) {
         throw new RecipeImageError("too_large");
       }
-      imageUrl = await saveRecipeImage(scope.userId!, scope.recipeId!, Buffer.from(await file.arrayBuffer()), file.type);
+      image = await saveRecipeImage(scope.userId!, scope.recipeId!, Buffer.from(await file.arrayBuffer()), file.type);
     } else if (contentType.startsWith("application/json")) {
       const body = await readBoundedBody(request, 1024);
       const parsed = importBodySchema.safeParse(JSON.parse(body.toString("utf8")));
       if (!parsed.success) {
         return Response.json({ error: "Invalid input" }, { status: 400 });
       }
-      imageUrl = await saveImportedRecipeImage(scope.userId!, scope.recipeId!, parsed.data.importJobId);
+      image = await saveImportedRecipeImage(scope.userId!, scope.recipeId!, parsed.data.importJobId);
     } else {
       return Response.json({ error: "Unsupported content type" }, { status: 415 });
     }
-    return Response.json({ imageUrl });
+    return Response.json(image);
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof TypeError) {
       return Response.json({ error: "Invalid input" }, { status: 400 });

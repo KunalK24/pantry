@@ -44,6 +44,17 @@ describe("proxy page auth redirects", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  it.each(["/forgot-password", "/reset-password"])("opens %s signed in or out", async (path) => {
+    expect((await proxy(request(path))).status).toBe(200);
+    getSessionUserMock.mockResolvedValue({ id: "user-1", email: "cook@example.com" });
+    const response = await proxy(request(path, "pantry_session=token"));
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("requires a session for the account page", async () => {
+    expect(locationPath(await proxy(request("/account")))).toBe("/sign-in");
+  });
+
   it("does not treat an arbitrary invalid session cookie as a valid page session", async () => {
     getSessionUserMock.mockResolvedValue(null);
 

@@ -1,3 +1,4 @@
+import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@pantry/shared/recipe";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -6,7 +7,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import RecipeCoverEditor from "@/components/RecipeCoverEditor";
-import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@/recipes/recipe";
 import type { RecipeEditorDraft, RecipeImportDraft } from "@/recipes/import";
 import { sansFont, serifFont } from "@/theme/typography";
 

@@ -39,6 +39,12 @@ export default function SettingsScreen() {
           <Text style={styles.label}>Signed in as</Text>
           <Text style={styles.value}>{session.user.email}</Text>
         </View>
+        <Link href="/change-password" asChild>
+          <Pressable accessibilityRole="button" style={styles.row}>
+            <Text style={styles.rowText}>Change password</Text>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
+        </Link>
         <Link href="/connection" asChild>
           <Pressable accessibilityRole="button" style={styles.row}>
             <Text style={styles.rowText}>Server connection</Text>
@@ -48,6 +54,11 @@ export default function SettingsScreen() {
         <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => void handleSignOut()} style={styles.signOut}>
           {signingOut ? <ActivityIndicator color="#a12f2f" /> : <Text style={styles.signOutText}>Sign out</Text>}
         </Pressable>
+        <Link href="/delete-account" asChild>
+          <Pressable accessibilityRole="button" style={styles.deleteAccount}>
+            <Text style={styles.deleteAccountText}>Delete account</Text>
+          </Pressable>
+        </Link>
       </ScrollView>
     </SafeAreaView>
   );
@@ -67,5 +78,7 @@ const styles = StyleSheet.create({
   rowText: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   chevron: { color: "#526354", fontFamily: sansFont, fontSize: 26 },
   signOut: { alignItems: "center", alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginTop: 8, paddingHorizontal: 4 },
+  deleteAccount: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: 4 },
+  deleteAccountText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 14, textDecorationLine: "underline" },
   signOutText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
 });

@@ -13,7 +13,7 @@ const groceryListRecipeInputSchema = z.object({
   plannedServings: z.number().int().min(1).max(10_000).nullable().optional(),
 });
 
-const groceryItemInputSchema = z.object({
+export const groceryItemInputSchema = z.object({
   lineKey: requiredString(500),
   name: requiredString(200).transform(titleCaseIngredientName),
   baseQuantity: z.string().trim().max(100).transform((value) => formatIngredientQuantity(value) ?? ""),

@@ -2,134 +2,51 @@
 
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
+import { isRecipeSummaryPage, recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  calculateRecipeAvailability,
-  type PantryItemForGroceryList,
-  type RecipeForGroceryList,
-} from "@/lib/grocery-list";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
 
-export type RecipePickerOption = RecipeForGroceryList & {
-  description: string | null;
-  updatedAt: string;
-  imageUrl: string | null;
-  mealType: string | null;
-  timeMinutes: number | null;
-};
-
-export type RecipePickerLoadState =
-  | { status: "loading" }
-  | { status: "ready"; recipes: RecipePickerOption[] }
-  | { status: "error" };
-
-type RecipeLibraryResponse = { recipes: RecipePickerOption[] };
+const RECIPES_PATH = "/api/recipes?view=summary";
 
 type RecipePickerDialogProps = {
   disabled?: boolean;
   maxSelections: number;
-  selectedRecipes: RecipePickerOption[];
-  onCommit: (recipes: RecipePickerOption[]) => void;
-  onLoadStateChange: (state: RecipePickerLoadState) => void;
-  pantryItems: PantryItemForGroceryList[];
-  pantryStatus: "loading" | "ready" | "error";
+  /** How many batches of each recipe are already chosen. */
+  selectedCounts: ReadonlyMap<string, number>;
+  onCommit: (counts: ReadonlyMap<string, number>) => void;
 };
-
-function isNullableString(value: unknown): value is string | null {
-  return typeof value === "string" || value === null;
-}
-
-function isIngredient(value: unknown) {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    (!("normalizedName" in value) || typeof value.normalizedName === "string") &&
-    "quantity" in value &&
-    isNullableString(value.quantity) &&
-    "unit" in value &&
-    isNullableString(value.unit) &&
-    (!("brand" in value) || isNullableString(value.brand)) &&
-    (!("modifiers" in value) || (Array.isArray(value.modifiers) && value.modifiers.every((modifier) => typeof modifier === "string"))) &&
-    (!("packageQuantity" in value) || isNullableString(value.packageQuantity)) &&
-    (!("packageUnit" in value) || isNullableString(value.packageUnit))
-  );
-}
-
-function isRecipeOption(value: unknown): value is RecipePickerOption {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    "description" in value &&
-    (typeof value.description === "string" || value.description === null) &&
-    "updatedAt" in value &&
-    typeof value.updatedAt === "string" &&
-    "imageUrl" in value && isNullableString(value.imageUrl) &&
-    "mealType" in value && isNullableString(value.mealType) &&
-    "timeMinutes" in value && (typeof value.timeMinutes === "number" || value.timeMinutes === null) &&
-    (!("servings" in value) || value.servings === null ||
-      (typeof value.servings === "number" && Number.isInteger(value.servings) && value.servings >= 1 && value.servings <= 10_000)) &&
-    "ingredients" in value &&
-    Array.isArray(value.ingredients) &&
-    value.ingredients.every(isIngredient)
-  );
-}
-
-function isRecipeLibraryResponse(
-  payload: unknown,
-): payload is RecipeLibraryResponse {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    "recipes" in payload &&
-    Array.isArray(payload.recipes) &&
-    payload.recipes.every(isRecipeOption)
-  );
-}
-
-function countSelections(recipes: RecipePickerOption[]) {
-  const counts = new Map<string, number>();
-  for (const recipe of recipes) {counts.set(recipe.id, (counts.get(recipe.id) ?? 0) + 1);}
-  return counts;
-}
 
 export default function RecipePickerDialog({
   disabled = false,
   maxSelections,
-  selectedRecipes,
+  selectedCounts,
   onCommit,
-  onLoadStateChange,
-  pantryItems,
-  pantryStatus,
 }: RecipePickerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const firstOptionRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [recipes, setRecipes] = useState<RecipePickerOption[] | null>(null);
+  const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
   const [draftCounts, setDraftCounts] = useState<Map<string, number>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
+    // Nothing is loaded until the picker is first opened.
+    if (requestNumber === 0) {
+      return;
+    }
     const controller = new AbortController();
     let active = true;
 
-    onLoadStateChange({ status: "loading" });
-
-    clientFetch("/api/recipes", { signal: controller.signal })
+    clientFetch(RECIPES_PATH, { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
-        if (!response.ok || !isRecipeLibraryResponse(payload)) {
+        if (!response.ok || !isRecipeSummaryPage(payload)) {
           throw new Error("Unable to load your recipes.");
         }
 
@@ -138,7 +55,6 @@ export default function RecipePickerDialog({
         }
 
         setRecipes(payload.recipes);
-        onLoadStateChange({ status: "ready", recipes: payload.recipes });
         setError(null);
       })
       .catch((requestError: unknown) => {
@@ -154,33 +70,23 @@ export default function RecipePickerDialog({
         }
 
         setError("Unable to load your recipes. Please try again.");
-        onLoadStateChange({ status: "error" });
       });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [onLoadStateChange, requestNumber]);
+  }, [requestNumber]);
 
-  const availabilityByRecipeId = useMemo(
-    () =>
-      new Map(
-        (recipes ?? []).map((recipe) => [
-          recipe.id,
-          calculateRecipeAvailability(recipe, pantryItems),
-        ]),
-      ),
-    [pantryItems, recipes],
-  );
   const filteredRecipes = useMemo(() => (recipes ?? []).filter((recipe) =>
     recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   ), [recipes, search]);
   const totalSelections = [...draftCounts.values()].reduce((total, count) => total + count, 0);
 
   function openDialog() {
-    setDraftCounts(countSelections(selectedRecipes));
+    setDraftCounts(new Map(selectedCounts));
     setSearch("");
+    setRequestNumber((current) => current + 1);
     dialogRef.current?.showModal();
     requestAnimationFrame(() => {
       (searchRef.current ?? firstOptionRef.current ?? closeRef.current)?.focus();
@@ -192,7 +98,7 @@ export default function RecipePickerDialog({
   }
 
   function handleClose() {
-    setDraftCounts(countSelections(selectedRecipes));
+    setDraftCounts(new Map(selectedCounts));
     triggerRef.current?.focus();
   }
 
@@ -207,13 +113,13 @@ export default function RecipePickerDialog({
   }
 
   function commitSelection() {
-    onCommit((recipes ?? []).flatMap((recipe) => Array.from({ length: draftCounts.get(recipe.id) ?? 0 }, () => recipe)));
+    const known = new Set(recipes?.map((recipe) => recipe.id));
+    onCommit(new Map([...draftCounts].filter(([id]) => known.has(id))));
     closeDialog();
   }
 
   function retry() {
     setError(null);
-    onLoadStateChange({ status: "loading" });
     invalidateClientCache(["/api/recipes"]);
     setRequestNumber((current) => current + 1);
   }
@@ -303,32 +209,20 @@ export default function RecipePickerDialog({
                     return (
                     <li key={recipe.id}>
                       <div className={`flex items-center gap-3 rounded-2xl border bg-white p-3 ${count > 0 ? "border-[#35644f] ring-1 ring-[#35644f]" : "border-[#e5e1d8]"}`}>
-                        <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipe.imageUrl} name={recipe.name} />
+                        <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipeImagePath(recipe, "thumb")} name={recipe.name} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-bold text-[#24342b]">
                             {recipe.name}
                           </span>
-                          <span className="mt-1 block text-xs font-semibold text-[#78837b]">{[recipe.mealType ? recipe.mealType.charAt(0).toUpperCase() + recipe.mealType.slice(1) : null, recipe.timeMinutes ? `${recipe.timeMinutes} min` : null, `${recipe.ingredients.length} ingredients`].filter(Boolean).join(" · ")}</span>
-                          {pantryStatus === "ready" ? (
-                            <>
-                              <span className="mt-1 block text-xs font-bold text-[#35644f]">
-                                {availabilityByRecipeId.get(recipe.id)?.available ?? 0}
-                                /{availabilityByRecipeId.get(recipe.id)?.total ?? 0}{" "}
-                                ingredients available
-                              </span>
-                              {availabilityByRecipeId.get(recipe.id)?.tentativeNames?.length ? (
-                                <span className="mt-1 block text-xs font-semibold text-[#9b5f34]">
-                                  {availabilityByRecipeId.get(recipe.id)?.tentativeNames?.length} package size unverified
-                                </span>
-                              ) : null}
-                            </>
-                          ) : (
-                            <span className="mt-1 block text-xs font-semibold text-[#8b958c]">
-                              {pantryStatus === "loading"
-                                ? "Checking pantry availability..."
-                                : "Pantry availability unavailable"}
+                          <span className="mt-1 block text-xs font-semibold text-[#78837b]">{[recipe.mealType ? recipe.mealType.charAt(0).toUpperCase() + recipe.mealType.slice(1) : null, recipe.timeMinutes ? `${recipe.timeMinutes} min` : null, `${recipe.ingredientCount} ingredients`].filter(Boolean).join(" · ")}</span>
+                          <span className="mt-1 block text-xs font-bold text-[#35644f]">
+                            {recipe.availability.available}/{recipe.availability.total} ingredients available
+                          </span>
+                          {recipe.availability.tentative ? (
+                            <span className="mt-1 block text-xs font-semibold text-[#9b5f34]">
+                              {recipe.availability.tentative} package size unverified
                             </span>
-                          )}
+                          ) : null}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
                           {count > 0 ? <>

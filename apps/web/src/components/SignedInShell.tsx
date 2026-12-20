@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import FirstUseGuide from "@/components/FirstUseGuide";
 import SignOutButton from "@/components/SignOutButton";
 
-type Section = "home" | "recipes" | "pantry" | "grocery-list" | "meal-planner";
+type Section = "home" | "recipes" | "pantry" | "grocery-list" | "meal-planner" | "account";
 
 const sections: { href: string; label: string; key: Section }[] = [
   { href: "/", label: "Home", key: "home" },
@@ -45,9 +45,9 @@ export default function SignedInShell({
   return (
     <div className="min-h-dvh bg-[#fbfaf6] text-[#24342b]">
       <header className="sticky top-0 z-30 border-b border-[#e5e1d8] bg-[#f4f1e8]" data-signed-in-header>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 sm:px-8 lg:flex-nowrap lg:px-10 xl:px-12">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 px-5 py-3 sm:gap-x-6 sm:px-8 lg:flex-nowrap lg:gap-x-3 xl:gap-x-6 xl:px-12">
           <Link
-            className="flex w-full items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f] lg:w-auto lg:shrink-0"
+            className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f]"
             href="/"
           >
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#35644f] text-white">
@@ -58,15 +58,15 @@ export default function SignedInShell({
             </span>
           </Link>
 
-          <nav aria-label="Primary navigation" className="min-w-0 flex-1 overflow-x-auto">
-            <ul className="flex min-w-max gap-1 lg:justify-end lg:gap-2">
+          <nav aria-label="Primary navigation" className="order-last min-w-0 basis-full overflow-x-auto lg:order-none lg:flex-1 lg:basis-0">
+            <ul className="flex min-w-max gap-1 lg:justify-end lg:gap-0 xl:gap-2">
               {sections.map((section) => {
                 const isActive = section.key === activeSection;
                 return (
                   <li key={section.key}>
                     <Link
                       aria-current={isActive ? "page" : undefined}
-                      className={`flex min-h-10 items-center rounded-xl px-3 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] lg:min-h-11 ${
+                      className={`flex min-h-10 items-center rounded-xl px-3 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] lg:min-h-11 lg:px-2 xl:px-3 ${
                         isActive
                           ? "bg-white text-[#285843] shadow-[0_8px_20px_rgba(42,48,38,0.06)]"
                           : "text-[#66746a] hover:bg-white/60 hover:text-[#285843]"
@@ -78,15 +78,29 @@ export default function SignedInShell({
                   </li>
                 );
               })}
+              <li className="sm:hidden">
+                <Link className="flex min-h-10 items-center rounded-xl px-3 text-sm font-bold text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href="/recipes?guide=1">
+                  How to use Pantry
+                </Link>
+              </li>
             </ul>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center sm:gap-2">
             <Link
-              className="rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+              className="hidden rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] sm:block transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
               href="/recipes?guide=1"
             >
               How to use Pantry
+            </Link>
+            <Link
+              aria-current={activeSection === "account" ? "page" : undefined}
+              className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${
+                activeSection === "account" ? "bg-white text-[#285843]" : "text-[#66746a] hover:bg-white/60 hover:text-[#285843]"
+              }`}
+              href="/account"
+            >
+              Account
             </Link>
             <SignOutButton />
           </div>
@@ -94,7 +108,7 @@ export default function SignedInShell({
       </header>
 
       <main className="min-w-0 px-5 py-7 sm:px-8 lg:px-10 lg:py-10 xl:px-12">
-        {activeSection === "home" ? null : <Suspense fallback={null}>
+        {activeSection === "home" || activeSection === "account" ? null : <Suspense fallback={null}>
           <FirstUseGuide section={`/${activeSection}`} />
         </Suspense>}
         {children}

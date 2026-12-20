@@ -2,70 +2,16 @@
 
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
+import { isPantryResponse, type PantryItem } from "@pantry/shared/pantry";
 import { useEffect, useRef, useState } from "react";
-
-export type PantryPickerOption = {
-  id: string;
-  name: string;
-  normalizedName?: string;
-  quantity: string | null;
-  unit: string | null;
-  brand?: string | null;
-  modifiers?: string[];
-  packageQuantity?: string | null;
-  packageUnit?: string | null;
-  updatedAt: string;
-};
-
-export type PantryPickerLoadState =
-  | { status: "loading" }
-  | { status: "ready"; items: PantryPickerOption[] }
-  | { status: "error" };
-
-type PantryLibraryResponse = { items: PantryPickerOption[] };
 
 type PantryPickerDialogProps = {
   disabled?: boolean;
-  selectedItems: PantryPickerOption[];
-  onCommit: (items: PantryPickerOption[]) => void;
-  onLoadStateChange: (state: PantryPickerLoadState) => void;
+  selectedIds: string[];
+  onCommit: (itemIds: string[]) => void;
 };
 
-function isPantryItem(value: unknown): value is PantryPickerOption {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    (!("normalizedName" in value) || typeof value.normalizedName === "string") &&
-    "quantity" in value &&
-    (typeof value.quantity === "string" || value.quantity === null) &&
-    "unit" in value &&
-    (typeof value.unit === "string" || value.unit === null) &&
-    (!("brand" in value) || typeof value.brand === "string" || value.brand === null) &&
-    (!("modifiers" in value) || (Array.isArray(value.modifiers) && value.modifiers.every((modifier) => typeof modifier === "string"))) &&
-    (!("packageQuantity" in value) || typeof value.packageQuantity === "string" || value.packageQuantity === null) &&
-    (!("packageUnit" in value) || typeof value.packageUnit === "string" || value.packageUnit === null) &&
-    "updatedAt" in value &&
-    typeof value.updatedAt === "string"
-  );
-}
-
-function isPantryLibraryResponse(
-  payload: unknown,
-): payload is PantryLibraryResponse {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    "items" in payload &&
-    Array.isArray(payload.items) &&
-    payload.items.every(isPantryItem)
-  );
-}
-
-function availableAmount(item: PantryPickerOption) {
+function availableAmount(item: PantryItem) {
   const amount = [item.quantity, item.unit].filter(Boolean).join(" ");
   const packageSize = item.packageQuantity && item.packageUnit
     ? `${item.packageQuantity} ${item.packageUnit} each`
@@ -75,30 +21,31 @@ function availableAmount(item: PantryPickerOption) {
 
 export default function PantryPickerDialog({
   disabled = false,
-  selectedItems,
+  selectedIds,
   onCommit,
-  onLoadStateChange,
 }: PantryPickerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const firstOptionRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [items, setItems] = useState<PantryPickerOption[] | null>(null);
+  const [items, setItems] = useState<PantryItem[] | null>(null);
   const [draftIds, setDraftIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
 
   useEffect(() => {
+    // Nothing is loaded until the picker is first opened.
+    if (requestNumber === 0) {
+      return;
+    }
     const controller = new AbortController();
     let active = true;
-
-    onLoadStateChange({ status: "loading" });
 
     clientFetch("/api/pantry-items", { signal: controller.signal })
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
 
-        if (!response.ok || !isPantryLibraryResponse(payload)) {
+        if (!response.ok || !isPantryResponse(payload)) {
           throw new Error("Unable to load your pantry.");
         }
 
@@ -107,7 +54,6 @@ export default function PantryPickerDialog({
         }
 
         setItems(payload.items);
-        onLoadStateChange({ status: "ready", items: payload.items });
         setError(null);
       })
       .catch((requestError: unknown) => {
@@ -123,17 +69,17 @@ export default function PantryPickerDialog({
         }
 
         setError("Unable to load your pantry. Please try again.");
-        onLoadStateChange({ status: "error" });
       });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [onLoadStateChange, requestNumber]);
+  }, [requestNumber]);
 
   function openDialog() {
-    setDraftIds(new Set(selectedItems.map((item) => item.id)));
+    setDraftIds(new Set(selectedIds));
+    setRequestNumber((current) => current + 1);
     dialogRef.current?.showModal();
     requestAnimationFrame(() => {
       (firstOptionRef.current ?? closeRef.current)?.focus();
@@ -145,7 +91,7 @@ export default function PantryPickerDialog({
   }
 
   function handleClose() {
-    setDraftIds(new Set(selectedItems.map((item) => item.id)));
+    setDraftIds(new Set(selectedIds));
     triggerRef.current?.focus();
   }
 
@@ -162,13 +108,12 @@ export default function PantryPickerDialog({
   }
 
   function commitSelection() {
-    onCommit((items ?? []).filter((item) => draftIds.has(item.id)));
+    onCommit((items ?? []).filter((item) => draftIds.has(item.id)).map((item) => item.id));
     closeDialog();
   }
 
   function retry() {
     setError(null);
-    onLoadStateChange({ status: "loading" });
     invalidateClientCache(["/api/pantry-items"]);
     setRequestNumber((current) => current + 1);
   }
