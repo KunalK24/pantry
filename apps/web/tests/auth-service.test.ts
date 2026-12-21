@@ -8,6 +8,7 @@ const {
   findUserMock,
   findApprovalMock,
   consumeInvitationMock,
+  upsertApprovalMock,
   scryptCallMock,
   transactionMock,
 } = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const {
   findUserMock: vi.fn(),
   findApprovalMock: vi.fn(),
   consumeInvitationMock: vi.fn(),
+  upsertApprovalMock: vi.fn(),
   scryptCallMock: vi.fn(),
   transactionMock: vi.fn(),
 }));
@@ -68,6 +70,7 @@ import {
   signIn,
   signOut,
   signUp,
+  signUpWithoutInvitation,
 } from "@/services/auth-service";
 
 const user = {
@@ -89,7 +92,7 @@ beforeEach(() => {
   findApprovalMock.mockResolvedValue({ email: user.email });
   transactionMock.mockImplementation((operation) =>
     operation({
-      approvedEmail: { updateMany: consumeInvitationMock },
+      approvedEmail: { updateMany: consumeInvitationMock, upsert: upsertApprovalMock },
       user: { create: createUserMock },
       session: { create: createSessionMock },
     }),
@@ -202,6 +205,30 @@ describe("signUp", () => {
     expect(transactionUserCreate).toHaveBeenCalledOnce();
     expect(createUserMock).not.toHaveBeenCalled();
     expect(didCommit).toBe(false);
+  });
+});
+
+describe("signUpWithoutInvitation", () => {
+  it("approves the email with a spent token and creates the account", async () => {
+    createUserMock.mockResolvedValue(user);
+    createSessionMock.mockResolvedValue({ id: "session-1" });
+
+    const result = await signUpWithoutInvitation({ email: user.email, password: "password123" });
+
+    expect(result.user).toEqual(user);
+    expect(consumeInvitationMock).not.toHaveBeenCalled();
+    const upsert = upsertApprovalMock.mock.calls[0][0];
+    expect(upsert.where).toEqual({ email: user.email });
+    expect(upsert.create.tokenUsedAt).toBeInstanceOf(Date);
+    expect(upsert.create.tokenExpiresAt).toEqual(upsert.create.tokenUsedAt);
+    expect(upsert.update).toEqual({ tokenUsedAt: expect.any(Date) });
+  });
+
+  it("translates duplicate emails to a domain error", async () => {
+    createUserMock.mockRejectedValue(duplicateError());
+
+    await expect(signUpWithoutInvitation({ email: user.email, password: "password123" }))
+      .rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
   });
 });
 

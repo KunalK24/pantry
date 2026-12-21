@@ -10,6 +10,11 @@ export const signUpSchema = z.object({
   inviteToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 
+/** The app's sign-up: an invitation is optional, for when open sign-ups are turned on. */
+export const mobileSignUpSchema = signUpSchema.extend({
+  inviteToken: signUpSchema.shape.inviteToken.optional(),
+});
+
 export const signInSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
@@ -34,6 +39,7 @@ export const deleteAccountSchema = z.object({
 });
 
 export type SignUpInput = z.infer<typeof signUpSchema>;
+export type OpenSignUpInput = Omit<SignUpInput, "inviteToken">;
 export type SignInInput = z.infer<typeof signInSchema>;
 export type PasswordResetInput = z.infer<typeof passwordResetSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

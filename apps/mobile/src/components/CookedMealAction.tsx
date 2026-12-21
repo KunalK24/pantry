@@ -1,3 +1,4 @@
+import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -5,6 +6,7 @@ import { ApiError, deleteJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import CookMealSheet from "@/components/CookMealSheet";
 import { isUndoCookedMealResponse, localDateKey, type PlannedMealToCook } from "@/recipes/cooking";
+import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
 /** "Mark as cooked", its review sheet, and Undo. */
@@ -48,11 +50,16 @@ export default function CookedMealAction({ recipeId, recipeName, plannedMeal = n
 
   return <View style={styles.row}>
     {cookedMealId ? <>
-      <Text accessibilityLiveRegion="polite" style={styles.cooked}>Cooked ✓</Text>
+      <View accessibilityLiveRegion="polite" style={styles.cooked}>
+        <SymbolView name={{ ios: "checkmark.circle.fill", android: "check_circle", web: "check_circle" }} size={15} tintColor={colors.primary} />
+        <Text style={styles.cookedText}>Cooked</Text>
+      </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Undo cooking ${recipeName}`} disabled={undoing} hitSlop={5} onPress={() => void undo()} style={styles.undo}>
-        {undoing ? <ActivityIndicator color="#35644f" /> : <Text style={styles.undoText}>Undo</Text>}
+        {undoing ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.undoText}>Undo</Text>}
       </Pressable>
-    </> : <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${recipeName} as cooked`} hitSlop={5} onPress={() => setCookDate(localDateKey(new Date()))} style={styles.cook}>
+    </> : <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${recipeName} as cooked`} hitSlop={5}
+      onPress={() => setCookDate(localDateKey(new Date()))} style={({ pressed }) => [styles.cook, pressed && styles.pressed]}>
+      <SymbolView name={{ ios: "fork.knife", android: "restaurant", web: "restaurant" }} size={13} tintColor={colors.primary} weight="semibold" />
       <Text style={styles.cookText}>Mark as cooked</Text>
     </Pressable>}
     {cookDate ? <CookMealSheet recipeId={recipeId} recipeName={recipeName} today={cookDate} plannedMeal={plannedMeal} session={session}
@@ -62,10 +69,14 @@ export default function CookedMealAction({ recipeId, recipeName, plannedMeal = n
 }
 
 const styles = StyleSheet.create({
-  row: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 36 },
-  cook: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#35644f", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 36, paddingHorizontal: 12 },
-  cookText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
-  cooked: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
-  undo: { justifyContent: "center", minHeight: 36, paddingHorizontal: 6 },
-  undoText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700", textDecorationLine: "underline" },
+  row: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 34 },
+  cook: {
+    alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 17, flexDirection: "row", gap: 6, justifyContent: "center", minHeight: 34, paddingHorizontal: 12,
+  },
+  pressed: { opacity: 0.7 },
+  cookText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  cooked: { alignItems: "center", flexDirection: "row", gap: 5 },
+  cookedText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  undo: { justifyContent: "center", minHeight: 34, paddingHorizontal: 6 },
+  undoText: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
 });

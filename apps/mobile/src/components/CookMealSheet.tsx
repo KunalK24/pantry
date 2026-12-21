@@ -1,10 +1,13 @@
+import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import { Banner, FormButton, FormSection, formStyles, placeholderColor, SheetHeader } from "@/components/ui/form";
 import { formatPantryAmount, isCookedMealResponse, isCookingPreview, type CookingPreview, type PlannedMealToCook } from "@/recipes/cooking";
+import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
 const stockChoices = [{ label: "Still have some", value: undefined }, { label: "Used it up", value: "0" }];
@@ -119,97 +122,104 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
 
   return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={requestClose}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.screen}>
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>Cooked {recipeName}</Text>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={requestClose} style={styles.cancel}>
-            <Text style={styles.linkText}>Cancel</Text>
-          </Pressable>
-        </View>
+      <SafeAreaView edges={["bottom"]} style={styles.screen}>
+        <SheetHeader title="Mark as cooked" left={{ label: "Cancel", onPress: requestClose, disabled: saving }} />
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.muted}>Check what’s left, then update your pantry.</Text>
+          <View style={styles.intro}>
+            <Text style={styles.recipe} numberOfLines={2}>{recipeName}</Text>
+            <Text style={formStyles.hint}>Check what’s left, then update your pantry.</Text>
+          </View>
           {shownServings ? <View style={styles.servings}>
             <Text style={styles.label}>Servings cooked</Text>
             <View style={styles.stepper}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Fewer servings" disabled={busy || shownServings <= 1}
-                onPress={() => changeServings(shownServings - 1)} style={[styles.step, (busy || shownServings <= 1) && styles.disabled]}>
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
+              <StepButton icon={{ ios: "minus", android: "remove", web: "remove" }} label="Fewer servings" disabled={busy || shownServings <= 1}
+                onPress={() => changeServings(shownServings - 1)} />
               <Text accessibilityLiveRegion="polite" style={styles.servingsCount}>{shownServings}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="More servings" disabled={busy || shownServings >= 10_000}
-                onPress={() => changeServings(shownServings + 1)} style={[styles.step, busy && styles.disabled]}>
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
+              <StepButton icon={{ ios: "plus", android: "add", web: "add" }} label="More servings" disabled={busy || shownServings >= 10_000}
+                onPress={() => changeServings(shownServings + 1)} />
             </View>
           </View> : null}
-          {!preview && loading ? <ActivityIndicator accessibilityLabel="Checking your pantry" color="#35644f" /> : null}
-          {preview?.items.map((item) => {
-            const quantity = remaining[item.pantryItemId];
-            return <View key={item.pantryItemId} style={[styles.item, item.remaining && styles.itemRow]}>
-              <View style={item.remaining ? styles.itemCopy : null}>
-                <Text style={styles.label}>{item.name}</Text>
-                <Text style={styles.muted}>{item.remaining ? "Had" : "You have"} {formatPantryAmount(item.quantity, item.unit)}</Text>
-              </View>
-              {item.remaining ? <View style={styles.left}>
-                <Text style={styles.muted}>Left</Text>
-                <TextInput accessibilityLabel={`${item.name} left`} editable={!busy} maxLength={100} selectTextOnFocus
-                  keyboardType="numbers-and-punctuation" onChangeText={(value) => setAmountLeft(item.pantryItemId, value)}
-                  style={styles.input} value={quantity ?? ""} />
-                {item.remaining.unit ? <Text style={styles.muted}>{item.remaining.unit}</Text> : null}
-              </View> : <View style={styles.choices}>
-                {stockChoices.map((choice) => {
-                  const selected = quantity === choice.value;
-                  return <Pressable accessibilityRole="radio" accessibilityLabel={`${item.name}: ${choice.label}`} accessibilityState={{ checked: selected, disabled: busy }}
-                    disabled={busy} key={choice.label} onPress={() => setAmountLeft(item.pantryItemId, choice.value)} style={[styles.choice, selected && styles.choiceSelected]}>
-                    <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{choice.label}</Text>
-                  </Pressable>;
-                })}
-              </View>}
-            </View>;
-          })}
-          {preview?.missingNames.length ? <Text style={styles.muted}>Not in your pantry: {preview.missingNames.join(", ")}</Text> : null}
+          {!preview && loading ? <View style={styles.loading}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={formStyles.hint}>Checking your pantry…</Text>
+          </View> : null}
+          {preview?.items.length ? <FormSection title="From your pantry">
+            {preview.items.map((item, index) => {
+              const quantity = remaining[item.pantryItemId];
+              return <View key={item.pantryItemId} style={[styles.item, index > 0 && styles.itemDivider]}>
+                <View style={styles.itemTop}>
+                  <View style={formStyles.grow}>
+                    <Text style={styles.label}>{item.name}</Text>
+                    <Text style={formStyles.hint}>{item.remaining ? "Had" : "You have"} {formatPantryAmount(item.quantity, item.unit)}</Text>
+                  </View>
+                  {item.remaining ? <View style={styles.left}>
+                    <Text style={formStyles.hint}>Left</Text>
+                    <TextInput accessibilityLabel={`${item.name} left`} editable={!busy} maxLength={100} selectTextOnFocus
+                      keyboardType="numbers-and-punctuation" onChangeText={(value) => setAmountLeft(item.pantryItemId, value)}
+                      placeholderTextColor={placeholderColor} style={styles.input} value={quantity ?? ""} />
+                    {item.remaining.unit ? <Text style={styles.unit} numberOfLines={1}>{item.remaining.unit}</Text> : null}
+                  </View> : null}
+                </View>
+                {item.remaining ? null : <View style={styles.segments} accessibilityRole="radiogroup">
+                  {stockChoices.map((choice) => {
+                    const selected = quantity === choice.value;
+                    return <Pressable accessibilityRole="radio" accessibilityLabel={`${item.name}: ${choice.label}`} accessibilityState={{ checked: selected, disabled: busy }}
+                      disabled={busy} key={choice.label} onPress={() => setAmountLeft(item.pantryItemId, choice.value)} style={[styles.segment, selected && styles.segmentSelected]}>
+                      <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>{choice.label}</Text>
+                    </Pressable>;
+                  })}
+                </View>}
+              </View>;
+            })}
+          </FormSection> : null}
+          {preview?.missingNames.length ? <Text style={[formStyles.hint, styles.missing]}>Not in your pantry: {preview.missingNames.join(", ")}</Text> : null}
         </ScrollView>
         <View style={styles.footer}>
-          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          {!preview && !loading ? <Pressable accessibilityRole="button" onPress={() => { setError(null); reloadPreview(); }} style={styles.primary}>
-            <Text style={styles.primaryText}>Try again</Text>
-          </Pressable> : <Pressable accessibilityRole="button" accessibilityState={{ disabled: !preview || busy }} disabled={!preview || busy}
-            onPress={() => void save()} style={[styles.primary, (!preview || busy) && styles.disabled]}>
-            <Text style={styles.primaryText}>{saving ? "Updating…" : hasChanges ? "Update pantry" : "Mark as cooked"}</Text>
-          </Pressable>}
+          {error ? <Banner>{error}</Banner> : null}
+          {!preview && !loading
+            ? <FormButton label="Try again" variant="secondary" onPress={() => { setError(null); reloadPreview(); }} />
+            : <FormButton label={hasChanges ? "Update pantry" : "Mark as cooked"} busy={saving} disabled={!preview || loading} onPress={() => void save()} />}
         </View>
       </SafeAreaView>
     </KeyboardAvoidingView>
   </Modal>;
 }
 
+function StepButton({ icon, label, disabled, onPress }: { icon: SymbolViewProps["name"]; label: string; disabled: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} hitSlop={4} onPress={onPress}
+    style={[styles.step, disabled && styles.dimmed]}>
+    <SymbolView name={icon} size={15} tintColor={colors.primary} weight="semibold" />
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
-  screen: { backgroundColor: "#f7f6f1", flex: 1 },
-  header: { alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 18 },
-  title: { color: "#24342b", flex: 1, fontFamily: serifFont, fontSize: 24, fontWeight: "700" },
-  cancel: { justifyContent: "center", minHeight: 44, paddingHorizontal: 4 },
-  linkText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
-  content: { gap: 12, padding: 18 },
-  muted: { color: "#526354", fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
-  label: { color: "#24342b", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  servings: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  stepper: { alignItems: "center", flexDirection: "row", gap: 8 },
-  step: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#b9cbbb", borderRadius: 10, borderWidth: 1, height: 44, justifyContent: "center", width: 44 },
-  stepText: { color: "#35644f", fontFamily: sansFont, fontSize: 20, fontWeight: "700" },
-  servingsCount: { color: "#24342b", fontFamily: sansFont, fontSize: 17, fontWeight: "700", minWidth: 32, textAlign: "center" },
-  item: { backgroundColor: "#ffffff", borderColor: "#e2e4da", borderRadius: 14, borderWidth: 1, gap: 10, padding: 14 },
-  itemRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  itemCopy: { flex: 1, minWidth: 0 },
+  screen: { backgroundColor: colors.background, flex: 1 },
+  content: { gap: 18, padding: 16, paddingBottom: 24 },
+  intro: { gap: 4, paddingHorizontal: 4 },
+  recipe: { color: colors.text, fontFamily: serifFont, fontSize: 24, fontWeight: "700", lineHeight: 30 },
+  label: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  servings: {
+    alignItems: "center", backgroundColor: colors.surface, borderRadius: 16, flexDirection: "row", justifyContent: "space-between", padding: 14, paddingVertical: 10,
+  },
+  dimmed: { opacity: 0.4 },
+  stepper: { alignItems: "center", backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row" },
+  step: { alignItems: "center", height: 40, justifyContent: "center", width: 40 },
+  servingsCount: { color: colors.text, fontFamily: sansFont, fontSize: 17, fontWeight: "700", minWidth: 28, textAlign: "center" },
+  loading: { alignItems: "center", gap: 10, paddingVertical: 32 },
+  item: { gap: 10 },
+  itemDivider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14 },
+  itemTop: { alignItems: "center", flexDirection: "row", gap: 12 },
   left: { alignItems: "center", flexDirection: "row", gap: 8 },
-  input: { backgroundColor: "#ffffff", borderColor: "#b9cbbb", borderRadius: 10, borderWidth: 1, color: "#24342b", fontFamily: sansFont, fontSize: 16, minHeight: 44, minWidth: 76, paddingHorizontal: 12, textAlign: "right" },
-  choices: { flexDirection: "row", gap: 8 },
-  choice: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d5ddd3", borderRadius: 10, borderWidth: 1, flex: 1, justifyContent: "center", minHeight: 44 },
-  choiceSelected: { backgroundColor: "#edf4eb", borderColor: "#35644f" },
-  choiceText: { color: "#69766c", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
-  choiceTextSelected: { color: "#24342b" },
-  footer: { borderTopColor: "#dce3d7", borderTopWidth: 1, gap: 10, padding: 18 },
-  primary: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 50 },
-  primaryText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  disabled: { opacity: 0.5 },
-  error: { color: "#9b4f40", fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
+  input: {
+    backgroundColor: colors.surfaceMuted, borderRadius: 10, color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "600",
+    minHeight: 40, minWidth: 64, paddingHorizontal: 10, textAlign: "right",
+  },
+  unit: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, maxWidth: 72 },
+  segments: { backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row", padding: 3 },
+  segment: { alignItems: "center", borderRadius: 8, flex: 1, justifyContent: "center", minHeight: 36 },
+  segmentSelected: { backgroundColor: colors.surface, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 2 },
+  segmentText: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  segmentTextSelected: { color: colors.text },
+  missing: { paddingHorizontal: 4 },
+  footer: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, gap: 10, paddingHorizontal: 16, paddingTop: 12 },
 });

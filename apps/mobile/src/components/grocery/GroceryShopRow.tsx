@@ -1,8 +1,8 @@
 import { SymbolView } from "expo-symbols";
-import { useCallback, useMemo, useState } from "react";
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { GroceryItem } from "@pantry/shared/grocery";
+import SwipeRow from "@/components/ui/SwipeRow";
 import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
@@ -22,31 +22,11 @@ export default function GroceryShopRow({ item, amount, note, pantryCheck, warnin
   onEdit: () => void;
   onDelete: () => Promise<boolean>;
 }) {
-  const [offset] = useState(() => new Animated.Value(0));
-  const reset = useCallback(() => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(), [offset]);
-  const shouldSwipe = useCallback((dx: number, dy: number) =>
-    !disabled && dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.5, [disabled]);
-  const responder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => shouldSwipe(gesture.dx, gesture.dy),
-    onMoveShouldSetPanResponderCapture: (_, gesture) => shouldSwipe(gesture.dx, gesture.dy),
-    onPanResponderMove: (_, gesture) => offset.setValue(Math.max(-88, Math.min(0, gesture.dx))),
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dx < -64 || gesture.vx < -0.65) {
-        Animated.timing(offset, { toValue: -88, duration: 140, useNativeDriver: true }).start(({ finished }) => {
-          if (finished) void onDelete().then((saved) => { if (!saved) reset(); });
-        });
-      } else reset();
-    },
-    onPanResponderTerminate: reset,
-    onPanResponderTerminationRequest: () => false,
-  }), [offset, onDelete, reset, shouldSwipe]);
   const checked = item.checked;
 
-  return <View style={[styles.frame, !first && styles.divider]}>
-    <View style={styles.deleteHint}>
-      <SymbolView name={{ ios: "trash", android: "delete", web: "delete" }} tintColor={colors.onPrimary} size={20} />
-    </View>
-    <Animated.View {...responder.panHandlers} style={[styles.row, { transform: [{ translateX: offset }] }]}>
+  return <SwipeRow disabled={disabled} style={!first && styles.divider}
+    actions={[{ label: "Delete", icon: { ios: "trash", android: "delete", web: "delete" }, onPress: () => { void onDelete(); } }]}>
+    <View style={styles.row}>
       <Pressable accessibilityRole="checkbox" accessibilityLabel={[item.name, amount].filter(Boolean).join(", ")}
         accessibilityState={{ checked, disabled: toggleDisabled }} disabled={toggleDisabled} hitSlop={4} onPress={onToggle} style={styles.checkTarget}>
         <View style={[styles.check, checked && styles.checkOn]}>
@@ -69,14 +49,12 @@ export default function GroceryShopRow({ item, amount, note, pantryCheck, warnin
         disabled={disabled} onPress={() => { void onDelete(); }} style={styles.haveIt}>
         <Text style={styles.haveItText}>Have it</Text>
       </Pressable> : null}
-    </Animated.View>
-  </View>;
+    </View>
+  </SwipeRow>;
 }
 
 const styles = StyleSheet.create({
-  frame: { overflow: "hidden" },
   divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
-  deleteHint: { alignItems: "center", backgroundColor: colors.danger, bottom: 0, justifyContent: "center", position: "absolute", right: 0, top: 0, width: 88 },
   row: { alignItems: "center", backgroundColor: colors.surface, flexDirection: "row", gap: 2, minHeight: 46, paddingLeft: 4, paddingRight: 14 },
   // A 20pt circle inside a 44pt-wide tap target keeps the tick easy to hit without outweighing the text.
   checkTarget: { alignItems: "center", alignSelf: "stretch", justifyContent: "center", width: 44 },

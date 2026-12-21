@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/session";
-import { accountErrorMessage, AccountButton, AccountField, AccountForm, AccountMessage } from "@/components/AccountForm";
+import { accountErrorMessage, AccountButton, AccountField, AccountFields, AccountForm, AccountMessage } from "@/components/AccountForm";
 import SignedOutRedirect from "@/components/SignedOutRedirect";
 
 export default function DeleteAccountScreen() {
@@ -29,18 +29,18 @@ export default function DeleteAccountScreen() {
 
   return (
     <AccountForm
-      description={`This permanently deletes ${session.user.email} and all its recipes, pantry items, meal plans, and grocery lists. It can’t be undone, and you would need a new invitation to return.`}
+      description={`This permanently deletes ${session.user.email} and all its recipes, pantry items, meal plans, and grocery lists. It can’t be undone.`}
       onBack={() => router.canGoBack() ? router.back() : router.replace("/settings")}
       title="Delete your account?"
     >
-      <AccountField
+      <AccountFields><AccountField
         autoComplete="current-password"
         label="Enter your password to confirm"
         onChangeText={(value) => { setPassword(value); setError(null); }}
         secureTextEntry
         textContentType="password"
         value={password}
-      />
+      /></AccountFields>
       {error ? <AccountMessage kind="error">{error}</AccountMessage> : null}
       <AccountButton busy={submitting} destructive disabled={!password} label="Delete account" onPress={() => void submit()} />
     </AccountForm>

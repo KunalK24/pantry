@@ -1,8 +1,13 @@
 import { checkNativeRequestOrigin } from "@/lib/auth";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
-import { signUpSchema } from "@/schemas/auth";
-import { EmailAlreadyRegisteredError, InvalidInvitationError, signUp } from "@/services/auth-service";
+import { mobileSignUpSchema } from "@/schemas/auth";
+import {
+  EmailAlreadyRegisteredError,
+  InvalidInvitationError,
+  signUp,
+  signUpWithoutInvitation,
+} from "@/services/auth-service";
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -26,7 +31,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Malformed JSON" }, { status: 400, headers: noStore });
   }
 
-  const parsed = signUpSchema.safeParse(input);
+  const parsed = mobileSignUpSchema.safeParse(input);
   if (!parsed.success) {
     return Response.json(
       { error: "Invalid sign-up", details: parsed.error.flatten() },
@@ -45,8 +50,19 @@ export async function POST(request: Request) {
     return Response.json({ error: "Service Unavailable" }, { status: 503, headers: noStore });
   }
 
+  const { inviteToken, ...account } = parsed.data;
+  // Without an invitation, sign-up is allowed only once open sign-ups are switched on.
+  if (!inviteToken && process.env.MOBILE_OPEN_SIGNUPS !== "true") {
+    return Response.json(
+      { error: "Sign-up needs an invitation", code: "INVITATION_REQUIRED" },
+      { status: 403, headers: noStore },
+    );
+  }
+
   try {
-    const { user, session } = await signUp(parsed.data);
+    const { user, session } = inviteToken
+      ? await signUp({ ...account, inviteToken })
+      : await signUpWithoutInvitation(account);
     return Response.json(
       { user, token: session.token, expiresAt: session.expiresAt.toISOString() },
       { status: 201, headers: noStore },

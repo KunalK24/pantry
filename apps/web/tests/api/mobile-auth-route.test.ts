@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { signInMock, signUpMock, signOutMock, checkAuthRateLimitMock, InvalidCredentialsErrorMock, EmailAlreadyRegisteredErrorMock, InvalidInvitationErrorMock } = vi.hoisted(() => {
+const { signInMock, signUpMock, signUpWithoutInvitationMock, signOutMock, checkAuthRateLimitMock, InvalidCredentialsErrorMock, EmailAlreadyRegisteredErrorMock, InvalidInvitationErrorMock } = vi.hoisted(() => {
   class InvalidCredentialsErrorMock extends Error {}
   class EmailAlreadyRegisteredErrorMock extends Error {}
   class InvalidInvitationErrorMock extends Error {}
   return {
     signInMock: vi.fn(),
     signUpMock: vi.fn(),
+    signUpWithoutInvitationMock: vi.fn(),
     signOutMock: vi.fn(),
     checkAuthRateLimitMock: vi.fn(),
     InvalidCredentialsErrorMock,
@@ -18,6 +19,7 @@ const { signInMock, signUpMock, signOutMock, checkAuthRateLimitMock, InvalidCred
 vi.mock("@/services/auth-service", () => ({
   signIn: signInMock,
   signUp: signUpMock,
+  signUpWithoutInvitation: signUpWithoutInvitationMock,
   signOut: signOutMock,
   getSessionUser: vi.fn(),
   InvalidCredentialsError: InvalidCredentialsErrorMock,
@@ -75,7 +77,8 @@ describe("POST /api/mobile/auth/sign-up", () => {
     ));
     expect(hostile.status).toBe(403);
     const missingInvitation = await signUpPOST(jsonRequest({ email: user.email, password: "password123" }));
-    expect(missingInvitation.status).toBe(400);
+    expect(missingInvitation.status).toBe(403);
+    expect(await missingInvitation.json()).toMatchObject({ code: "INVITATION_REQUIRED" });
     const invalid = await signUpPOST(jsonRequest({ email: "bad", password: "short" }));
     expect(invalid.status).toBe(400);
     const missingType = await signUpPOST(new Request("http://localhost:3000/api/mobile/auth/sign-up", {
@@ -83,6 +86,21 @@ describe("POST /api/mobile/auth/sign-up", () => {
     }));
     expect(missingType.status).toBe(415);
     expect(signUpMock).not.toHaveBeenCalled();
+    expect(signUpWithoutInvitationMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an account without an invitation only when open sign-ups are on", async () => {
+    vi.stubEnv("MOBILE_OPEN_SIGNUPS", "true");
+    signUpWithoutInvitationMock.mockResolvedValueOnce({ user, session });
+    const response = await signUpPOST(jsonRequest({ email: " Cook@Example.COM ", password: "password123" }));
+
+    expect(response.status).toBe(201);
+    expect(signUpWithoutInvitationMock).toHaveBeenCalledWith({ email: user.email, password: "password123" });
+    expect(signUpMock).not.toHaveBeenCalled();
+
+    // An invitation still goes through the invitation check.
+    await signUpPOST(jsonRequest({ email: user.email, password: "password123", inviteToken }));
+    expect(signUpMock).toHaveBeenCalledWith({ email: user.email, password: "password123", inviteToken });
   });
 
   it("reports duplicate accounts and rate limiting", async () => {

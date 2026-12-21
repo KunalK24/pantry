@@ -1,11 +1,16 @@
 import { isPantryItem, type PantryItem } from "@pantry/shared/pantry";
 import * as ImagePicker from "expo-image-picker";
+import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ApiError, postJson } from "@/api/client";
+import { Banner, FormButton, FormSection, formStyles, IconButton, placeholderColor } from "@/components/ui/form";
+import OptionPicker from "@/components/ui/OptionPicker";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { isPantryExtractionResponse, type PantrySuggestion } from "@/pantry/extraction";
+import { commonPantryUnits } from "@/pantry/item";
+import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
 const IMPORT_TIMEOUT_MS = 100_000;
@@ -167,83 +172,110 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
     }
   }
 
+  const selectedCount = rows?.filter((row) => row.selected).length ?? 0;
+  const startOver = () => { setPhoto(null); setRows(null); setError(null); setNotice(null); };
+
   return <View style={styles.form}>
-    <Text style={styles.heading}>{rows === null ? "Pantry photo" : "Review items"}</Text>
     {rows === null ? <>
-      <Text style={styles.hint}>Choose a photo of your groceries. Review the suggestions before adding anything.</Text>
-      <View style={styles.actions}>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void selectPhoto("library")} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Choose photo</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void selectPhoto("camera")} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Take photo</Text>
-        </Pressable>
-      </View>
-      {photo ? <View style={styles.preview}>
-        <Image accessibilityLabel="Selected pantry photo" source={{ uri: photo.uri }} style={styles.photo} />
-        <Text style={styles.hint}>Photo ready ({(photo.bytes / (1024 * 1024)).toFixed(1)} MiB)</Text>
-      </View> : null}
-      {preparing ? <Text style={styles.hint}>Preparing photo…</Text> : null}
-      {extracting ? <Text style={styles.hint}>Extracting can take up to 90 seconds. Keep Pantry open.</Text> : null}
+      <Text style={styles.intro}>Snap your groceries or a shelf. You’ll check every suggestion before anything is added.</Text>
+      {photo ? <View style={styles.previewCard}>
+        <Image accessibilityLabel="Selected pantry photo" source={{ uri: photo.uri }} style={styles.photo} resizeMode="cover" />
+        <View style={styles.previewFooter}>
+          <Text style={formStyles.hint}>Photo ready · {(photo.bytes / (1024 * 1024)).toFixed(1)} MB</Text>
+          <Pressable accessibilityRole="button" disabled={busy} hitSlop={8} onPress={() => setPhoto(null)}>
+            <Text style={[styles.link, busy && styles.dimmed]}>Change</Text>
+          </Pressable>
+        </View>
+      </View> : <View style={styles.sources}>
+        <SourceButton icon={{ ios: "camera", android: "photo_camera", web: "photo_camera" }} label="Take photo" disabled={busy} onPress={() => void selectPhoto("camera")} />
+        <SourceButton icon={{ ios: "photo.on.rectangle", android: "photo_library", web: "photo_library" }} label="Choose photo" disabled={busy} onPress={() => void selectPhoto("library")} />
+      </View>}
+      {preparing ? <Status text="Preparing photo…" /> : null}
+      {extracting ? <Status text="Reading your photo. This can take up to 90 seconds, so keep Pantry open." /> : null}
     </> : <>
-      <Text style={styles.hint}>Check every suggestion. Edit or remove items, then select the ones to save.</Text>
-      {rows.length === 0 ? <Text style={styles.hint}>No suggestions remain. Choose another photo or return to your pantry.</Text> : null}
-      {rows.map((row, index) => <View key={row.id} style={styles.row}>
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: row.selected }} disabled={busy}
-            onPress={() => updateRow(row.id, { selected: !row.selected })} style={styles.checkbox}>
-            <Text style={styles.secondaryText}>{row.selected ? "☑" : "☐"} Add item {index + 1}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" disabled={busy}
-            onPress={() => setRows((current) => current?.filter((item) => item.id !== row.id) ?? null)}>
-            <Text style={styles.remove}>Remove</Text>
-          </Pressable>
-        </View>
-        <TextInput accessibilityLabel={`Suggestion ${index + 1} name`} editable={!busy} maxLength={200}
-          onChangeText={(name) => updateRow(row.id, { name })} placeholder="Name" style={styles.input} value={row.name} />
-        <View style={styles.actions}>
-          <TextInput accessibilityLabel={`Suggestion ${index + 1} quantity`} editable={!busy} maxLength={100}
-            onChangeText={(quantity) => updateRow(row.id, { quantity })} placeholder="Quantity" style={[styles.input, styles.half]} value={row.quantity} />
-          <TextInput accessibilityLabel={`Suggestion ${index + 1} unit`} editable={!busy} maxLength={100}
-            onChangeText={(unit) => updateRow(row.id, { unit })} placeholder="Unit" style={[styles.input, styles.half]} value={row.unit} />
-        </View>
-        {row.error ? <Text accessibilityRole="alert" style={styles.error}>{row.error}</Text> : null}
-      </View>)}
-      {saving ? <Text style={styles.hint}>Saving {progress} of {rows.filter((row) => row.selected).length} selected items…</Text> : null}
+      <Text style={styles.intro}>
+        {rows.length ? "Untick anything you don’t want, and fix names or amounts before adding." : "Nothing left to add. Choose another photo or close."}
+      </Text>
+      {rows.length ? <FormSection title={`Found ${rows.length} ${rows.length === 1 ? "item" : "items"}`}>
+        {rows.map((row, index) => <View key={row.id} style={[styles.row, index > 0 && styles.rowDivider, !row.selected && styles.unselected]}>
+          <View style={styles.rowTop}>
+            <Pressable accessibilityRole="checkbox" accessibilityLabel={`Add ${row.name || `item ${index + 1}`}`} accessibilityState={{ checked: row.selected, disabled: busy }}
+              disabled={busy} hitSlop={8} onPress={() => updateRow(row.id, { selected: !row.selected })} style={[styles.check, row.selected && styles.checkOn]}>
+              {row.selected ? <SymbolView name={{ ios: "checkmark", android: "check", web: "check" }} size={12} tintColor={colors.onPrimary} weight="bold" /> : null}
+            </Pressable>
+            <TextInput accessibilityLabel={`Suggestion ${index + 1} name`} editable={!busy} maxLength={200} placeholderTextColor={placeholderColor}
+              onChangeText={(name) => updateRow(row.id, { name })} placeholder="Name" style={styles.name} value={row.name} />
+            <IconButton icon={{ ios: "xmark", android: "close", web: "close" }} label={`Remove ${row.name || `item ${index + 1}`}`} disabled={busy}
+              onPress={() => setRows((current) => current?.filter((item) => item.id !== row.id) ?? null)} />
+          </View>
+          <View style={[formStyles.row, styles.amounts]}>
+            <TextInput accessibilityLabel={`Suggestion ${index + 1} quantity`} editable={!busy} maxLength={100} keyboardType="decimal-pad"
+              placeholderTextColor={placeholderColor} onChangeText={(quantity) => updateRow(row.id, { quantity })} placeholder="Qty"
+              style={[formStyles.input, styles.quantity]} value={row.quantity} />
+            <View style={formStyles.grow}>
+              <OptionPicker label={`Suggestion ${index + 1} unit`} title="Unit" value={row.unit} options={commonPantryUnits} disabled={busy}
+                placeholder="No unit" noneLabel="No unit" allowCustom autoCapitalize="none" customPlaceholder="e.g. sprigs" onChange={(unit) => updateRow(row.id, { unit })} />
+            </View>
+          </View>
+          {row.error ? <Text accessibilityRole="alert" style={styles.rowError}>{row.error}</Text> : null}
+        </View>)}
+      </FormSection> : null}
+      {saving ? <Status text={`Adding ${progress} of ${selectedCount}…`} /> : null}
     </>}
-    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
-    <View style={styles.actions}>
-      {rows === null ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void extract()} style={styles.primary}>
-        {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryText}>Review items</Text>}
-      </Pressable> : <>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setPhoto(null); setRows(null); setError(null); setNotice(null); }} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Choose another photo</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy || !rows.some((row) => row.selected)} onPress={() => void saveSelected()} style={styles.primary}>
-          {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryText}>Save selected</Text>}
-        </Pressable>
-      </>}
+    {error ? <Banner>{error}</Banner> : null}
+    {notice ? <Banner tone="info">{notice}</Banner> : null}
+    <View style={styles.footer}>
+      {rows === null
+        ? <FormButton label="Find items" busy={extracting} disabled={!photo || busy} onPress={() => void extract()} />
+        : <>
+          {rows.length ? <FormButton label={selectedCount ? `Add ${selectedCount} to pantry` : "Add to pantry"} busy={saving}
+            disabled={busy || !selectedCount} onPress={() => void saveSelected()} /> : null}
+          <FormButton label="Choose another photo" variant="secondary" disabled={busy} onPress={startOver} />
+        </>}
     </View>
   </View>;
 }
 
+function SourceButton({ icon, label, disabled, onPress }: { icon: SymbolViewProps["name"]; label: string; disabled: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.source, disabled && styles.dimmed, pressed && styles.pressed]}>
+    <View style={styles.sourceIcon}><SymbolView name={icon} size={22} tintColor={colors.primary} /></View>
+    <Text style={styles.sourceText}>{label}</Text>
+  </Pressable>;
+}
+
+function Status({ text }: { text: string }) {
+  return <View accessibilityLiveRegion="polite" style={styles.status}>
+    <ActivityIndicator color={colors.primary} />
+    <Text style={[formStyles.hint, formStyles.grow]}>{text}</Text>
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  form: { gap: 12 },
-  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 22, fontWeight: "700", marginTop: 16 },
-  hint: { color: "#526354", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" },
-  secondary: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 10 },
-  secondaryText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  primary: { backgroundColor: "#35644f", borderRadius: 9, minHeight: 44, justifyContent: "center", padding: 10 },
-  primaryText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
-  preview: { gap: 8 },
-  photo: { borderRadius: 9, height: 180, width: 180 },
-  row: { borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, gap: 8, padding: 12 },
-  checkbox: { minHeight: 40, justifyContent: "center" },
-  input: { borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 44, paddingHorizontal: 10 },
-  half: { flex: 1 },
-  remove: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, padding: 8 },
-  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  notice: { color: "#244c38", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  form: { gap: 16 },
+  intro: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 },
+  sources: { flexDirection: "row", gap: 12 },
+  source: { alignItems: "center", backgroundColor: colors.surface, borderRadius: 16, flex: 1, gap: 10, paddingVertical: 22 },
+  sourceIcon: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 24, height: 48, justifyContent: "center", width: 48 },
+  sourceText: { color: colors.text, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  previewCard: { backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden" },
+  photo: { aspectRatio: 4 / 3, backgroundColor: colors.surfaceMuted, width: "100%" },
+  previewFooter: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", padding: 12 },
+  link: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  status: { alignItems: "center", flexDirection: "row", gap: 10, paddingHorizontal: 4 },
+  row: { gap: 10 },
+  rowDivider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14 },
+  unselected: { opacity: 0.55 },
+  rowTop: { alignItems: "center", flexDirection: "row", gap: 10 },
+  check: {
+    alignItems: "center", borderColor: colors.border, borderRadius: 6, borderWidth: 1.5, height: 22, justifyContent: "center", width: 22,
+  },
+  checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  name: { color: colors.text, flex: 1, fontFamily: serifFont, fontSize: 18, fontWeight: "600", minHeight: 36, paddingVertical: 4 },
+  amounts: { paddingLeft: 32 },
+  quantity: { minWidth: 76, textAlign: "center" },
+  rowError: { color: colors.danger, fontFamily: sansFont, fontSize: 13, lineHeight: 18, paddingLeft: 32 },
+  footer: { gap: 10 },
+  dimmed: { opacity: 0.5 },
+  pressed: { opacity: 0.7 },
 });

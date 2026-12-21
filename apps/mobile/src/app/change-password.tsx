@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { ApiError, postNoContent } from "@/api/client";
 import { useAuth } from "@/auth/session";
-import { accountErrorMessage, AccountButton, AccountField, AccountForm, AccountMessage } from "@/components/AccountForm";
+import { accountErrorMessage, AccountButton, AccountField, AccountFields, AccountForm, AccountMessage } from "@/components/AccountForm";
 import SignedOutRedirect from "@/components/SignedOutRedirect";
 
 export default function ChangePasswordScreen() {
@@ -55,9 +55,11 @@ export default function ChangePasswordScreen() {
         <AccountMessage kind="success">Your other devices have been signed out.</AccountMessage>
       ) : (
         <>
-          <AccountField autoComplete="current-password" label="Current password" onChangeText={setCurrentPassword} secureTextEntry textContentType="password" value={currentPassword} />
+          <AccountFields>
+            <AccountField autoComplete="current-password" label="Current password" onChangeText={setCurrentPassword} secureTextEntry textContentType="password" value={currentPassword} />
           <AccountField autoComplete="new-password" label="New password" onChangeText={setNewPassword} placeholder="At least 8 characters" secureTextEntry textContentType="newPassword" value={newPassword} />
           <AccountField autoComplete="new-password" label="Confirm new password" onChangeText={setConfirmation} onSubmitEditing={() => void submit()} secureTextEntry textContentType="newPassword" value={confirmation} />
+          </AccountFields>
           {error ? <AccountMessage kind="error">{error}</AccountMessage> : null}
           <AccountButton busy={submitting} label="Save new password" onPress={() => void submit()} />
         </>

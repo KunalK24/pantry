@@ -11,6 +11,7 @@ import { leaveRecipeScreen } from "@/navigation/back";
 import { showActionMenu } from "@/components/actionMenu";
 import { colors } from "@/theme/colors";
 import CookedMealAction from "@/components/CookedMealAction";
+import CookingMode from "@/components/CookingMode";
 import RecipeCover from "@/components/RecipeCover";
 import { getActiveGroceryListId } from "@/grocery/api";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@pantry/shared/grocery";
@@ -45,6 +46,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const addingToGroceryRef = useRef(false);
   const planningRef = useRef(false);
   const [planning, setPlanning] = useState(false);
+  const [cooking, setCooking] = useState(false);
   const invalidId = !isSafeRecipeId(id);
 
   function planRecipe(recipeId: string) {
@@ -316,7 +318,15 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
           })}
         </View>
 
-        <Text accessibilityRole="header" style={[styles.heading, styles.stepsHeading]}>Steps</Text>
+        <View style={[styles.sectionHeading, styles.stepsHeading]}>
+          <Text accessibilityRole="header" style={[styles.heading, styles.grow]}>Steps</Text>
+          {recipe.instructions.length ? <Pressable accessibilityRole="button" accessibilityLabel="Start cooking mode"
+            accessibilityHint="Shows one step at a time and keeps the screen on." onPress={() => setCooking(true)}
+            style={({ pressed }) => [styles.cookMode, pressed && styles.pressed]}>
+            <SymbolView name={{ ios: "play.fill", android: "play_arrow", web: "play_arrow" }} size={11} tintColor={colors.primary} />
+            <Text style={styles.cookModeText}>Start cooking</Text>
+          </Pressable> : null}
+        </View>
         {recipe.instructions.map((step, index) => <View key={index} style={styles.step}>
           <Text style={styles.stepNumber}>{index + 1}.</Text>
           <Text style={styles.stepText}>{step}</Text>
@@ -330,6 +340,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         </View>
       </View>
     </Animated.ScrollView>
+    {cooking ? <CookingMode recipeName={recipe.name} ingredients={recipe.ingredients} steps={recipe.instructions} onClose={() => setCooking(false)} /> : null}
     <Animated.View pointerEvents="none" style={[styles.topBar, { height: insets.top + 56, opacity: barOpacity }]}>
       <Text numberOfLines={1} style={[styles.topBarTitle, { top: insets.top + 18 }]}>{recipe.name}</Text>
     </Animated.View>
@@ -399,7 +410,10 @@ const styles = StyleSheet.create({
   secondaryActionText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   sectionHeading: { alignItems: "baseline", flexDirection: "row", gap: 8, marginTop: 14 },
   heading: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
-  stepsHeading: { marginBottom: 2, marginTop: 14 },
+  stepsHeading: { alignItems: "center", marginBottom: 2 },
+  grow: { flex: 1 },
+  cookMode: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 16, flexDirection: "row", gap: 6, minHeight: 32, paddingHorizontal: 12 },
+  cookModeText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   count: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   card: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 14 },
   ingredient: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 10 },

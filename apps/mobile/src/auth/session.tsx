@@ -13,7 +13,8 @@ type AuthContextValue = {
   session: Session | null;
   signOutNotice: SignOutNotice | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, inviteToken: string) => Promise<void>;
+  /** Open sign-up; the server decides whether new accounts are allowed. */
+  signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
   clearSession: () => void;
@@ -126,12 +127,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(result);
   }
 
-  async function signUp(email: string, password: string, inviteToken: string) {
+  async function signUp(email: string, password: string) {
     clearApiCache();
     clearRecipeImportWork();
     const result = await postJson(
       "/api/mobile/auth/sign-up",
-      { email, password, inviteToken },
+      { email, password },
       isSessionResponse,
     );
     try {

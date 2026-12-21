@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 
 import { postJson } from "@/api/client";
-import { accountErrorMessage, AccountButton, AccountField, AccountForm, AccountMessage } from "@/components/AccountForm";
+import { accountErrorMessage, AccountButton, AccountField, AccountFields, AccountForm, AccountMessage } from "@/components/AccountForm";
 
 function isAccepted(value: unknown): value is { message: string } {
   return typeof value === "object" && value !== null && "message" in value && typeof value.message === "string";
@@ -45,7 +45,7 @@ export default function ForgotPasswordScreen() {
         </AccountMessage>
       ) : (
         <>
-          <AccountField
+          <AccountFields><AccountField
             autoComplete="email"
             keyboardType="email-address"
             label="Email"
@@ -54,7 +54,7 @@ export default function ForgotPasswordScreen() {
             placeholder="you@example.com"
             textContentType="username"
             value={email}
-          />
+          /></AccountFields>
           {error ? <AccountMessage kind="error">{error}</AccountMessage> : null}
           <AccountButton busy={submitting} label="Send reset link" onPress={() => void submit()} />
         </>

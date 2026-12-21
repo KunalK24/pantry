@@ -1,20 +1,12 @@
-import { Link } from "expo-router";
+import { router } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/session";
-import { sansFont, serifFont } from "@/theme/typography";
+import { AccountButton, AccountField, AccountFields, AccountForm, AccountLink, AccountMessage } from "@/components/AccountForm";
+import { colors } from "@/theme/colors";
+import { sansFont } from "@/theme/typography";
 
 export default function SignInScreen() {
   const { signIn, signOutNotice } = useAuth();
@@ -41,89 +33,49 @@ export default function SignInScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Pantry</Text>
-          <Text style={styles.subtitle}>Sign in to see what’s in your kitchen.</Text>
-          {signOutNotice ? (
-            <Text
-              accessibilityRole="alert"
-              style={signOutNotice.kind === "unconfirmed" ? styles.error : styles.notice}
-            >
-              {signOutNotice.message}
-            </Text>
-          ) : null}
-          <View style={styles.form}>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              accessibilityLabel="Email"
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              style={styles.input}
-              textContentType="username"
-              value={email}
-            />
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              accessibilityLabel="Password"
-              autoComplete="password"
-              onChangeText={setPassword}
-              onSubmitEditing={() => void submit()}
-              placeholder="Password"
-              secureTextEntry
-              style={styles.input}
-              textContentType="password"
-              value={password}
-            />
-            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-            <Pressable
-              accessibilityRole="button"
-              disabled={submitting}
-              onPress={() => void submit()}
-              style={[styles.button, submitting && styles.disabled]}
-            >
-              {submitting ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>Sign in</Text>}
-            </Pressable>
-          </View>
-          <Link href="/forgot-password" asChild>
-            <Pressable accessibilityRole="button" style={styles.connectionLink}>
-              <Text style={styles.linkText}>Forgot your password?</Text>
-            </Pressable>
-          </Link>
-          <Link href="./sign-up" asChild>
-            <Pressable accessibilityRole="button" style={styles.connectionLink}>
-              <Text style={styles.linkText}>New to Pantry? Create account</Text>
-            </Pressable>
-          </Link>
-          <Link href="/connection" asChild>
-            <Pressable accessibilityRole="button" style={styles.connectionLink}>
-              <Text style={styles.linkText}>Check server connection</Text>
-            </Pressable>
-          </Link>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <AccountForm
+      title="Pantry"
+      description="Plan meals around what’s already in your kitchen."
+      mark={<View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} tintColor={colors.onPrimary} size={26} />
+      </View>}
+      footer={<View style={styles.footer}>
+        <Text style={styles.footerText}>New to Pantry?</Text>
+        <AccountLink label="Create an account" onPress={() => router.push("/sign-up")} />
+      </View>}
+    >
+      {signOutNotice ? <AccountMessage kind={signOutNotice.kind === "unconfirmed" ? "error" : "success"}>{signOutNotice.message}</AccountMessage> : null}
+      <AccountFields>
+        <AccountField
+          autoComplete="email"
+          keyboardType="email-address"
+          label="Email"
+          onChangeText={setEmail}
+          placeholder="you@example.com"
+          returnKeyType="next"
+          textContentType="username"
+          value={email}
+        />
+        <AccountField
+          autoComplete="password"
+          label="Password"
+          onChangeText={setPassword}
+          onSubmitEditing={() => void submit()}
+          returnKeyType="go"
+          secureTextEntry
+          textContentType="password"
+          trailing={<AccountLink label="Forgot?" onPress={() => router.push("/forgot-password")} />}
+          value={password}
+        />
+      </AccountFields>
+      {error ? <AccountMessage kind="error">{error}</AccountMessage> : null}
+      <AccountButton busy={submitting} label="Sign in" onPress={() => void submit()} />
+    </AccountForm>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { flexGrow: 1, justifyContent: "center", padding: 24, gap: 12 },
-  title: { color: "#244c38", fontFamily: serifFont, fontSize: 38, fontWeight: "700" },
-  subtitle: { color: "#37483e", fontFamily: sansFont, fontSize: 17, lineHeight: 25 },
-  form: { gap: 10, marginTop: 22 },
-  label: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  input: { backgroundColor: "#ffffff", borderColor: "#cbd5cb", borderWidth: 1, borderRadius: 12, fontFamily: sansFont, fontSize: 17, minHeight: 52, paddingHorizontal: 14 },
-  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  notice: { color: "#244c38", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  button: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 12, justifyContent: "center", marginTop: 10, minHeight: 52 },
-  buttonText: { color: "#ffffff", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
-  disabled: { opacity: 0.55 },
-  connectionLink: { alignSelf: "flex-start", marginTop: 12, paddingVertical: 10 },
-  linkText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  mark: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 16, height: 52, justifyContent: "center", marginBottom: 8, width: 52 },
+  footer: { alignItems: "center", flexDirection: "row", gap: 6 },
+  footerText: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15 },
 });

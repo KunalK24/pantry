@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { type SignInInput, type SignUpInput } from "@/schemas/auth";
+import { type OpenSignUpInput, type SignInInput, type SignUpInput } from "@/schemas/auth";
 
 const scrypt = promisify(scryptCallback);
 
@@ -121,6 +121,27 @@ async function createSession(
   };
 }
 
+async function createAccount(tx: Prisma.TransactionClient, email: string, passwordHash: string) {
+  let user: PublicUser;
+  try {
+    user = await tx.user.create({
+      data: {
+        email,
+        passwordHash,
+      },
+      select: userSelect,
+    });
+  } catch (error) {
+    if (isKnownPrismaError(error, "P2002")) {
+      throw new EmailAlreadyRegisteredError(email);
+    }
+    throw error;
+  }
+  const session = await createSession(user.id, tx);
+
+  return { user, session };
+}
+
 export async function signUp(input: SignUpInput) {
   const passwordHash = await hashPassword(input.password);
 
@@ -138,24 +159,31 @@ export async function signUp(input: SignUpInput) {
       throw new InvalidInvitationError();
     }
 
-    let user: PublicUser;
-    try {
-      user = await tx.user.create({
-        data: {
-          email: input.email,
-          passwordHash,
-        },
-        select: userSelect,
-      });
-    } catch (error) {
-      if (isKnownPrismaError(error, "P2002")) {
-        throw new EmailAlreadyRegisteredError(input.email);
-      }
-      throw error;
-    }
-    const session = await createSession(user.id, tx);
+    return createAccount(tx, input.email, passwordHash);
+  });
+}
 
-    return { user, session };
+/**
+ * Creates an account without an invitation, for open sign-ups. Sign-in still requires an
+ * approved email, so the email is approved here with an already-used token that cannot be redeemed.
+ */
+export async function signUpWithoutInvitation(input: OpenSignUpInput) {
+  const passwordHash = await hashPassword(input.password);
+
+  return prisma.$transaction(async (tx) => {
+    const now = new Date();
+    await tx.approvedEmail.upsert({
+      where: { email: input.email },
+      create: {
+        email: input.email,
+        tokenHash: hashInvitationToken(randomBytes(32).toString("base64url")),
+        tokenExpiresAt: now,
+        tokenUsedAt: now,
+      },
+      update: { tokenUsedAt: now },
+    });
+
+    return createAccount(tx, input.email, passwordHash);
   });
 }
 

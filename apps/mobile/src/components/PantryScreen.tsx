@@ -11,6 +11,7 @@ import EditPantryItemForm from "@/components/EditPantryItemForm";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
 import { SheetHeader } from "@/components/ui/form";
+import SwipeRow from "@/components/ui/SwipeRow";
 import SearchField from "@/components/SearchField";
 import { ActiveFilters, FilterButton, FilterChip, FilterGroup, FilterSheet, filterStyles } from "@/components/ui/filters";
 import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
@@ -174,8 +175,10 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
         renderItem={({ item }) => {
           const expired = item.expiresOn !== null && item.expiresOn < todayKey;
           const soon = item.expiresOn !== null && item.expiresOn <= cutoffKey;
-          return <Pressable accessibilityRole="button" accessibilityLabel={formatPantryItemDescription(item)}
-            accessibilityHint="Opens the item to edit. Touch and hold for more options."
+          return <SwipeRow disabled={itemBusy} style={styles.itemFrame}
+            actions={[{ label: "Delete", icon: { ios: "trash", android: "delete", web: "delete" }, onPress: () => confirmDelete(item) }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={formatPantryItemDescription(item)}
+            accessibilityHint="Opens the item to edit. Swipe left to delete, or touch and hold for more options."
             accessibilityActions={[{ name: "delete", label: "Delete" }]}
             onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === "delete") confirmDelete(item); }}
             disabled={itemBusy} onLongPress={() => openItemMenu(item)} onPress={() => openEdit(item)}
@@ -186,7 +189,8 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
                 {expired ? "Expired" : expirationLabel(item.expiresOn)}
               </Text> : null}
             <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor="#b4bcb5" size={13} weight="semibold" />
-          </Pressable>;
+          </Pressable>
+          </SwipeRow>;
         }}
       />
       <FilterSheet visible={draftFilters !== null} applyLabel="Show items" onClose={() => setDraftFilters(null)}
@@ -266,10 +270,11 @@ const styles = StyleSheet.create({
   emptyTitle: { color: colors.text, fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
   emptyBody: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, textAlign: "center" },
   sectionTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
+  // The swipe frame clips to the card's shape so the Delete button stays inside it.
+  itemFrame: { borderRadius: 16, marginBottom: 8 },
   item: {
-    alignItems: "center", backgroundColor: colors.surface, borderRadius: 16, flexDirection: "row", gap: 10, marginBottom: 8, minHeight: 56,
+    alignItems: "center", backgroundColor: colors.surface, flexDirection: "row", gap: 10, minHeight: 56,
     paddingHorizontal: 16, paddingVertical: 12,
-    shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
   },
   itemPressed: { opacity: 0.7 },
   itemName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, lineHeight: 21 },
