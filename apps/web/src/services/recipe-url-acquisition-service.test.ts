@@ -133,6 +133,20 @@ describe("recipe URL acquisition", () => {
     },
   );
 
+  it.each([
+    '<html><head><script src="https://www.google.com/recaptcha/api.js"></script></head><body><h1>Toast</h1><div class="g-recaptcha"></div></body></html>',
+    '<html><body><h1>Toast</h1><footer>This site is protected by reCAPTCHA.</footer></body></html>',
+    '<html><body><script type="application/ld+json">{"@type":"Recipe","name":"Toast"}</script><p>Complete the CAPTCHA to comment</p></body></html>',
+  ])("accepts a recipe page that only loads reCAPTCHA for its forms", async (body) => {
+    mockPages([{ status: 200, body }]);
+    await expect(fetchRecipeHtml("http://example.com/recipe")).resolves.toMatchObject({ html: body });
+  });
+
+  it("still rejects a visible challenge page", async () => {
+    mockPages([{ status: 200, body: "<html><body><p>Please complete the CAPTCHA to continue.</p></body></html>" }]);
+    await expect(fetchRecipeHtml("http://example.com/recipe")).rejects.toMatchObject({ code: "access_denied" });
+  });
+
   it("rejects DNS rebinding to private space before a connection", async () => {
     vi.mocked(lookup).mockResolvedValue([
       { address: "127.0.0.1", family: 4 },

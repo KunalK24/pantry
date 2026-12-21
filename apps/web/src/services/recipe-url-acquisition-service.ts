@@ -6,8 +6,26 @@ import { BlockList, isIP } from "node:net";
 const MAX_HTML_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 12_000;
+// Challenge wording a reader would see. A bare "captcha" is not enough: many
+// recipe pages load reCAPTCHA for comment or newsletter forms.
 const BLOCKED_PAGE =
-  /(?:captcha|verify you are human|access denied|enable javascript and cookies|attention required!|checking your browser|cloudflare ray id)/i;
+  /(?:(?:complete|solve) the (?:re)?captcha|captcha (?:required|challenge|verification)|verify (?:you are|you're) human|access denied|enable javascript and cookies|attention required!|checking your browser|cloudflare ray id)/i;
+const RECIPE_STRUCTURED_DATA =
+  /<script\b[^>]*application\/ld\+json[^>]*>[\s\S]*?"@type"\s*:\s*(?:\[[^\]]*)?"Recipe"/i;
+
+/** Text a reader sees near the top of the page, without scripts, styles or tag attributes. */
+function visibleText(html: string): string {
+  return html
+    .slice(0, 200_000)
+    .replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .slice(0, 30_000);
+}
+
+export function isBlockedPage(html: string): boolean {
+  return !RECIPE_STRUCTURED_DATA.test(html) && BLOCKED_PAGE.test(visibleText(html));
+}
 
 export type RecipeUrlAcquisitionErrorCode =
   | "unsafe_url"
@@ -289,7 +307,7 @@ export async function fetchRecipeHtml(
     ) {
       throw new RecipeUrlAcquisitionError("invalid_source");
     }
-    if (BLOCKED_PAGE.test(response.body.slice(0, 30_000))) {
+    if (isBlockedPage(response.body)) {
       throw new RecipeUrlAcquisitionError("access_denied");
     }
     return { html: response.body, finalUrl: url.href };

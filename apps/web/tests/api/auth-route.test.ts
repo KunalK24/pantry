@@ -51,6 +51,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
 
 vi.mock("@/lib/auth-rate-limit", () => ({
   checkAuthRateLimit: checkAuthRateLimitMock,
+  clearSignInLimit: vi.fn(),
 }));
 
 import { GET as meGET } from "@/app/api/auth/me/route";

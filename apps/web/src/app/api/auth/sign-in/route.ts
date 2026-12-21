@@ -1,5 +1,5 @@
 import { checkRequestOrigin, sessionCookie } from "@/lib/auth";
-import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
+import { checkAuthRateLimit, clearSignInLimit } from "@/lib/auth-rate-limit";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { signInSchema } from "@/schemas/auth";
 import { InvalidCredentialsError, signIn } from "@/services/auth-service";
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
 
   try {
     const { user, session } = await signIn(result.data);
+    await clearSignInLimit(result.data.email, request);
 
     return Response.json(
       { user },

@@ -81,7 +81,8 @@ export async function saveGroceryDraft(id: string, draft: GroceryDraft, expected
   }))).list;
 }
 
-export function saveGroceryCheck(id: string, lineKey: string, checked: boolean, expectedRevision: number) {
+/** Without a revision the tick lands on the latest list, which comes back with it. */
+export function saveGroceryCheck(id: string, lineKey: string, checked: boolean, expectedRevision?: number) {
   return request(`${listPath(id)}/items/${encodeURIComponent(lineKey)}`, isGroceryItemCheck,
     send("PATCH", { checked, expectedRevision }));
 }

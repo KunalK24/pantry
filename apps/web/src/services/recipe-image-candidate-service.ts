@@ -50,6 +50,23 @@ function recipeImagesFromJsonLd(html: string): unknown[] {
   return images;
 }
 
+/** The page's own finished-dish photo from its recipe structured data, if any. */
+export function structuredRecipeImage(html: string, pageUrl: string): string | null {
+  const candidates: string[] = [];
+  for (const image of recipeImagesFromJsonLd(html)) {
+    const raw = typeof image === "string"
+      ? image
+      : image && typeof image === "object" && "url" in image && typeof image.url === "string" ? image.url : null;
+    if (raw) {
+      addImageUrl(candidates, raw, pageUrl);
+    }
+    if (candidates.length) {
+      return candidates[0];
+    }
+  }
+  return null;
+}
+
 export function imageCandidatesFromHtml(
   html: string,
   pageUrl: string,

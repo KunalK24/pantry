@@ -1,47 +1,59 @@
 import { isManualGroceryItem, shownGroceryQuantity, shownGroceryUnit, type GroceryItem } from "@pantry/shared/grocery";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { styles } from "@/components/grocery/styles";
+import { Banner, Field, FormSection, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
+import OptionPicker from "@/components/ui/OptionPicker";
+import { commonPantryUnits } from "@/pantry/item";
+import { colors } from "@/theme/colors";
+import { sansFont } from "@/theme/typography";
 
 export type ItemFields = { name: string; quantity: string; unit: string };
 
-/** Adds an item, or edits `item`. Calculated items keep their name. */
-export default function GroceryItemForm({ item, labelled = false, disabled, busy, onSubmit }: {
+/** A sheet that adds an item, or edits `item`. Items from recipes keep their name. */
+export default function GroceryItemForm({ item, busy, disabled, error, onSubmit, onClose }: {
   item?: GroceryItem;
-  /** Shows a label above each field, where there is room. */
-  labelled?: boolean;
-  disabled: boolean;
   busy: boolean;
+  disabled: boolean;
+  error: string | null;
   onSubmit: (fields: ItemFields) => void;
+  onClose: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
   const [quantity, setQuantity] = useState(item ? shownGroceryQuantity(item) : "");
   const [unit, setUnit] = useState(item ? shownGroceryUnit(item) : "");
-  const kind = item ? "Edit" : "New";
-  const optional = item ? "" : " (optional)";
+  const nameEditable = !item || isManualGroceryItem(item);
+  const submit = () => onSubmit({ name: name.trim(), quantity: quantity.trim(), unit: unit.trim() });
 
-  return <View style={labelled ? styles.manualPageForm : styles.modalContent}>
-    {labelled ? <Text style={styles.pageLabel}>Item name</Text> : null}
-    {!item || isManualGroceryItem(item)
-      ? <TextInput accessibilityLabel={`${kind} item name`} editable={!busy} maxLength={200} onChangeText={setName}
-        placeholder={labelled ? "e.g. Milk" : "Item name"} style={styles.input} value={name} />
-      : <Text style={styles.muted}>Recipe and plan items keep their name. You can adjust their quantity and unit.</Text>}
-    <View style={styles.row}>
-      <View style={styles.flex}>
-        {labelled ? <Text style={styles.pageLabel}>Quantity (optional)</Text> : null}
-        <TextInput accessibilityLabel={`${kind} item quantity`} editable={!busy} maxLength={100} onChangeText={setQuantity}
-          placeholder={labelled ? "e.g. 2" : `Quantity${optional}`} style={styles.input} value={quantity} />
-      </View>
-      <View style={styles.flex}>
-        {labelled ? <Text style={styles.pageLabel}>Unit (optional)</Text> : null}
-        <TextInput accessibilityLabel={`${kind} item unit`} editable={!busy} maxLength={100} onChangeText={setUnit}
-          placeholder={labelled ? "e.g. cartons" : `Unit${optional}`} style={styles.input} value={unit} />
-      </View>
-    </View>
-    <Pressable accessibilityRole="button" disabled={disabled} style={styles.modalAction}
-      onPress={() => onSubmit({ name: name.trim(), quantity: quantity.trim(), unit: unit.trim() })}>
-      <Text style={styles.actionText}>{busy ? "Saving…" : item ? "Save item" : "Add item"}</Text>
-    </Pressable>
+  return <View style={styles.screen}>
+    <SheetHeader title={item ? "Edit item" : "Add item"}
+      left={{ label: "Cancel", accessibilityLabel: "Cancel item", disabled: busy, onPress: onClose }}
+      right={{ label: item ? "Save" : "Add", accessibilityLabel: item ? "Save item" : "Add item", busy, disabled, onPress: submit }} />
+    {error ? <View style={styles.banner}><Banner>{error}</Banner></View> : null}
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <FormSection hint={nameEditable ? undefined : "Items from recipes and plans keep their name. You can change how much to buy."}>
+        {nameEditable ? <TextInput accessibilityLabel="Item name" autoFocus={!item} editable={!busy} maxLength={200} onChangeText={setName}
+          onSubmitEditing={submit} placeholder="Item name, e.g. Milk" placeholderTextColor={placeholderColor} returnKeyType="done"
+          style={styles.name} value={name} /> : <Text style={styles.name}>{name}</Text>}
+        <View style={formStyles.divider} />
+        <View style={formStyles.row}>
+          <Field label="Quantity" style={formStyles.grow}>
+            <TextInput accessibilityLabel="Quantity" editable={!busy} maxLength={100} onChangeText={setQuantity}
+              placeholder="e.g. 2" placeholderTextColor={placeholderColor} style={formStyles.input} value={quantity} />
+          </Field>
+          <Field label="Unit" style={formStyles.grow}>
+            <OptionPicker label="Unit" title="Unit" value={unit} options={commonPantryUnits} disabled={busy} placeholder="None"
+              noneLabel="No unit" allowCustom autoCapitalize="none" customPlaceholder="e.g. sprigs" onChange={setUnit} />
+          </Field>
+        </View>
+      </FormSection>
+    </ScrollView>
   </View>;
 }
+
+const styles = StyleSheet.create({
+  screen: { backgroundColor: colors.background, flex: 1 },
+  banner: { paddingHorizontal: 16 },
+  content: { gap: 12, padding: 16 },
+  name: { color: colors.text, fontFamily: sansFont, fontSize: 20, fontWeight: "600", minHeight: 36, paddingVertical: 0 },
+});

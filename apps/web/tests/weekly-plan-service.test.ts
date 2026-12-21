@@ -11,7 +11,9 @@ const {
   createMealsMock,
   findSavedWeeklyPlanMock,
   findCookedMealsMock,
+  findRecipesMock,
 } = vi.hoisted(() => ({
+  findRecipesMock: vi.fn(),
   findWeeklyPlanMock: vi.fn(),
   transactionMock: vi.fn(),
   countRecipesMock: vi.fn(),
@@ -41,7 +43,6 @@ import {
   getWeeklyPlan,
   saveWeeklyPlan,
   WeeklyPlanReferenceError,
-  WeeklyPlanServingsError,
   WeeklyPlanRevisionConflictError,
 } from "@/services/weekly-plan-service";
 
@@ -94,6 +95,7 @@ beforeEach(() => {
     operation({
       recipe: {
         count: countRecipesMock,
+        findMany: findRecipesMock,
       },
       weeklyPlan: {
         create: createWeeklyPlanMock,
@@ -166,7 +168,8 @@ describe("saveWeeklyPlan", () => {
         { recipeId: secondRecipeId, dayOffset: 2, position: 1, mealSlot: "dinner" as const },
       ],
     };
-    countRecipesMock.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    countRecipesMock.mockResolvedValueOnce(2);
+    findRecipesMock.mockResolvedValueOnce([{ id: recipeId }]);
     createWeeklyPlanMock.mockResolvedValue({ id: planId });
     findSavedWeeklyPlanMock.mockResolvedValue(persistedPlan);
 
@@ -220,14 +223,30 @@ describe("saveWeeklyPlan", () => {
     expect(deleteMealsMock).not.toHaveBeenCalled();
   });
 
-  it("rejects planned servings when the recipe has no serving yield", async () => {
-    countRecipesMock.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    await expect(saveWeeklyPlan(userId, weekStart, {
+  it("drops planned servings for a recipe whose serving yield was cleared", async () => {
+    countRecipesMock.mockResolvedValueOnce(2);
+    findRecipesMock.mockResolvedValueOnce([{ id: secondRecipeId }]);
+    createWeeklyPlanMock.mockResolvedValue({ id: planId });
+    findSavedWeeklyPlanMock.mockResolvedValue(persistedPlan);
+
+    await saveWeeklyPlan(userId, weekStart, {
       expectedRevision: null,
-      meals: [{ recipeId, dayOffset: 0, position: 0, plannedServings: 2 }],
-    })).rejects.toBeInstanceOf(WeeklyPlanServingsError);
-    expect(createWeeklyPlanMock).not.toHaveBeenCalled();
-    expect(deleteMealsMock).not.toHaveBeenCalled();
+      meals: [
+        { recipeId, dayOffset: 0, position: 0, plannedServings: 2 },
+        { recipeId: secondRecipeId, dayOffset: 1, position: 0, plannedServings: 3 },
+      ],
+    });
+
+    expect(findRecipesMock).toHaveBeenCalledWith({
+      where: { userId, id: { in: [recipeId, secondRecipeId] }, servings: { not: null } },
+      select: { id: true },
+    });
+    expect(createMealsMock).toHaveBeenCalledWith({
+      data: [
+        { weeklyPlanId: planId, recipeId, dayOffset: 0, position: 0, plannedServings: null },
+        { weeklyPlanId: planId, recipeId: secondRecipeId, dayOffset: 1, position: 0, plannedServings: 3 },
+      ],
+    });
   });
 
   it("translates a foreign-key race to a safe reference error", async () => {

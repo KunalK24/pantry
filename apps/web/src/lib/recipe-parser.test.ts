@@ -52,9 +52,35 @@ describe("TypeScript recipe scraper", () => {
     });
   });
 
-  it("rejects incomplete ingredient data for the existing fallback", async () => {
-    const incomplete = html.replace("1 1/2 cups flour", "flour");
+  it("rejects an amount it cannot read so the fallback can handle it", async () => {
+    const incomplete = html.replace("1 1/2 cups flour", "Juice of 1 lemon");
     await expect(parseRecipeHtml(url, incomplete)).rejects.toBeInstanceOf(RecipeParseError);
+  });
+
+  it("keeps ingredients without an amount instead of failing the page", async () => {
+    const unmeasured = html.replace(
+      '"recipeIngredient":["1 1/2 cups flour","2 tbsp sugar","¼ tsp salt"]',
+      '"recipeIngredient":["1 1/2 cups flour","Salt and pepper","Olive oil, to taste",""]',
+    );
+    await expect(parseRecipeHtml(url, unmeasured)).resolves.toMatchObject({
+      ingredients: [
+        { name: "flour", quantity: "1 1/2", unit: "cups" },
+        { name: "Salt and pepper", quantity: "as needed" },
+        { name: "Olive oil", quantity: "to taste" },
+      ],
+    });
+  });
+
+  it.each([
+    ["1½ cups milk", { name: "milk", quantity: "1½", unit: "cups" }],
+    ["1 ½ cups milk", { name: "milk", quantity: "1 ½", unit: "cups" }],
+    ["⅔ cup milk", { name: "milk", quantity: "⅔", unit: "cup" }],
+    ["1⁄2 cup milk", { name: "milk", quantity: "1⁄2", unit: "cup" }],
+    ["500g flour", { name: "flour", quantity: "500", unit: "g" }],
+  ])("reads the amount in %s", async (line, ingredient) => {
+    const withLine = html.replace('"1 1/2 cups flour"', JSON.stringify(line));
+    const parsed = await parseRecipeHtml(url, withLine);
+    expect(parsed.ingredients[0]).toEqual(ingredient);
   });
 
   it("rejects oversized HTML before parsing", async () => {

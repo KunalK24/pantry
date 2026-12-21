@@ -1,9 +1,15 @@
-import { pantryLocations, type PantryItem } from "@pantry/shared/pantry";
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import type { PantryItem } from "@pantry/shared/pantry";
+import { SymbolView } from "expo-symbols";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { styles } from "@/components/grocery/styles";
+import ExpirationDateField from "@/components/ExpirationDateField";
+import { Banner, Field, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
+import OptionPicker from "@/components/ui/OptionPicker";
 import type { GroceryTransferApi, TransferDraft } from "@/hooks/grocery/useGroceryTransfer";
+import { commonPantryLocations, commonPantryUnits } from "@/pantry/item";
+import { colors } from "@/theme/colors";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const normalized = (value: string) => value.trim().toLocaleLowerCase();
 
@@ -14,59 +20,141 @@ function matchingItems(draft: TransferDraft, pantryItems: PantryItem[]) {
     item.location === draft.location && item.expiresOn === (draft.expiresOn.trim() || null));
 }
 
+function amount(item: PantryItem) {
+  return [item.quantity, item.unit].filter(Boolean).join(" ");
+}
+
+/** One way to add a purchase, shown as a radio row. */
+function Choice({ label, detail, selected, disabled, onPress }: {
+  label: string; detail?: string; selected: boolean; disabled: boolean; onPress: () => void;
+}) {
+  return <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
+    <View style={[styles.radio, selected && styles.radioSelected]}>
+      {selected ? <SymbolView name={{ ios: "checkmark", android: "check", web: "check" }} tintColor={colors.onPrimary} size={10} weight="bold" /> : null}
+    </View>
+    <View style={styles.grow}>
+      <Text style={styles.choiceLabel}>{label}</Text>
+      {detail ? <Text style={styles.choiceDetail}>{detail}</Text> : null}
+    </View>
+  </Pressable>;
+}
+
+/** Fills amounts from a photo of the groceries, so shoppers don't have to count each item. */
+function PhotoFill({ busy, working, onPick }: { busy: boolean; working: boolean; onPick: (source: "camera" | "library") => void }) {
+  const choices = [
+    { source: "camera" as const, label: "Take photo", icon: { ios: "camera", android: "photo_camera", web: "photo_camera" } as const },
+    { source: "library" as const, label: "Choose photo", icon: { ios: "photo.on.rectangle", android: "photo_library", web: "photo_library" } as const },
+  ];
+  return <View style={styles.photoCard}>
+    <View style={styles.photoText}>
+      <Text style={styles.photoTitle}>Fill amounts from a photo</Text>
+      <Text style={styles.choiceDetail}>Lay out what you bought and snap it. We’ll count what we can see.</Text>
+    </View>
+    {working ? <View accessibilityLiveRegion="polite" style={styles.photoWorking}>
+      <ActivityIndicator color={colors.primary} size="small" />
+      <Text style={styles.photoWorkingText}>Reading your photo…</Text>
+    </View> : <View style={styles.photoButtons}>
+      {choices.map(({ source, label, icon }) => <Pressable key={source} accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={() => onPick(source)}
+        style={({ pressed }) => [styles.photoButton, (pressed || busy) && styles.pressed]}>
+        <SymbolView name={icon} tintColor={colors.primary} size={16} weight="semibold" />
+        <Text style={styles.photoButtonText}>{label}</Text>
+      </Pressable>)}
+    </View>}
+  </View>;
+}
+
 /** Review purchases before they are added to the pantry. */
 export default function GroceryTransferSheet({ transfer, busy }: { transfer: GroceryTransferApi; busy: boolean }) {
   const { drafts, updateDraft } = transfer;
-  return <Modal visible={transfer.isOpen} animationType="slide" presentationStyle="fullScreen"
-    onRequestClose={() => { if (!busy) transfer.close(); }}>
-    <SafeAreaView style={styles.modalScreen}>
-      <View style={styles.modalHeader}>
-        <Text style={styles.heading}>Add purchases to pantry</Text>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={transfer.close} style={styles.textButton}>
-          <Text style={styles.secondaryText}>Cancel</Text>
-        </Pressable>
-      </View>
-      <Text style={styles.muted}>Review each amount and location. Choose a matching pantry item only when it is the same ingredient, unit, and storage lot.</Text>
-      <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
-        {drafts.map((draft) => <View key={draft.lineKey} style={styles.transferReviewCard}>
-          <Text style={styles.itemName}>{draft.name}</Text>
-          <View style={styles.row}>
-            <TextInput accessibilityLabel={`${draft.name} quantity`} editable={!busy} maxLength={100}
-              onChangeText={(quantity) => updateDraft(draft.lineKey, { quantity })}
-              placeholder="Quantity" style={[styles.input, styles.flex]} value={draft.quantity} />
-            <TextInput accessibilityLabel={`${draft.name} unit`} editable={!busy} maxLength={100}
-              onChangeText={(unit) => updateDraft(draft.lineKey, { unit, action: "create", pantryItemId: null })}
-              placeholder="Unit (optional)" style={[styles.input, styles.flex]} value={draft.unit} />
-          </View>
-          <Text style={styles.label}>Location</Text>
-          <View style={styles.transferChoices}>{[null, ...pantryLocations].map((option) =>
-            <Pressable key={option ?? "none"} accessibilityRole="button" accessibilityState={{ selected: draft.location === option }}
-              disabled={busy} onPress={() => updateDraft(draft.lineKey, { location: option, action: "create", pantryItemId: null })}
-              style={[styles.transferChoice, draft.location === option && styles.transferChoiceSelected]}>
-              <Text style={styles.secondaryText}>{option ?? "Not set"}</Text>
-            </Pressable>)}</View>
-          <TextInput accessibilityLabel={`${draft.name} expiration date`} editable={!busy} maxLength={10}
-            onChangeText={(expiresOn) => updateDraft(draft.lineKey, { expiresOn, action: "create", pantryItemId: null })}
-            placeholder="Expiration YYYY-MM-DD (optional)" style={styles.input} value={draft.expiresOn} />
-          <Text style={styles.label}>Add as</Text>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: draft.action === "create" }} disabled={busy}
-            onPress={() => updateDraft(draft.lineKey, { action: "create", pantryItemId: null })}
-            style={[styles.transferChoice, draft.action === "create" && styles.transferChoiceSelected]}>
-            <Text style={styles.secondaryText}>New pantry item</Text>
-          </Pressable>
-          {matchingItems(draft, transfer.pantryItems).map((item) => <Pressable key={item.id} accessibilityRole="button"
-            accessibilityState={{ selected: draft.pantryItemId === item.id }} disabled={busy}
-            onPress={() => updateDraft(draft.lineKey, { action: "merge", pantryItemId: item.id })}
-            style={[styles.transferChoice, draft.pantryItemId === item.id && styles.transferChoiceSelected]}>
-            <Text style={styles.secondaryText}>Add to {item.name} · {item.quantity ?? "?"} {item.unit ?? ""}</Text>
-          </Pressable>)}
-        </View>)}
-      </ScrollView>
-      {transfer.error ? <Text accessibilityRole="alert" style={styles.error}>{transfer.error}</Text> : null}
-      <Pressable accessibilityRole="button" disabled={busy || drafts.length === 0}
-        onPress={() => void transfer.confirm()} style={[styles.modalAction, busy && styles.disabled]}>
-        <Text style={styles.actionText}>{busy ? "Adding…" : `Confirm ${drafts.length} ${drafts.length === 1 ? "item" : "items"}`}</Text>
-      </Pressable>
+  const count = drafts.length;
+  const working = busy || transfer.photoBusy;
+  // Loading can be left at any time; saving and photo reading finish first.
+  const canClose = transfer.loading || !working;
+  const close = () => { if (canClose) transfer.close(); };
+
+  return <Modal visible={transfer.isOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+    <SafeAreaView edges={["bottom"]} style={styles.screen}>
+      <SheetHeader title="Add to pantry"
+        left={{ label: "Cancel", accessibilityLabel: "Cancel adding to pantry", disabled: !canClose, onPress: close }}
+        right={{ label: "Add", accessibilityLabel: `Add ${count} ${count === 1 ? "item" : "items"} to pantry`, busy, disabled: count === 0 || transfer.loading || transfer.photoBusy,
+          onPress: () => void transfer.confirm() }} />
+      {transfer.loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
+        <ActivityIndicator color={colors.primary} />
+        <Text style={styles.photoWorkingText}>Getting your items ready…</Text>
+      </View> : <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.intro}>
+          {count} {count === 1 ? "item" : "items"} from your trip. Check the amounts and where each one goes.
+        </Text>
+        <PhotoFill busy={working} working={transfer.photoBusy} onPick={(source) => void transfer.fillFromPhoto(source)} />
+        {transfer.photoNote ? <Banner tone="info">{transfer.photoNote}</Banner> : null}
+        {transfer.error ? <Banner>{transfer.error}</Banner> : null}
+        {drafts.map((draft) => {
+          const matches = matchingItems(draft, transfer.pantryItems);
+          // Changing the unit, place or date makes it a different lot, so it goes back to a new item.
+          const asNew = { action: "create" as const, pantryItemId: null };
+          return <View key={draft.lineKey} style={styles.card}>
+            <Text accessibilityRole="header" numberOfLines={2} style={styles.name}>{draft.name}</Text>
+            <View style={formStyles.row}>
+              <Field label="Quantity" style={formStyles.grow}>
+                <TextInput accessibilityLabel={`${draft.name} quantity`} editable={!working} keyboardType="decimal-pad" maxLength={100}
+                  onChangeText={(quantity) => updateDraft(draft.lineKey, { quantity })} placeholder="e.g. 2"
+                  placeholderTextColor={placeholderColor} style={formStyles.input} value={draft.quantity} />
+              </Field>
+              <Field label="Unit" style={formStyles.grow}>
+                <OptionPicker label={`${draft.name} unit`} title="Unit" value={draft.unit} options={commonPantryUnits} disabled={working}
+                  placeholder="None" noneLabel="No unit" allowCustom autoCapitalize="none" customPlaceholder="e.g. sprigs"
+                  onChange={(unit) => updateDraft(draft.lineKey, { unit, ...asNew })} />
+              </Field>
+            </View>
+            <Field label="Location">
+              <OptionPicker label={`${draft.name} location`} title="Where is it kept?" value={draft.location ?? ""} options={commonPantryLocations}
+                disabled={working} placeholder="Not set" noneLabel="Not set" allowCustom maxLength={60} customPlaceholder="e.g. Garage shelf"
+                onChange={(location) => updateDraft(draft.lineKey, { location: location || null, ...asNew })} />
+            </Field>
+            <Field label="Expires">
+              <ExpirationDateField value={draft.expiresOn} disabled={working}
+                onChange={(expiresOn) => updateDraft(draft.lineKey, { expiresOn, ...asNew })} />
+            </Field>
+            {matches.length ? <View accessibilityRole="radiogroup" style={styles.matches}>
+              <Text style={styles.matchesTitle}>Already in your pantry</Text>
+              <Choice label="Add as a new item" selected={draft.action === "create"} disabled={working}
+                onPress={() => updateDraft(draft.lineKey, asNew)} />
+              {matches.map((item) => <Choice key={item.id} label={`Add to your ${item.name}`} detail={`Has ${amount(item) || "some"} now`}
+                selected={draft.pantryItemId === item.id} disabled={working}
+                onPress={() => updateDraft(draft.lineKey, { action: "merge", pantryItemId: item.id })} />)}
+            </View> : null}
+          </View>;
+        })}
+      </ScrollView>}
     </SafeAreaView>
   </Modal>;
 }
+
+const styles = StyleSheet.create({
+  screen: { backgroundColor: colors.background, flex: 1 },
+  loading: { alignItems: "center", flex: 1, gap: 12, justifyContent: "center", paddingBottom: 80 },
+  content: { gap: 12, padding: 16, paddingBottom: 32 },
+  intro: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
+  card: { backgroundColor: colors.surface, borderRadius: 16, gap: 14, padding: 14 },
+  name: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", lineHeight: 24 },
+  grow: { flex: 1 },
+  matches: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, gap: 2, paddingTop: 12 },
+  matchesTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600", marginBottom: 4 },
+  choice: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 44, paddingVertical: 4 },
+  pressed: { opacity: 0.6 },
+  radio: { alignItems: "center", borderColor: colors.border, borderRadius: 10, borderWidth: 1.5, height: 20, justifyContent: "center", width: 20 },
+  radioSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  choiceLabel: { color: colors.text, fontFamily: sansFont, fontSize: 16 },
+  photoCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 12, padding: 14 },
+  photoText: { gap: 2 },
+  photoTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  photoButtons: { flexDirection: "row", gap: 10 },
+  photoButton: {
+    alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 44,
+  },
+  photoButtonText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  photoWorking: { alignItems: "center", flexDirection: "row", gap: 10, justifyContent: "center", minHeight: 44 },
+  photoWorkingText: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15 },
+  choiceDetail: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13 },
+});

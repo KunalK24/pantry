@@ -1,15 +1,19 @@
-import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SymbolView } from "expo-symbols";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import { leaveRecipeScreen } from "@/navigation/back";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
+import SegmentedControl from "@/components/SegmentedControl";
+import { Banner, FormButton, FormSection, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
 import { clearRecipeImportWork, getRecipeImportWork, isRecipeImportResponse, setRecipeImportWork, type RecipeEditorDraft, type RecipeImportResponse } from "@/recipes/import";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
-import { sansFont, serifFont } from "@/theme/typography";
+import { colors } from "@/theme/colors";
+import { sansFont } from "@/theme/typography";
 
 const IMPORT_TIMEOUT_MS = 100_000;
 type ImportMode = "text" | "url" | "photo";
@@ -25,7 +29,6 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
   const [draft, setDraft] = useState<RecipeImportResponse | null>(saved?.response ?? null);
   const [reviewing, setReviewing] = useState(saved?.reviewing ?? false);
   const [edited, setEdited] = useState<RecipeEditorDraft | null>(saved?.edited ?? null);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [loading, setLoading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +55,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
     setDraft(null);
     setEdited(null);
     setReviewing(false);
-    setConfirmDiscard(false);
-    router.dismissTo("/recipes");
+    leaveRecipeScreen();
   }
 
   async function selectPhoto(source: "library" | "camera") {
@@ -125,90 +127,71 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
     importNeedsInput={draft.status === "needs_input"}
     imageCandidateAvailable={draft.imageCandidate !== null} onBack={() => setReviewing(false)} />;
 
+  function confirmDiscardImport() {
+    Alert.alert("Discard this import?", "The source and any edits to the draft will be removed.", [
+      { text: "Keep working", style: "cancel" },
+      { text: "Discard", style: "destructive", onPress: discard },
+    ]);
+  }
+
+  const hasWork = Boolean(sourceText || sourceUrl || photo || draft);
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" accessibilityLabel="Close import recipe" disabled={busy} onPress={() => router.dismissTo("/recipes")}>
-          <Text style={styles.link}>Done</Text>
-        </Pressable>
-        {draft ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setReviewing(true)}>
-          <Text style={styles.link}>Return to edited draft</Text>
+    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
+      <SheetHeader title="Import recipe"
+        left={{ label: "Cancel", accessibilityLabel: "Close import recipe", disabled: busy, onPress: () => leaveRecipeScreen() }}
+        right={{ label: "Import", accessibilityLabel: "Import and review", busy, disabled: !sourceReady, onPress: () => void importSource() }} />
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+        {draft ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setReviewing(true)} style={styles.resume}>
+          <View style={styles.resumeText}>
+            <Text style={styles.resumeTitle}>Draft ready</Text>
+            <Text style={styles.resumeBody}>Return to the recipe you were reviewing.</Text>
+          </View>
+          <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={14} tintColor={colors.primary} weight="semibold" />
         </Pressable> : null}
-        {(sourceText || sourceUrl || photo || draft) ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setConfirmDiscard(true)}>
-          <Text style={styles.error}>Discard import</Text>
-        </Pressable> : null}
-        {confirmDiscard ? <View style={styles.group}>
-          <Text style={styles.hint}>Discard this import and its edits?</Text>
-          <Pressable accessibilityRole="button" onPress={() => setConfirmDiscard(false)}><Text style={styles.link}>Keep working</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={discard}><Text style={styles.error}>Discard import</Text></Pressable>
-        </View> : null}
-        <Text style={styles.title}>Import recipe</Text>
-        <Text style={styles.hint}>Import from text, a recipe link, a public YouTube Short, or a photo. Review the result before saving it to your recipe book.</Text>
-        <View style={styles.row}>
-          {(["text", "url", "photo"] as const).map((option) => <Pressable key={option} accessibilityRole="button"
-            accessibilityState={{ selected: mode === option }} disabled={busy}
-            onPress={() => { setMode(option); setError(null); }}
-            style={[styles.choice, mode === option && styles.selectedChoice]}>
-            <Text style={mode === option ? styles.selectedText : styles.choiceText}>{option === "text" ? "Text" : option === "url" ? "URL" : "Photo"}</Text>
-          </Pressable>)}
-        </View>
-        {mode === "text" ? <>
-          <Text style={styles.label}>Recipe text</Text>
+        <Text style={styles.intro}>Paste text, share a recipe link or public YouTube Short, or snap a photo. You can check everything before it’s saved.</Text>
+        <SegmentedControl options={[{ value: "text", label: "Text" }, { value: "url", label: "Link" }, { value: "photo", label: "Photo" }]}
+          value={mode} onChange={(option) => { if (!busy) { setMode(option); setError(null); } }} />
+        {mode === "text" ? <FormSection>
           <TextInput accessibilityLabel="Recipe text to import" editable={!busy} maxLength={20_000} multiline
-            onChangeText={setSourceText} placeholder="Paste ingredients and instructions" style={[styles.input, styles.multiline]}
-            textAlignVertical="top" value={sourceText} />
-        </> : mode === "url" ? <>
-          <Text style={styles.label}>Recipe or public YouTube Short URL</Text>
+            onChangeText={setSourceText} placeholder="Paste ingredients and instructions" placeholderTextColor={placeholderColor}
+            style={styles.textSource} textAlignVertical="top" value={sourceText} />
+        </FormSection> : mode === "url" ? <FormSection hint="Works with most recipe sites and public YouTube Shorts.">
           <TextInput accessibilityLabel="Recipe URL to import" autoCapitalize="none" autoCorrect={false}
             editable={!busy} keyboardType="url" maxLength={2048} onChangeText={setSourceUrl}
-            placeholder="https://youtube.com/shorts/..." style={styles.input} value={sourceUrl} />
-        </> : <>
-          <Text style={styles.label}>Recipe photo</Text>
-          <Text style={styles.hint}>Choose a clear photo of the ingredients and instructions. A smaller copy is sent for extraction.</Text>
-          <View style={styles.row}>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void selectPhoto("library")} style={styles.photoButton}>
-              <Text style={styles.link}>Choose photo</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void selectPhoto("camera")} style={styles.photoButton}>
-              <Text style={styles.link}>Take photo</Text>
-            </Pressable>
-          </View>
+            placeholder="https://" placeholderTextColor={placeholderColor} style={formStyles.input} value={sourceUrl} />
+        </FormSection> : <FormSection hint="Use a clear photo of the ingredients and steps. A smaller copy is sent for reading.">
           {photo ? <View style={styles.photoPreview}>
             <Image accessibilityLabel="Selected recipe photo" source={{ uri: photo.uri }} style={styles.photo} />
-            <Text style={styles.hint}>Photo ready ({(photo.bytes / (1024 * 1024)).toFixed(1)} MiB)</Text>
+            <Text style={formStyles.hint}>Photo ready ({(photo.bytes / (1024 * 1024)).toFixed(1)} MiB)</Text>
           </View> : null}
-        </>}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {preparing ? <Text style={styles.hint}>Preparing source…</Text> : null}
-        {loading ? <Text style={styles.hint}>Importing can take up to 90 seconds. Keep Pantry open.</Text> : null}
-        <Pressable accessibilityRole="button" disabled={busy || !sourceReady} accessibilityState={{ disabled: busy || !sourceReady }} onPress={() => void importSource()} style={[styles.action, !sourceReady && styles.disabledAction]}>
-          {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.actionText}>Import and review</Text>}
-        </Pressable>
+          <View style={formStyles.row}>
+            <View style={formStyles.grow}><FormButton label={photo ? "Choose another" : "Choose photo"} variant="secondary" disabled={busy} onPress={() => void selectPhoto("library")} /></View>
+            <View style={formStyles.grow}><FormButton label="Take photo" variant="secondary" disabled={busy} onPress={() => void selectPhoto("camera")} /></View>
+          </View>
+        </FormSection>}
+        {error ? <Banner>{error}</Banner> : null}
+        {preparing ? <Text style={formStyles.hint}>Preparing source…</Text> : null}
+        {loading ? <Banner tone="info">Importing can take up to 90 seconds. Keep Pantry open.</Banner> : null}
+        {hasWork ? <Pressable accessibilityRole="button" disabled={busy} onPress={confirmDiscardImport} style={styles.discard}>
+          <Text style={styles.discardText}>Discard import</Text>
+        </Pressable> : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { gap: 14, padding: 24, paddingBottom: 40 },
-  link: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600", paddingVertical: 8 },
-  title: { color: "#244c38", fontFamily: serifFont, fontSize: 32, fontWeight: "700" },
-  hint: { color: "#526354", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10 },
-  selectedChoice: { backgroundColor: "#35644f", borderColor: "#35644f" },
-  choiceText: { color: "#35644f", fontFamily: sansFont, fontSize: 15 },
-  selectedText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  label: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 48, padding: 12 },
-  multiline: { minHeight: 220 },
-  photoButton: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 12 },
-  photoPreview: { gap: 8 },
-  group: { borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, gap: 8, padding: 12 },
-  photo: { alignSelf: "flex-start", borderRadius: 9, height: 180, width: 180 },
-  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  action: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, padding: 12 },
-  actionText: { color: "#ffffff", fontFamily: sansFont, fontSize: 17, fontWeight: "700" },
-  disabledAction: { opacity: 0.5 },
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { gap: 16, padding: 16, paddingBottom: 48 },
+  intro: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  resume: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 14, flexDirection: "row", gap: 12, padding: 14 },
+  resumeText: { flex: 1, gap: 2 },
+  resumeTitle: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  resumeBody: { color: colors.text, fontFamily: sansFont, fontSize: 14 },
+  textSource: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 22, minHeight: 240 },
+  photoPreview: { alignItems: "center", gap: 8 },
+  photo: { borderRadius: 12, height: 200, width: 200 },
+  discard: { alignSelf: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
+  discardText: { color: colors.danger, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
 });

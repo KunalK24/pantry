@@ -161,8 +161,18 @@ describe("recipe import service", () => {
       .rejects.toMatchObject({ code: "invalid_source" });
   });
 
-  it("sends a directly acquired URL through Gemini when the HTML parser finds a draft", async () => {
-    await expect(importRecipe({ type: "url", url })).resolves.toEqual({ draft: recipe, imageCandidate: null });
+  it("uses a complete parsed page recipe directly without Gemini or Firecrawl", async () => {
+    htmlParse.mockResolvedValue({
+      ...recipe,
+      ingredients: [{ name: "sourdough bread", quantity: "2", unit: "slices" }, { name: "Salt", quantity: "as needed" }],
+    });
+    await expect(importRecipe({ type: "url", url })).resolves.toEqual({
+      draft: {
+        ...recipe,
+        ingredients: [{ name: "Sourdough Bread", quantity: "2", unit: "slices" }, { name: "Salt", quantity: "as needed" }],
+      },
+      imageCandidate: null,
+    });
     expect(fetchHtml).toHaveBeenCalledWith(url, undefined);
     expect(htmlParse).toHaveBeenCalledWith(
       url,
@@ -170,7 +180,7 @@ describe("recipe import service", () => {
       undefined,
     );
     expect(fetch).not.toHaveBeenCalled();
-    expect(geminiCreate).toHaveBeenCalledOnce();
+    expect(geminiCreate).not.toHaveBeenCalled();
   });
 
   it("reports direct import stages in order and awaits each callback", async () => {
@@ -183,7 +193,7 @@ describe("recipe import service", () => {
         },
       },
     );
-    expect(stages).toEqual(["acquiring_source", "normalizing", "normalizing", "validating"]);
+    expect(stages).toEqual(["acquiring_source", "normalizing", "validating"]);
   });
 
   it("uses the final redirected URL for HTML parsing", async () => {
@@ -199,8 +209,24 @@ describe("recipe import service", () => {
     );
   });
 
-  it("returns only an image URL actually found on the acquired page", async () => {
+  it("suggests the parsed page's structured recipe photo", async () => {
     const imageUrl = "https://example.com/finished-dish.jpg";
+    fetchHtml.mockResolvedValue({
+      html: `<img src="https://example.com/logo.png"><script type="application/ld+json">{"@type":"Recipe","image":["${imageUrl}"]}</script>`,
+      finalUrl: url,
+    });
+    await expect(importRecipe({ type: "url", url })).resolves.toEqual({
+      draft: recipe,
+      imageCandidate: { kind: "source_url", url: imageUrl },
+    });
+    expect(geminiCreate).not.toHaveBeenCalled();
+  });
+
+  it("returns only an image URL actually found on the page through the fallback", async () => {
+    const imageUrl = "https://example.com/finished-dish.jpg";
+    htmlParse.mockRejectedValue(new Error("incomplete"));
+    vi.mocked(fetch).mockImplementation(async () =>
+      firecrawlResponse("# Toast\n## Ingredients\n- 2 slices bread\n## Instructions\nToast bread."));
     fetchHtml.mockResolvedValue({
       html: `<script type="application/ld+json">{"@type":"Recipe","image":"${imageUrl}"}</script>`,
       finalUrl: url,
@@ -330,6 +356,14 @@ describe("recipe import service", () => {
       code: "invalid_source",
     });
     expect(geminiCreate).not.toHaveBeenCalled();
+  });
+
+  it("accepts a Firecrawl recipe page whose footer mentions reCAPTCHA", async () => {
+    fetchHtml.mockRejectedValue(new RecipeUrlAcquisitionError("access_denied"));
+    vi.mocked(fetch).mockResolvedValue(firecrawlResponse(
+      "# Toast\n## Ingredients\n- 2 slices bread\n## Instructions\nToast bread.\n\nThis site is protected by reCAPTCHA. Sign in to comment.",
+    ));
+    await expect(importRecipe({ type: "url", url })).resolves.toEqual({ draft: recipe, imageCandidate: null });
   });
 
   it.each(["CAPTCHA required", "Checking your browser", "Access denied"])(

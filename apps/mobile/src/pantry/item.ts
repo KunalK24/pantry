@@ -1,5 +1,14 @@
 export const pantryPackageUnits = ["oz", "g", "lb", "kg", "fl oz", "ml", "l"] as const;
 
+/** Units the pantry matcher understands, offered first in the unit list. People can still type their own. */
+export const commonPantryUnits = [
+  "g", "kg", "oz", "lb", "ml", "l", "fl oz", "cup", "tbsp", "tsp",
+  "piece", "can", "jar", "bottle", "box", "bag", "carton", "package", "bunch", "clove", "slice",
+] as const;
+
+/** Common storage spots, offered first in the location list. People can still name their own. */
+export const commonPantryLocations = ["Fridge", "Freezer", "Pantry", "Cupboard", "Spice Cabinet", "Counter"] as const;
+
 export function pantryModifiers(value: string): string[] {
   return value.split(",").map((part) => part.trim()).filter(Boolean);
 }

@@ -131,8 +131,9 @@ describe("pantry item validation and normalization", () => {
     },
   );
 
-  it("rejects unsupported locations", () => {
-    expect(pantryItemInputSchema.safeParse({ name: "Milk", location: "Garage" }).success).toBe(false);
+  it("accepts custom locations but rejects blank ones", () => {
+    expect(pantryItemInputSchema.parse({ name: "Milk", location: "Garage" }).location).toBe("Garage");
+    expect(pantryItemInputSchema.safeParse({ name: "Milk", location: "  " }).success).toBe(false);
   });
 });
 

@@ -10,7 +10,9 @@ const {
   transactionDeleteRecipeIngredientsMock,
   transactionDeleteRecipeMock,
   transactionDeleteIngredientsMock,
+  transactionClearPlannedServingsMock,
 } = vi.hoisted(() => ({
+  transactionClearPlannedServingsMock: vi.fn(),
   createRecipeMock: vi.fn(),
   findManyRecipesMock: vi.fn(),
   findRecipeByIdMock: vi.fn(),
@@ -123,6 +125,9 @@ beforeEach(() => {
       },
       ingredient: {
         deleteMany: transactionDeleteIngredientsMock,
+      },
+      plannedMeal: {
+        updateMany: transactionClearPlannedServingsMock,
       },
     }),
   );
@@ -594,9 +599,15 @@ describe("updateRecipe", () => {
 
     await updateRecipe(userId, completeRecipe.id, { ...input, servings: 4 });
     expect(transactionUpdateRecipeMock.mock.calls[0][0].data.servings).toBe(4);
+    expect(transactionClearPlannedServingsMock).not.toHaveBeenCalled();
 
     await updateRecipe(userId, completeRecipe.id, { ...input, servings: null });
     expect(transactionUpdateRecipeMock.mock.calls[1][0].data.servings).toBeNull();
+    // Saved plans cannot scale a recipe without a yield, so their planned servings go too.
+    expect(transactionClearPlannedServingsMock).toHaveBeenCalledWith({
+      where: { recipeId: completeRecipe.id, plannedServings: { not: null } },
+      data: { plannedServings: null },
+    });
   });
 
   it("throws before writing when the recipe does not exist", async () => {

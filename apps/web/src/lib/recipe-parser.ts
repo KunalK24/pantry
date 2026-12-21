@@ -6,10 +6,12 @@ const MAX_HTML_BYTES = 1024 * 1024;
 const PARSER_TIMEOUT_MS = 8_000;
 const MISSING_DESCRIPTION = "Description unavailable";
 
-const NUMBER = String.raw`(?:\d+(?:[.,]\d+|\/\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])`;
+const FRACTION = "[¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]";
+// Whole numbers, decimals, slash fractions and unicode fractions, including "1½".
+const NUMBER = String.raw`(?:\d+\s*${FRACTION}|\d+(?:[.,]\d+|[/⁄]\d+)?|${FRACTION})`;
 const QUANTITY = new RegExp(
-  `^(${NUMBER}(?:\\s+${NUMBER})?(?:\\s*[-–]\\s*${NUMBER})?|to taste|as needed)(?:\\s+|$)(.*)$`,
-  "i",
+  `^(${NUMBER}(?:\\s+${NUMBER})?(?:\\s*[-–]\\s*${NUMBER})?|to taste|as needed)(?:\\s+|$|(?=\\p{L}))(.*)$`,
+  "iu",
 );
 const UNITS =
   /^(teaspoons?|tsps?\.?|tablespoons?|tbsps?\.?|tbsp\.?|cups?|ounces?|oz\.?|pounds?|lbs?\.?|grams?|g|kilograms?|kg|milliliters?|ml|liters?|l|cloves?|cans?|pinches?|bunches?|slices?|pieces?)\b\.?\s*/i;
@@ -21,11 +23,22 @@ export class RecipeParseError extends Error {
   }
 }
 
+const HAS_AMOUNT = new RegExp(`\\d|${FRACTION}`, "u");
+const UNMEASURED_SUFFIX = /^(.*?)[\s,]+(to taste|as needed)\.?$/i;
+/** The app stores amount-less lines, such as "Salt and pepper", with a text quantity. */
+const UNMEASURED_QUANTITY = "as needed";
+
 function parseIngredient(line: string) {
   const cleaned = line.trim().replace(/^[-•*]\s*/, "");
   const match = cleaned.match(QUANTITY);
   if (!match) {
-    return null;
+    // A line with an amount we cannot read is left to the fallback rather than guessed.
+    if (HAS_AMOUNT.test(cleaned)) {
+      return null;
+    }
+    const suffix = cleaned.match(UNMEASURED_SUFFIX);
+    const name = (suffix ? suffix[1] : cleaned).replace(/[\s,]+$/, "");
+    return name ? { name, quantity: suffix ? suffix[2].toLowerCase() : UNMEASURED_QUANTITY } : null;
   }
   const quantity = match[1].trim();
   let rest = match[2].trim();
@@ -45,7 +58,7 @@ export function mapScrapedRecipe(scraped: RecipeObject): RecipeInput {
     ? Number(yieldMatch[1]) : undefined;
   const ingredientLines = scraped.ingredients.flatMap((group) =>
     group.items.map((item) => item.value),
-  );
+  ).filter((line) => line.trim());
   const ingredients = ingredientLines.map(parseIngredient);
   if (ingredients.some((item) => item === null)) {
     throw new RecipeParseError("incomplete");

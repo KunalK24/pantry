@@ -167,7 +167,7 @@ describe("POST /api/pantry-items", () => {
     ["a blank name", { name: "   " }],
     ["a numeric quantity", { name: "Salt", quantity: 2 }],
     ["a non-string unit", { name: "Salt", unit: false }],
-    ["an unsupported location", { name: "Salt", location: "Garage" }],
+    ["a blank location", { name: "Salt", location: "   " }],
     ["an impossible expiration date", { name: "Salt", expiresOn: "2026-02-30" }],
   ])("returns 400 for %s", async (_case, input) => {
     const request = new Request("http://localhost:3000/api/pantry-items", {

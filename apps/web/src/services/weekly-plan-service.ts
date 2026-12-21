@@ -35,13 +35,6 @@ export class WeeklyPlanReferenceError extends Error {
   }
 }
 
-export class WeeklyPlanServingsError extends Error {
-  constructor() {
-    super("Planned servings require a recipe serving yield");
-    this.name = "WeeklyPlanServingsError";
-  }
-}
-
 export class WeeklyPlanRevisionConflictError extends Error {
   constructor() {
     super("Weekly plan changed since it was loaded");
@@ -122,18 +115,23 @@ export async function saveWeeklyPlan(
         if (recipeCount !== recipeIds.length) {
           throw new WeeklyPlanReferenceError();
         }
-        const scaledRecipeIds = [...new Set(input.meals
-          .filter((meal) => meal.plannedServings != null)
-          .map((meal) => meal.recipeId))];
-        if (scaledRecipeIds.length > 0) {
-          const recipesWithYield = await transaction.recipe.count({
-            where: { userId, id: { in: scaledRecipeIds }, servings: { not: null } },
-          });
-          if (recipesWithYield !== scaledRecipeIds.length) {
-            throw new WeeklyPlanServingsError();
-          }
-        }
       }
+
+      // A recipe whose servings were cleared can no longer be scaled, so its planned
+      // servings are dropped instead of failing the whole week.
+      const scaledRecipeIds = [...new Set(input.meals
+        .filter((meal) => meal.plannedServings != null)
+        .map((meal) => meal.recipeId))];
+      const scalableRecipeIds = new Set(scaledRecipeIds.length > 0
+        ? (await transaction.recipe.findMany({
+          where: { userId, id: { in: scaledRecipeIds }, servings: { not: null } },
+          select: { id: true },
+        })).map(({ id }) => id)
+        : []);
+      const meals = input.meals.map((meal) =>
+        meal.plannedServings != null && !scalableRecipeIds.has(meal.recipeId)
+          ? { ...meal, plannedServings: null }
+          : meal);
 
       let savedPlan: { id: string };
       if (input.expectedRevision === null) {
@@ -161,9 +159,9 @@ export async function saveWeeklyPlan(
         },
       });
 
-      if (input.meals.length > 0) {
+      if (meals.length > 0) {
         await transaction.plannedMeal.createMany({
-          data: input.meals.map((meal) => ({
+          data: meals.map((meal) => ({
             weeklyPlanId: savedPlan.id,
             ...meal,
           })),

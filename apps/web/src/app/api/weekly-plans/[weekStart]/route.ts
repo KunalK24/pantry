@@ -9,7 +9,6 @@ import {
   getWeeklyPlan,
   saveWeeklyPlan,
   WeeklyPlanReferenceError,
-  WeeklyPlanServingsError,
   WeeklyPlanRevisionConflictError,
 } from "@/services/weekly-plan-service";
 
@@ -107,12 +106,6 @@ export async function PUT(request: Request, context: WeeklyPlanRouteContext) {
     if (error instanceof WeeklyPlanReferenceError) {
       return Response.json(
         { error: "Weekly plan references an unknown recipe" },
-        { status: 400 },
-      );
-    }
-    if (error instanceof WeeklyPlanServingsError) {
-      return Response.json(
-        { error: "Set a recipe serving yield before planning individual servings", code: "RECIPE_SERVINGS_REQUIRED" },
         { status: 400 },
       );
     }

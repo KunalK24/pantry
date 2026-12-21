@@ -5,19 +5,16 @@ const {
   saveWeeklyPlanMock,
   WeeklyPlanReferenceErrorMock,
   WeeklyPlanRevisionConflictErrorMock,
-  WeeklyPlanServingsErrorMock,
   requireAuthMock,
 } = vi.hoisted(() => {
   class WeeklyPlanReferenceErrorMock extends Error {}
   class WeeklyPlanRevisionConflictErrorMock extends Error {}
-  class WeeklyPlanServingsErrorMock extends Error {}
 
   return {
     getWeeklyPlanMock: vi.fn(),
     saveWeeklyPlanMock: vi.fn(),
     WeeklyPlanReferenceErrorMock,
     WeeklyPlanRevisionConflictErrorMock,
-    WeeklyPlanServingsErrorMock,
     requireAuthMock: vi.fn(),
   };
 });
@@ -27,7 +24,6 @@ vi.mock("@/services/weekly-plan-service", () => ({
   saveWeeklyPlan: saveWeeklyPlanMock,
   WeeklyPlanReferenceError: WeeklyPlanReferenceErrorMock,
   WeeklyPlanRevisionConflictError: WeeklyPlanRevisionConflictErrorMock,
-  WeeklyPlanServingsError: WeeklyPlanServingsErrorMock,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -201,21 +197,6 @@ describe("PUT /api/weekly-plans/[weekStart]", () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
       error: "Weekly plan references an unknown recipe",
-    });
-  });
-
-  it("explains when planned servings need a recipe yield", async () => {
-    saveWeeklyPlanMock.mockRejectedValue(new WeeklyPlanServingsErrorMock());
-    const response = await PUT(new Request("http://localhost", {
-      method: "PUT",
-      body: JSON.stringify({ expectedRevision: null, meals: [
-        { recipeId, dayOffset: 0, position: 0, plannedServings: 2 },
-      ] }),
-    }), context());
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      error: "Set a recipe serving yield before planning individual servings",
-      code: "RECIPE_SERVINGS_REQUIRED",
     });
   });
 

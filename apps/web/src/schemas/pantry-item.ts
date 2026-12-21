@@ -11,13 +11,11 @@ const pantryItemNameSchema = z
   .transform(collapseWhitespace)
   .pipe(z.string().min(1).max(200));
 
-export const pantryItemLocationSchema = z.enum([
-  "Fridge",
-  "Pantry",
-  "Cupboard",
-  "Freezer",
-  "Spice Cabinet",
-]);
+/** A common location such as "Fridge" or one the user names, like "Garage shelf". */
+export const pantryItemLocationSchema = z
+  .string()
+  .transform(collapseWhitespace)
+  .pipe(z.string().min(1).max(60));
 
 const expirationDateSchema = z
   .string()

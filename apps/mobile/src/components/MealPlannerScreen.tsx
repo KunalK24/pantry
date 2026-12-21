@@ -1,648 +1,276 @@
-import { isRecipeSummaryPage, type RecipeMealType, type RecipeSummary } from "@pantry/shared/recipe";
-import { Link, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
+import { useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { ApiError, getJson, peekJson, putJson } from "@/api/client";
+import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
-import RecipeCover from "@/components/RecipeCover";
-import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, mealSlots, shiftCalendarDate, type MealSlot, type WeeklyPlan } from "@/meal-planner/plan";
-import { availabilityNote } from "@/recipes/availability";
-import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
-import { formatMealType, recipeListPath, recipesOf } from "@/recipes/recipe";
+import { showActionMenu } from "@/components/actionMenu";
+import { useTabBarSpace } from "@/components/FloatingTabBar";
+import PlannedMealRow from "@/components/planner/PlannedMealRow";
+import PlannerRecipePicker from "@/components/planner/PlannerRecipePicker";
+import PlannerWeekBar, { weekRange } from "@/components/planner/PlannerWeekBar";
+import ScreenHeader from "@/components/ScreenHeader";
+import { Banner } from "@/components/ui/form";
+import { FilterChip, FilterGroup, FilterSheet } from "@/components/ui/filters";
+import { MAX_WEEK_MEALS, useAutosavedWeek, type DraftMeal } from "@/hooks/useAutosavedWeek";
+import { currentWeekStart, formatDayLabel, mealSlots, shiftCalendarDate, type MealSlot } from "@/meal-planner/plan";
+import { recipeListPath } from "@/recipes/recipe";
+import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
-function formatWeekRange(weekStart: string) {
-  const formatDate = (date: string) => {
-    const [year, month, day] = date.split("-").map(Number);
-    const suffix = day % 100 >= 11 && day % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][day % 10] ?? "th";
-    const monthName = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
-    return `${monthName} ${day}${suffix}`;
-  };
-  return `${formatDate(weekStart)} - ${formatDate(shiftCalendarDate(weekStart, 6))}`;
-}
+const slotName = (slot: MealSlot) => slot[0].toUpperCase() + slot.slice(1);
+const shortDay = (weekStart: string, day: number) => formatDayLabel(weekStart, day).replace(/^(\w{3})\w*, \w+ (\d+)$/, "$1 $2");
 
-type DraftMeal = { key: string; recipeId: string; dayOffset: number; mealSlot: MealSlot | null; plannedServings: string };
-type PickerTarget = { dayOffset: number; mealSlot: MealSlot };
-
-function toDraft(plan: WeeklyPlan | null): DraftMeal[] {
-  return (plan?.meals ?? []).map((meal) => ({
-    key: meal.id, recipeId: meal.recipeId, dayOffset: meal.dayOffset, mealSlot: meal.mealSlot,
-    plannedServings: meal.plannedServings?.toString() ?? "",
-  }));
-}
-
-/** A recipe whose yield was removed after planning counts as one full batch. */
-function hasRemovedYield(meal: DraftMeal, recipes: RecipeSummary[]) {
-  const recipe = recipes.find((entry) => entry.id === meal.recipeId);
-  return recipe !== undefined && !recipe.servings;
-}
-
-function toInput(meals: DraftMeal[], recipes: RecipeSummary[]) {
-  return meals.map((meal, index) => ({
-    recipeId: meal.recipeId,
-    dayOffset: meal.dayOffset,
-    position: meals.slice(0, index).filter((previous) => previous.dayOffset === meal.dayOffset).length,
-    mealSlot: meal.mealSlot,
-    plannedServings: meal.plannedServings.trim() && !hasRemovedYield(meal, recipes) ? Number(meal.plannedServings.trim()) : null,
-  }));
-}
-
-export default function MealPlannerScreen({ session, selectedRecipeId, planHandoff }: { session: Session; selectedRecipeId?: string; planHandoff?: string }) {
+/** `dayRequest` is "<day offset>:<nonce>": it opens that day of the current week, for links such as Home's "Plan". */
+export default function MealPlannerScreen({ session, selectedRecipeId, planHandoff, dayRequest }: {
+  session: Session; selectedRecipeId?: string; planHandoff?: string; dayRequest?: string;
+}) {
   const navigation = useRouter();
   const { clearSession } = useAuth();
-  const [weekStart, setWeekStart] = useState(currentWeekStart);
-  const initialPlan = peekJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token);
-  const [loadedWeek, setLoadedWeek] = useState<string | null>(() => initialPlan ? weekStart : null);
-  const [revision, setRevision] = useState<number | null>(() => initialPlan?.plan?.revision ?? null);
-  const [meals, setMeals] = useState<DraftMeal[]>(() => toDraft(initialPlan?.plan ?? null));
-  const [dirty, setDirty] = useState(false);
-  const dirtyRef = useRef(false);
-  const forceReloadRef = useRef(false);
-  const [loading, setLoading] = useState(() => !initialPlan);
-  const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const nextKey = useRef(0);
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [planError, setPlanError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
-  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson(recipeListPath(), isRecipeSummaryPage, session.token)?.recipes ?? []);
-  const [recipesLoading, setRecipesLoading] = useState(() => !peekJson(recipeListPath(), isRecipeSummaryPage, session.token));
-  const [recipesError, setRecipesError] = useState<string | null>(null);
-  const [recipeAttempt, setRecipeAttempt] = useState(0);
-  const [picker, setPicker] = useState<PickerTarget | null>(null);
-  const [query, setQuery] = useState("");
-  const [pickerMealType, setPickerMealType] = useState<RecipeMealType | null>(null);
-  const [duplicateMealKey, setDuplicateMealKey] = useState<string | null>(null);
-  const [duplicateDays, setDuplicateDays] = useState<number[]>([]);
-  const [duplicateError, setDuplicateError] = useState<string | null>(null);
-  const [localQuickRecipeId, setLocalQuickRecipeId] = useState<string | null>(null);
-  const [handledHandoff, setHandledHandoff] = useState<string | null>(null);
-  const [selectedDay, setSelectedDay] = useState(() => (new Date().getDay() + 6) % 7);
-  const [placementNotice, setPlacementNotice] = useState<string | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
+  const tabBarSpace = useTabBarSpace();
+  const { token } = session;
+  const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson(recipeListPath(), isRecipeSummaryPage, token)?.recipes ?? []);
+  const [recipesLoading, setRecipesLoading] = useState(() => !peekJson(recipeListPath(), isRecipeSummaryPage, token));
+  const week = useAutosavedWeek({ token, recipes, onUnauthorized: clearSession });
+  const { weekStart, meals, status } = week;
+  const todayOffset = (new Date().getDay() + 6) % 7;
+  const isThisWeek = weekStart === currentWeekStart();
+  const [selectedDay, setSelectedDay] = useState(todayOffset);
+  const [picker, setPicker] = useState<{ dayOffset: number; slot: MealSlot } | null>(null);
+  const [copyKey, setCopyKey] = useState<string | null>(null);
+  const [copyDays, setCopyDays] = useState<number[]>([]);
+  const keyCounter = useRef(0);
+
+  // A recipe sent from its own page ("Plan it"): the next Add places it straight away.
   const incomingHandoff = selectedRecipeId ? planHandoff ?? `recipe:${selectedRecipeId}` : null;
-  const hasNewHandoff = incomingHandoff !== null && incomingHandoff !== handledHandoff;
-  const quickRecipeId = hasNewHandoff && !dirty ? selectedRecipeId ?? null : localQuickRecipeId;
-
-  function keepCurrentDraft() {
+  const [handledHandoff, setHandledHandoff] = useState<string | null>(null);
+  const [quickRecipeId, setQuickRecipeId] = useState<string | null>(null);
+  if (incomingHandoff !== null && incomingHandoff !== handledHandoff) {
     setHandledHandoff(incomingHandoff);
+    setQuickRecipeId(selectedRecipeId ?? null);
   }
 
-  function discardDraftForRecipe() {
-    dirtyRef.current = false;
-    forceReloadRef.current = true;
-    setDirty(false);
-    setLoading(true);
-    setLoadedWeek(null);
-    setPlanError(null);
-    setSaveError(null);
-    setPlacementNotice(null);
-    setJustSaved(false);
-    setLocalQuickRecipeId(selectedRecipeId ?? null);
-    setHandledHandoff(incomingHandoff);
-    setLoadAttempt((value) => value + 1);
+  // A link to a day of this week, handled while rendering so the right day shows on the first frame.
+  const [handledDayRequest, setHandledDayRequest] = useState<string | null>(null);
+  if (dayRequest && dayRequest !== handledDayRequest) {
+    setHandledDayRequest(dayRequest);
+    if (!isThisWeek && !week.hasUnsaved) week.showWeek(currentWeekStart());
+    const day = Number(dayRequest.split(":")[0]);
+    if (Number.isInteger(day) && day >= 0 && day <= 6) setSelectedDay(day);
   }
-
-  function dismissQuickRecipe() {
-    setLocalQuickRecipeId(null);
-    setHandledHandoff(incomingHandoff);
-  }
-
-  useFocusEffect(useCallback(() => {
-    void loadAttempt;
-    if (dirtyRef.current && !forceReloadRef.current) return;
-    const forceReload = forceReloadRef.current;
-    forceReloadRef.current = false;
-    let active = true;
-    const cached = peekJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token);
-    setLoading(forceReload || !cached);
-    getJson(`/api/weekly-plans/${weekStart}`, isWeeklyPlanResponse, session.token, forceReload).then(
-      ({ plan }) => {
-        if (!active) return;
-        if (dirtyRef.current && !forceReload) return;
-        setMeals(toDraft(plan));
-        setRevision(plan?.revision ?? null);
-        setLoadedWeek(weekStart);
-        setDirty(false);
-        dirtyRef.current = false;
-        setConflict(false);
-        setPlanError(null);
-        setSaveError(null);
-        setPlacementNotice(null);
-        setJustSaved(false);
-        setLoading(false);
-      },
-      (caught: unknown) => {
-        if (!active) return;
-        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-        setPlanError(caught instanceof Error ? caught.message : "Unable to load this week.");
-        setLoading(false);
-      },
-    );
-    return () => { active = false; };
-  }, [clearSession, loadAttempt, session.token, weekStart]));
 
   useEffect(() => {
     let active = true;
-    getJson(recipeListPath(), isRecipeSummaryPage, session.token, recipeAttempt > 0).then(
-      ({ recipes: loaded }) => {
-        if (!active) return;
-        setRecipes(loaded);
-        setRecipesError(null);
-        setRecipesLoading(false);
-      },
-      (caught: unknown) => {
-        if (!active) return;
-        if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-        setRecipesError(caught instanceof Error ? caught.message : "Unable to load recipes.");
-        setRecipesLoading(false);
-      },
-    );
+    getJson(recipeListPath(), isRecipeSummaryPage, token).then(({ recipes: loaded }) => {
+      if (!active) return;
+      setRecipes(loaded);
+      setRecipesLoading(false);
+    }, (caught: unknown) => {
+      if (!active) return;
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      setRecipesLoading(false);
+    });
     return () => { active = false; };
-  }, [clearSession, recipeAttempt, session.token]);
+  }, [clearSession, token]);
 
-  function changeWeek(amount: number) {
-    if (savingRef.current) return;
-    const next = shiftCalendarDate(weekStart, amount * 7);
-    if (dirty) {
-      Alert.alert("Discard changes?", "Unsaved meal plan changes will be lost when you change weeks.", [
-        { text: "Stay", style: "cancel" },
-        { text: "Discard", style: "destructive", onPress: () => switchWeek(next) },
-      ]);
-    } else {
-      switchWeek(next);
-    }
-  }
+  const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  const quickRecipe = quickRecipeId ? recipesById.get(quickRecipeId) : undefined;
+  const canEdit = week.isReady && status !== "conflict";
+  const isFull = meals.length >= MAX_WEEK_MEALS;
+  const counts = Array.from({ length: 7 }, (_, day) => meals.filter((meal) => meal.dayOffset === day).length);
+  const dayMeals = meals.filter((meal) => meal.dayOffset === selectedDay);
+  const copySource = meals.find((meal) => meal.key === copyKey);
 
-  function switchWeek(next: string) {
-    if (next === weekStart) return;
-    dirtyRef.current = false;
-    setDirty(false);
-    setLoading(true);
-    setLoadedWeek(null);
-    setPlanError(null);
-    setSaveError(null);
-    setPlacementNotice(null);
-    setJustSaved(false);
-    setPicker(null);
-    setDuplicateMealKey(null);
-    setSelectedDay(0);
-    setWeekStart(next);
-  }
-
-  function reloadPlan() {
-    if (savingRef.current) return;
-    const reload = () => { forceReloadRef.current = true; setLoading(true); setPlanError(null); setLoadAttempt((value) => value + 1); };
-    if (dirty) {
-      Alert.alert("Reload this week?", "This discards your unsaved changes and loads the latest plan.", [
-        { text: "Keep changes", style: "cancel" },
-        { text: "Reload", style: "destructive", onPress: reload },
-      ]);
-    } else {
-      reload();
-    }
-  }
-
-  function addMeal(recipe: RecipeSummary) {
-    if (!picker || savingRef.current || meals.length >= 70) return;
-    // The picker can show a recipe that was saved after this screen loaded.
-    if (!recipesById.has(recipe.id)) setRecipes((current) => [...current, recipe]);
-    addMealToSlot(recipe.id, recipe.name, picker.dayOffset, picker.mealSlot);
-    setPicker(null);
-    setQuery("");
-    setPickerMealType(null);
-  }
-
-  function addMealToSlot(recipeId: string, recipeName: string, dayOffset: number, mealSlot: MealSlot) {
-    setMeals((current) => [...current, { key: `new-${nextKey.current++}`, recipeId, dayOffset, mealSlot, plannedServings: "" }]);
-    setDirty(true);
-    dirtyRef.current = true;
-    setSaveError(null);
-    setJustSaved(false);
-    setPlacementNotice(`${recipeName} added to ${mealSlot} on ${formatDayLabel(weekStart, dayOffset)}. Save your plan to keep it.`);
-  }
-
-  function openPicker(dayOffset: number, mealSlot: MealSlot) {
-    const chosen = quickRecipeId ? recipes.find((recipe) => recipe.id === quickRecipeId) : undefined;
-    if (chosen) {
-      addMealToSlot(chosen.id, chosen.name, dayOffset, mealSlot);
-      dismissQuickRecipe();
+  async function changeWeek(next: string) {
+    if (await week.flush()) {
+      week.showWeek(next);
+      setSelectedDay(next === currentWeekStart() ? todayOffset : 0);
       return;
     }
-    setPicker({ dayOffset, mealSlot });
-    setQuery("");
-    setPickerMealType(null);
-  }
-
-  function openDuplicate(key: string) {
-    if (savingRef.current || meals.length >= 70) return;
-    setDuplicateMealKey(key);
-    setDuplicateDays([]);
-    setDuplicateError(null);
-  }
-
-  function toggleDuplicateDay(dayOffset: number) {
-    setDuplicateDays((days) => days.includes(dayOffset) ? days.filter((day) => day !== dayOffset) : [...days, dayOffset].sort());
-    setDuplicateError(null);
-  }
-
-  function duplicateMeal() {
-    const source = meals.find((meal) => meal.key === duplicateMealKey);
-    if (!source || savingRef.current || !canEdit) return;
-    if (duplicateDays.length === 0) {
-      setDuplicateError("Choose at least one other day.");
-      return;
-    }
-    if (meals.length + duplicateDays.length > 70) {
-      setDuplicateError(`This week has room for ${70 - meals.length} more ${70 - meals.length === 1 ? "meal" : "meals"}.`);
-      return;
-    }
-    setMeals((current) => [...current, ...duplicateDays.map((dayOffset) => ({ ...source, key: `new-${nextKey.current++}`, dayOffset }))]);
-    setDirty(true);
-    dirtyRef.current = true;
-    setSaveError(null);
-    setJustSaved(false);
-    setPlacementNotice(`${recipes.find((recipe) => recipe.id === source.recipeId)?.name ?? "Recipe"} copied to ${duplicateDays.length} ${duplicateDays.length === 1 ? "day" : "days"}. Save your plan to keep it.`);
-    setDuplicateMealKey(null);
-  }
-
-  function removeMeal(key: string) {
-    if (savingRef.current) return;
-    setMeals((current) => current.filter((meal) => meal.key !== key));
-    setDirty(true);
-    dirtyRef.current = true;
-    setSaveError(null);
-    setPlacementNotice(null);
-    setJustSaved(false);
-  }
-
-  function setMealServings(key: string, value: string) {
-    setMeals((current) => current.map((meal) => meal.key === key ? { ...meal, plannedServings: value } : meal));
-    setDirty(true);
-    dirtyRef.current = true;
-    setSaveError(null);
-    setJustSaved(false);
-  }
-
-  async function save(): Promise<boolean> {
-    if (!dirty || loadedWeek !== weekStart || loading || savingRef.current || conflict) return false;
-    if (meals.some((meal) => meal.plannedServings.trim() && !hasRemovedYield(meal, recipes) &&
-      (!Number.isSafeInteger(Number(meal.plannedServings.trim())) || Number(meal.plannedServings.trim()) < 1 || Number(meal.plannedServings.trim()) > 10_000))) {
-      setSaveError("Enter 1–10,000 planned servings, or leave the field blank for a full recipe batch.");
-      return false;
-    }
-    savingRef.current = true;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const result = await putJson(`/api/weekly-plans/${weekStart}`, {
-        meals: toInput(meals, recipes), expectedRevision: revision,
-      }, isWeeklyPlanResponse, session.token);
-      if (!result.plan) throw new Error("Pantry returned an empty plan after saving.");
-      setMeals(toDraft(result.plan));
-      setRevision(result.plan.revision);
-      setDirty(false);
-      dirtyRef.current = false;
-      setConflict(false);
-      setPlacementNotice(null);
-      setJustSaved(true);
-      return true;
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) {
-        clearSession();
-      } else if (caught instanceof ApiError && caught.status === 409) {
-        setConflict(true);
-        setSaveError("This week changed on another device. Your edits are still here. Reload the latest plan before saving again.");
-      } else if (caught instanceof ApiError && caught.status === 400) {
-        setSaveError(caught.message.toLowerCase().includes("serving")
-          ? "Set a serving yield on the recipe before planning individual servings, then reload the plan and try again."
-          : "A planned recipe is no longer available. Reload recipes and check this week before saving.");
-      } else {
-        setSaveError(caught instanceof Error ? caught.message : "Unable to save this week.");
-      }
-      return false;
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }
-
-  function confirmLeavePlanner(openDestination: () => void) {
-    if (savingRef.current) return;
-    if (!dirtyRef.current) {
-      openDestination();
-      return;
-    }
-    Alert.alert("Unsaved meal plan", "Save this week's changes before leaving?", [
-      { text: "Keep editing", style: "cancel" },
-      { text: "Discard and leave", style: "destructive", onPress: () => {
-        dirtyRef.current = false;
-        setDirty(false);
-        openDestination();
-      } },
-      { text: "Save and leave", onPress: () => { void (async () => {
-        if (await save()) openDestination();
-      })(); } },
+    Alert.alert("This week isn’t saved", "Your latest changes couldn’t be saved. Stay to try again, or discard them.", [
+      { text: "Stay", style: "cancel" },
+      { text: "Discard changes", style: "destructive", onPress: () => { week.load(next); setSelectedDay(0); } },
     ]);
   }
 
-  function openRecipe(recipeId: string) {
-    confirmLeavePlanner(() => navigation.push({ pathname: "/recipes/[id]", params: { id: recipeId } }));
+  function addMeal(recipe: RecipeSummary, dayOffset: number, slot: MealSlot) {
+    if (!canEdit) return;
+    if (isFull) { Alert.alert("This week is full", `A week can hold up to ${MAX_WEEK_MEALS} meals.`); return; }
+    // The picker can show a recipe saved after this screen loaded.
+    if (!recipesById.has(recipe.id)) setRecipes((current) => [...current, recipe]);
+    week.change((current) => [...current, {
+      key: `new-${keyCounter.current++}`, recipeId: recipe.id, dayOffset, mealSlot: slot, plannedServings: null, cookedMealId: null,
+    }]);
   }
 
-  const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  const picks = usePagedList({
-    path: recipeListPath({ query: useDebouncedValue(query), mealType: pickerMealType }), pageSize: 30, isPage: isRecipeSummaryPage,
-    itemsOf: recipesOf, token: session.token, onUnauthorized: clearSession, enabled: picker !== null,
-  });
-  const duplicateSource = meals.find((meal) => meal.key === duplicateMealKey);
-  const quickRecipe = recipes.find((recipe) => recipe.id === quickRecipeId);
-  const canEdit = loadedWeek === weekStart && !loading && !saving;
-  const selectedDayLabel = formatDayLabel(weekStart, selectedDay);
+  function onAdd(slot: MealSlot) {
+    if (quickRecipe) {
+      addMeal(quickRecipe, selectedDay, slot);
+      setQuickRecipeId(null);
+      return;
+    }
+    setPicker({ dayOffset: selectedDay, slot });
+  }
 
-  return (
-    <SafeAreaView edges={["left", "right"]} style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.weekControls}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={saving} onPress={() => changeWeek(-1)} style={styles.weekArrow}><Text style={styles.weekArrowText}>‹</Text></Pressable>
-          <View style={styles.weekHeading}>
-            <Text style={styles.weekLabel}>{formatWeekRange(weekStart)}</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={saving} onPress={() => changeWeek(1)} style={styles.weekArrow}><Text style={styles.weekArrowText}>›</Text></Pressable>
+  function openRecipe(recipeId: string) {
+    void week.flush();
+    navigation.push({ pathname: "/recipes/[id]", params: { id: recipeId } });
+  }
+
+  function showMealMenu(meal: DraftMeal) {
+    const recipe = recipesById.get(meal.recipeId);
+    showActionMenu(recipe?.name ?? "Planned meal", [
+      ...(recipe ? [{ label: "Open recipe", onPress: () => openRecipe(meal.recipeId) }] : []),
+      ...(isFull ? [] : [{ label: "Copy to other days", onPress: () => { setCopyKey(meal.key); setCopyDays([]); } }]),
+      { label: "Remove", destructive: true, onPress: () => week.change((current) => current.filter((entry) => entry.key !== meal.key)) },
+    ]);
+  }
+
+  function copyMeal() {
+    if (!copySource || copyDays.length === 0) return;
+    if (meals.length + copyDays.length > MAX_WEEK_MEALS) {
+      Alert.alert("Not enough room", `This week has room for ${MAX_WEEK_MEALS - meals.length} more.`);
+      return;
+    }
+    week.change((current) => [...current, ...copyDays.map((dayOffset) => ({
+      ...copySource, key: `new-${keyCounter.current++}`, dayOffset, cookedMealId: null,
+    }))]);
+    setCopyKey(null);
+  }
+
+  async function shopForWeek() {
+    if (!(await week.flush())) return;
+    navigation.push({ pathname: "/grocery-list", params: { weekStart, handoff: String(week.revision ?? 0) } });
+  }
+
+  const renderMeals = (list: DraftMeal[]) => list.map((meal, index) => <PlannedMealRow key={meal.key} first={index === 0}
+    recipe={recipesById.get(meal.recipeId)} plannedServings={meal.plannedServings} cooked={meal.cookedMealId !== null}
+    disabled={!canEdit} token={token} onOpen={() => openRecipe(meal.recipeId)} onMore={() => showMealMenu(meal)}
+    onServings={(servings) => week.change((current) => current.map((entry) => entry.key === meal.key ? { ...entry, plannedServings: servings } : entry), 700)} />);
+
+  const statusText = status === "saving" || status === "pending" ? "Saving…" : status === "saved" ? "Saved" : null;
+  const unassigned = dayMeals.filter((meal) => meal.mealSlot === null);
+
+  return <View style={styles.screen}>
+    <ScreenHeader title="Planner">
+      <PlannerWeekBar weekStart={weekStart} isThisWeek={isThisWeek} todayOffset={todayOffset} selectedDay={selectedDay} counts={counts}
+        disabled={status === "saving"} onSelectDay={setSelectedDay}
+        onChangeWeek={(amount) => void changeWeek(shiftCalendarDate(weekStart, amount * 7))}
+        onThisWeek={() => void changeWeek(currentWeekStart())} />
+      {quickRecipeId ? <View style={styles.quick}>
+        <SymbolView name={{ ios: "calendar.badge.plus", android: "event", web: "event" }} tintColor={colors.primary} size={20} />
+        <View style={styles.grow}>
+          <Text style={styles.quickTitle}>{quickRecipe ? `Plan ${quickRecipe.name}` : recipesLoading ? "Loading your recipe…" : "That recipe isn’t available"}</Text>
+          {quickRecipe ? <Text style={styles.muted}>Pick a day, then tap “Plan here” on a meal.</Text> : null}
         </View>
-        {quickRecipe ? <View style={styles.quickPlan}>
-          <Text style={styles.quickPlanTitle}>Plan {quickRecipe.name}</Text>
-          <Text style={styles.muted}>Choose a day, then tap “Plan here” beside a meal. Your recipe is already selected.</Text>
-          <Pressable accessibilityRole="button" onPress={dismissQuickRecipe} style={styles.quickPlanDismiss}><Text style={styles.buttonText}>Cancel</Text></Pressable>
-        </View> : null}
-        {quickRecipeId && recipesLoading ? <Text style={styles.muted}>Loading the recipe you chose…</Text> : null}
-        {quickRecipeId && !recipesLoading && !quickRecipe ? <View style={styles.emptyPanel}>
-          <Text accessibilityRole="alert" style={styles.error}>{recipesError ? "Could not load your selected recipe." : "That recipe is no longer available. Choose another recipe to plan."}</Text>
-          {recipesError ? <Pressable accessibilityRole="button" onPress={() => { setRecipesLoading(true); setRecipeAttempt((value) => value + 1); }} style={styles.smallButton}><Text style={styles.buttonText}>Retry recipe</Text></Pressable> : null}
-          <Pressable accessibilityRole="button" onPress={dismissQuickRecipe} style={styles.smallButton}><Text style={styles.buttonText}>Choose another recipe</Text></Pressable>
-        </View> : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayStrip} accessibilityLabel="Days of the selected week">
-          {Array.from({ length: 7 }, (_, dayOffset) => {
-            const label = formatDayLabel(weekStart, dayOffset);
-            const [weekday, date] = label.split(", ");
-            const count = meals.filter((meal) => meal.dayOffset === dayOffset).length;
-            return <Pressable key={dayOffset} accessibilityRole="tab" accessibilityLabel={`${label}, ${count} ${count === 1 ? "meal" : "meals"} planned`} accessibilityState={{ selected: selectedDay === dayOffset }}
-              onPress={() => setSelectedDay(dayOffset)} style={[styles.dayTab, selectedDay === dayOffset && styles.selectedDayTab]}>
-              <Text style={[styles.dayTabName, selectedDay === dayOffset && styles.selectedDayText]}>{weekday.slice(0, 3)}</Text>
-              <Text style={[styles.dayTabDate, selectedDay === dayOffset && styles.selectedDayText]}>{date.split(" ")[1]}</Text>
-            </Pressable>;
-          })}
-        </ScrollView>
-        {loading ? <ActivityIndicator accessibilityLabel="Loading meal plan" color="#35644f" /> : null}
-        {planError ? <Text accessibilityRole="alert" style={styles.error}>{planError}</Text> : null}
-        {(planError || conflict) ? <Pressable accessibilityRole="button" onPress={reloadPlan} style={styles.smallButton}><Text style={styles.buttonText}>Reload latest plan</Text></Pressable> : null}
-        {loadedWeek === weekStart && meals.length === 0 && !quickRecipe ? <View style={styles.emptyPanel}>
-          <Text style={styles.emptyWeek}>Nothing planned yet. Choose a day, then add a recipe to a meal.</Text>
-          <Pressable accessibilityRole="button" onPress={() => confirmLeavePlanner(() => navigation.push("/recipes"))} style={styles.smallButton}><Text style={styles.buttonText}>Browse recipes</Text></Pressable>
-        </View> : null}
-        {placementNotice && dirty ? <Text accessibilityRole="alert" style={styles.placementNotice}>{placementNotice}</Text> : null}
-        {loadedWeek === weekStart ? <View style={styles.day}>
-          <Text style={styles.dayTitle}>{selectedDayLabel}</Text>
-          <Text style={styles.muted}>Planned servings are optional for recipes with a serving yield. Leave blank to use one full recipe batch.</Text>
-          {mealSlots.map((slot) => (
-            <View key={slot} style={styles.slot}>
-              <View style={styles.slotHeading}>
-                <Text style={styles.slotTitle}>{slot[0].toUpperCase() + slot.slice(1)}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Add ${slot} on ${selectedDayLabel}`}
-                  disabled={!canEdit || meals.length >= 70 || (quickRecipeId !== null && recipesLoading)} onPress={() => openPicker(selectedDay, slot)} style={styles.addButton}>
-                  <Text style={styles.slotActionText}>{quickRecipe ? "Plan here" : "Add recipe"}</Text>
-                </Pressable>
-              </View>
-              {meals.filter((meal) => meal.dayOffset === selectedDay && meal.mealSlot === slot).map((meal) => (
-                <View key={meal.key} style={styles.mealRow}>
-                  {recipesById.get(meal.recipeId) ? <RecipeCover recipe={recipesById.get(meal.recipeId)!} token={session.token} /> : null}
-                  <View style={styles.mealInfo}>{recipesById.get(meal.recipeId) ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${recipesById.get(meal.recipeId)?.name}`}
-                    onPress={() => openRecipe(meal.recipeId)} style={styles.mealNameLink}>
-                    <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name}</Text>
-                  </Pressable> : <Text style={[styles.mealName, styles.mealNameLink]}>Recipe no longer available</Text>}
-                    {recipesById.get(meal.recipeId)?.servings ? <TextInput accessibilityLabel={`Planned servings for ${recipesById.get(meal.recipeId)?.name ?? "recipe"}`}
-                      editable={canEdit} keyboardType="number-pad" onChangeText={(value) => setMealServings(meal.key, value)}
-                      placeholder={`${recipesById.get(meal.recipeId)?.servings} servings (full batch)`}
-                      style={styles.servingsInput} value={meal.plannedServings} /> : <Text style={styles.muted}>Full recipe batch · add a recipe yield to scale</Text>}
-                  </View>
-                  <View style={styles.mealActions}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Copy ${recipesById.get(meal.recipeId)?.name ?? "recipe"} to other days`}
-                      disabled={!canEdit || meals.length >= 70} onPress={() => openDuplicate(meal.key)} style={styles.copyButton}><Text style={styles.copyText}>Copy</Text></Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${recipesById.get(meal.recipeId)?.name ?? "recipe"} from ${slot} on ${selectedDayLabel}`}
-                      disabled={!canEdit} onPress={() => removeMeal(meal.key)} style={styles.removeButton}><Text style={styles.removeText}>−</Text></Pressable>
-                  </View>
-                </View>
-              ))}
-            </View>
-          ))}
-          {meals.filter((meal) => meal.dayOffset === selectedDay && meal.mealSlot === null).map((meal) => (
-            <View key={meal.key} style={styles.mealRow}>
-              {recipesById.get(meal.recipeId) ? <RecipeCover recipe={recipesById.get(meal.recipeId)!} token={session.token} /> : null}
-              <View style={styles.mealInfo}>{recipesById.get(meal.recipeId) ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${recipesById.get(meal.recipeId)?.name}`}
-                onPress={() => openRecipe(meal.recipeId)} style={styles.mealNameLink}>
-                <Text style={styles.mealName}>{recipesById.get(meal.recipeId)?.name} · Unassigned</Text>
-              </Pressable> : <Text style={[styles.mealName, styles.mealNameLink]}>Recipe no longer available · Unassigned</Text>}
-                {recipesById.get(meal.recipeId)?.servings ? <TextInput accessibilityLabel={`Planned servings for ${recipesById.get(meal.recipeId)?.name ?? "recipe"}`}
-                  editable={canEdit} keyboardType="number-pad" onChangeText={(value) => setMealServings(meal.key, value)}
-                  placeholder={`${recipesById.get(meal.recipeId)?.servings} servings (full batch)`}
-                  style={styles.servingsInput} value={meal.plannedServings} /> : <Text style={styles.muted}>Full recipe batch · add a recipe yield to scale</Text>}
-              </View>
-              <View style={styles.mealActions}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Copy ${recipesById.get(meal.recipeId)?.name ?? "recipe"} to other days`}
-                  disabled={!canEdit || meals.length >= 70} onPress={() => openDuplicate(meal.key)} style={styles.copyButton}><Text style={styles.copyText}>Copy</Text></Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${recipesById.get(meal.recipeId)?.name ?? "recipe"} from ${selectedDayLabel}`}
-                  disabled={!canEdit} onPress={() => removeMeal(meal.key)} style={styles.removeButton}><Text style={styles.removeText}>−</Text></Pressable>
-              </View>
-            </View>
-          ))}
-        </View> : null}
-        {!dirty && !justSaved && revision !== null && meals.length > 0 && loadedWeek === weekStart ? (
-          <View style={styles.groceryPanel}>
-            <Text style={styles.muted}>Build a grocery list from the meals planned for {formatWeekRange(weekStart)}.</Text>
-            <Link href={{ pathname: "/grocery-list", params: { weekStart, handoff: String(revision) } }} asChild>
-              <Pressable accessibilityRole="button" style={styles.groceryLink}><Text style={styles.groceryLinkText}>Build grocery list for this week →</Text></Pressable>
-            </Link>
-          </View>
-        ) : null}
-      </ScrollView>
-      {dirty && loadedWeek === weekStart ? <View style={styles.saveBar}>
-        {saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={!canEdit || conflict} onPress={() => void save()} style={[styles.save, (!canEdit || conflict) && styles.disabled]}>
-          {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>Save plan</Text>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Stop planning this recipe" hitSlop={8} onPress={() => setQuickRecipeId(null)}>
+          <Text style={styles.link}>Cancel</Text>
         </Pressable>
       </View> : null}
-      {justSaved && !dirty && revision !== null && meals.length > 0 && loadedWeek === weekStart ? <View style={styles.savedBar}>
-        <Text accessibilityRole="alert" style={styles.savedTitle}>Meal plan saved for {formatWeekRange(weekStart)}</Text>
-        <Link href={{ pathname: "/grocery-list", params: { weekStart, handoff: String(revision) } }} asChild>
-          <Pressable accessibilityRole="button" style={styles.groceryLink}><Text style={styles.groceryLinkText}>Build grocery list →</Text></Pressable>
-        </Link>
+    </ScreenHeader>
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}>
+
+      {week.loadError ? <View style={styles.notice}>
+        <Banner>{week.loadError}</Banner>
+        <Pressable accessibilityRole="button" onPress={() => week.load(weekStart)}><Text style={styles.link}>Try again</Text></Pressable>
       </View> : null}
-      <Modal visible={hasNewHandoff && dirty} transparent animationType="fade" onRequestClose={keepCurrentDraft}>
-        <View style={styles.handoffBackdrop}>
-          <View accessibilityViewIsModal style={styles.handoffDialog}>
-            <Text style={styles.savedTitle}>Unsaved meal plan</Text>
-            <Text style={styles.muted}>You have unsaved changes. Keep editing this plan or discard those changes to plan the recipe you selected.</Text>
-            <Pressable accessibilityRole="button" onPress={keepCurrentDraft} style={styles.smallButton}><Text style={styles.buttonText}>Keep editing</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={discardDraftForRecipe} style={styles.discardAction}><Text style={styles.discardActionText}>Discard changes and plan recipe</Text></Pressable>
-          </View>
-        </View>
-      </Modal>
-      <Modal visible={duplicateSource !== undefined} transparent animationType="fade" onRequestClose={() => setDuplicateMealKey(null)}>
-        <View style={styles.handoffBackdrop}>
-          <View accessibilityViewIsModal style={styles.handoffDialog}>
-            <Text style={styles.savedTitle}>Copy to other days</Text>
-            <Text style={styles.muted}>Choose days for {recipesById.get(duplicateSource?.recipeId ?? "")?.name ?? "this meal"}. Each copy keeps its meal type.</Text>
-            <View style={styles.duplicateDays}>
-              {Array.from({ length: 7 }, (_, dayOffset) => {
-                if (dayOffset === duplicateSource?.dayOffset) return null;
-                const selected = duplicateDays.includes(dayOffset);
-                return <Pressable key={dayOffset} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
-                  accessibilityLabel={formatDayLabel(weekStart, dayOffset)} onPress={() => toggleDuplicateDay(dayOffset)}
-                  style={[styles.duplicateDay, selected && styles.duplicateDaySelected]}>
-                  <Text style={selected ? styles.duplicateDaySelectedText : styles.buttonText}>{formatDayLabel(weekStart, dayOffset)}</Text>
-                </Pressable>;
-              })}
-            </View>
-            <Text style={styles.muted}>{70 - meals.length} open {70 - meals.length === 1 ? "meal" : "meals"} this week.</Text>
-            {duplicateError ? <Text accessibilityRole="alert" style={styles.error}>{duplicateError}</Text> : null}
-            <View style={styles.duplicateActions}>
-              <Pressable accessibilityRole="button" onPress={() => setDuplicateMealKey(null)} style={styles.smallButton}><Text style={styles.buttonText}>Cancel</Text></Pressable>
-              <Pressable accessibilityRole="button" disabled={duplicateDays.length === 0 || !canEdit} onPress={duplicateMeal}
-                style={[styles.duplicateConfirm, (duplicateDays.length === 0 || !canEdit) && styles.disabled]}>
-                <Text style={styles.saveText}>Copy to {duplicateDays.length} {duplicateDays.length === 1 ? "day" : "days"}</Text>
+      {week.saveError ? <View style={styles.notice}>
+        <Banner>{week.saveError}</Banner>
+        <Pressable accessibilityRole="button" onPress={status === "conflict" ? () => week.load(weekStart) : week.retry}>
+          <Text style={styles.link}>{status === "conflict" ? "Load latest plan" : "Try again"}</Text>
+        </Pressable>
+      </View> : null}
+
+      <View style={styles.dayHeader}>
+        <Text accessibilityRole="header" style={styles.dayTitle}>{formatDayLabel(weekStart, selectedDay)}</Text>
+        {statusText ? <Text accessibilityLiveRegion="polite" style={styles.status}>{statusText}</Text> : null}
+      </View>
+
+      {!week.isReady ? <ActivityIndicator accessibilityLabel="Loading meal plan" color={colors.primary} /> : <>
+        {mealSlots.map((slot) => {
+          const slotMeals = dayMeals.filter((meal) => meal.mealSlot === slot);
+          return <View key={slot} style={styles.slot}>
+            <Text style={styles.slotTitle}>{slotName(slot)}</Text>
+            <View style={styles.card}>
+              {renderMeals(slotMeals)}
+              <Pressable accessibilityRole="button" accessibilityLabel={`${quickRecipe ? `Plan ${quickRecipe.name} for` : "Add"} ${slot} on ${formatDayLabel(weekStart, selectedDay)}`}
+                disabled={!canEdit || (quickRecipeId !== null && !quickRecipe)} onPress={() => onAdd(slot)}
+                style={({ pressed }) => [styles.addRow, slotMeals.length > 0 && styles.divider, pressed && styles.pressed, !canEdit && styles.dimmed]}>
+                <SymbolView name={{ ios: "plus.circle.fill", android: "add_circle", web: "add_circle" }} tintColor={quickRecipe ? colors.accent : colors.primary} size={18} />
+                <Text style={[styles.addText, quickRecipe && styles.planHere]}>{quickRecipe ? "Plan here" : slotMeals.length ? "Add another" : "Add a recipe"}</Text>
               </Pressable>
             </View>
+          </View>;
+        })}
+        {unassigned.length ? <View style={styles.slot}>
+          <Text style={styles.slotTitle}>Other</Text>
+          <View style={styles.card}>{renderMeals(unassigned)}</View>
+        </View> : null}
+
+        {meals.length > 0 ? <View style={styles.shop}>
+          <View style={styles.shopIcon}>
+            <SymbolView name={{ ios: "cart.fill", android: "shopping_cart", web: "shopping_cart" }} tintColor={colors.primary} size={18} />
           </View>
-        </View>
-      </Modal>
-      <Modal visible={picker !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPicker(null)}>
-        <SafeAreaView style={styles.pickerScreen}>
-          <View style={styles.pickerHeader}>
-            <View style={styles.pickerHeading}>
-              <Text style={styles.pickerTitle}>Choose a recipe</Text>
-              {picker ? <Text style={styles.pickerContext}>{picker.mealSlot[0].toUpperCase() + picker.mealSlot.slice(1)} · {formatDayLabel(weekStart, picker.dayOffset)}</Text> : null}
-            </View>
-            <Pressable accessibilityRole="button" onPress={() => setPicker(null)} style={styles.closeButton}><Text style={styles.buttonText}>Done</Text></Pressable>
+          <View style={styles.grow}>
+            <Text style={styles.shopTitle}>Shop for this week</Text>
+            <Text style={styles.muted}>{meals.length} {meals.length === 1 ? "meal" : "meals"} planned for {weekRange(weekStart)}</Text>
           </View>
-          <TextInput accessibilityLabel="Search recipes to plan" onChangeText={setQuery} placeholder="Search recipes" style={styles.search} value={query} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterStrip} accessibilityLabel="Filter recipes by meal type">
-            {[null, "breakfast", "lunch", "dinner", "snack", "dessert"].map((type) => {
-              const mealType = type as RecipeMealType | null;
-              const selected = pickerMealType === mealType;
-              return <Pressable key={type ?? "all"} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setPickerMealType(mealType)}
-                style={[styles.filterButton, selected && styles.selectedFilterButton]}>
-                <Text style={selected ? styles.selectedFilterText : styles.filterText}>{mealType ? formatMealType(mealType) : "All meals"}</Text>
-              </Pressable>;
-            })}
-          </ScrollView>
-          {picks.loading ? <ActivityIndicator color="#35644f" /> : null}
-          {picks.error ? <Text accessibilityRole="alert" style={styles.error}>{picks.error}</Text> : null}
-          {picks.error ? <Pressable accessibilityRole="button" onPress={() => void picks.refresh()} style={styles.smallButton}><Text style={styles.buttonText}>Retry recipes</Text></Pressable> : null}
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.recipeResults}>
-            {!picks.loading && !picks.error && picks.items.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
-            {picks.items.map((recipe) => {
-              const { isReady, available, total, needs } = recipe.availability;
-              const uncovered = total - available;
-              return <Pressable key={recipe.id} accessibilityRole="button" onPress={() => addMeal(recipe)} style={styles.recipeChoice}>
-                <RecipeCover recipe={recipe} token={session.token} />
-                <View style={styles.recipeChoiceBody}>
-                  <Text style={styles.mealName}>{recipe.name}</Text>
-                  <Text style={styles.recipeAvailability}>{isReady ? "Ready to cook" : `${available}/${total} ingredients available`}</Text>
-                  {needs.map((row) => <Text key={row.index} style={styles.recipeNeed} numberOfLines={1}>{row.name}: {availabilityNote(row)}</Text>)}
-                  {uncovered > needs.length ? <Text style={styles.recipeNeed}>+{uncovered - needs.length} more to check</Text> : null}
-                </View>
-                <Text style={styles.addText}>+</Text>
-              </Pressable>;
-            })}
-            {picks.latest?.nextCursor ? <Pressable accessibilityRole="button" disabled={picks.loadingMore} onPress={() => void picks.loadMore()} style={styles.smallButton}>
-              <Text style={styles.buttonText}>{picks.loadingMore ? "Loading…" : "Show more recipes"}</Text>
-            </Pressable> : null}
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-    </SafeAreaView>
-  );
+          <Pressable accessibilityRole="button" accessibilityLabel="Add this week's meals to a grocery list" disabled={status === "conflict"}
+            onPress={() => void shopForWeek()} style={({ pressed }) => [styles.shopButton, pressed && styles.pressed]}>
+            <Text style={styles.shopButtonText}>Add to list</Text>
+          </Pressable>
+        </View> : null}
+      </>}
+    </ScrollView>
+
+    <PlannerRecipePicker visible={picker !== null} title={picker ? `Add ${picker.slot === "snacks" ? "a snack" : picker.slot}` : "Add a recipe"}
+      context={picker ? formatDayLabel(weekStart, picker.dayOffset) : ""} token={token} onUnauthorized={clearSession}
+      onPick={(recipe) => { if (picker) addMeal(recipe, picker.dayOffset, picker.slot); }} onClose={() => setPicker(null)} />
+
+    <FilterSheet visible={copySource !== undefined} title="Copy to other days" resetLabel="Clear"
+      applyLabel={copyDays.length ? `Copy to ${copyDays.length} ${copyDays.length === 1 ? "day" : "days"}` : "Choose days"}
+      applyDisabled={copyDays.length === 0} onApply={copyMeal} onReset={() => setCopyDays([])} onClose={() => setCopyKey(null)}>
+      <Text style={styles.muted}>{recipesById.get(copySource?.recipeId ?? "")?.name ?? "This meal"} keeps its meal and servings on each day.</Text>
+      <FilterGroup label={weekRange(weekStart)}>
+        {Array.from({ length: 7 }, (_, day) => day).filter((day) => day !== copySource?.dayOffset).map((day) =>
+          <FilterChip key={day} label={shortDay(weekStart, day)} selected={copyDays.includes(day)}
+            onPress={() => setCopyDays((days) => days.includes(day) ? days.filter((entry) => entry !== day) : [...days, day].sort())} />)}
+      </FilterGroup>
+    </FilterSheet>
+  </View>;
 }
 
+const card = {
+  backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden",
+  shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
+} as const;
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { gap: 18, padding: 20, paddingBottom: 40 },
-  weekControls: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", gap: 10 },
-  weekHeading: { alignItems: "center", gap: 2 },
-  weekArrow: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  weekArrowText: { color: "#35644f", fontFamily: sansFont, fontSize: 32, lineHeight: 36 },
-  smallButton: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9 },
-  buttonText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  weekLabel: { color: "#244c38", fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
-  quickPlan: { backgroundColor: "#edf3e9", borderColor: "#c7d9c7", borderRadius: 12, borderWidth: 1, gap: 6, padding: 14 },
-  quickPlanTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
-  quickPlanDismiss: { alignSelf: "flex-start", minHeight: 40, justifyContent: "center" },
-  emptyPanel: { alignItems: "flex-start", gap: 10 },
-  emptyWeek: { color: "#465a4d", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  placementNotice: { backgroundColor: "#edf3e9", borderRadius: 10, color: "#244c38", fontFamily: sansFont, fontSize: 15, lineHeight: 21, padding: 12 },
-  dayStrip: { gap: 8 },
-  dayTab: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 1, justifyContent: "center", minHeight: 56, minWidth: 49, paddingHorizontal: 7, paddingVertical: 5 },
-  selectedDayTab: { backgroundColor: "#35644f", borderColor: "#35644f" },
-  dayTabName: { color: "#526354", fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
-  dayTabDate: { color: "#244c38", fontFamily: sansFont, fontSize: 20, fontWeight: "700" },
-  selectedDayText: { color: "#ffffff" },
-  day: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 14, padding: 16 },
-  dayTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
-  slot: { borderTopColor: "#e1e7df", borderTopWidth: 1, gap: 6, paddingTop: 8 },
-  slotHeading: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  slotTitle: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  addButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  slotActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
-  addText: { color: "#35644f", fontFamily: sansFont, fontSize: 27, lineHeight: 31 },
-  mealRow: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, justifyContent: "space-between", padding: 12 },
-  mealInfo: { flex: 1, gap: 4, minWidth: 100 },
-  mealNameLink: { justifyContent: "center", minHeight: 36 },
-  mealName: { color: "#244c38", fontFamily: serifFont, fontSize: 19, fontWeight: "700", textDecorationLine: "underline" },
-  servingsInput: { borderColor: "#aebfb0", borderRadius: 8, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 14, minHeight: 40, paddingHorizontal: 8 },
-  mealActions: { alignItems: "center", flexDirection: "row", gap: 2 },
-  copyButton: { alignItems: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 6 },
-  copyText: { color: "#35644f", fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
-  removeButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  removeText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 27, lineHeight: 31 },
-  duplicateDays: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  duplicateDay: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, minHeight: 44, justifyContent: "center", paddingHorizontal: 10 },
-  duplicateDaySelected: { backgroundColor: "#35644f" },
-  duplicateDaySelectedText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  duplicateActions: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  duplicateConfirm: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 9, minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
-  pickerScreen: { backgroundColor: "#f7f6f1", flex: 1, gap: 12, padding: 20 },
-  pickerHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  pickerHeading: { flex: 1, gap: 3 },
-  pickerTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 24, fontWeight: "700" },
-  pickerContext: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  closeButton: { justifyContent: "center", minHeight: 44, paddingHorizontal: 10 },
-  search: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12 },
-  filterStrip: { gap: 8, paddingVertical: 2 },
-  filterButton: { borderColor: "#35644f", borderRadius: 9, borderWidth: 1, minHeight: 40, justifyContent: "center", paddingHorizontal: 12 },
-  selectedFilterButton: { backgroundColor: "#35644f" },
-  filterText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
-  selectedFilterText: { color: "#ffffff", fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
-  recipeResults: { gap: 10, paddingBottom: 40 },
-  recipeChoice: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, minHeight: 96, padding: 12 },
-  recipeChoiceBody: { flex: 1, gap: 3 },
-  recipeAvailability: { color: "#35644f", fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
-  recipeNeed: { color: "#6b5d43", fontFamily: sansFont, fontSize: 12 },
-  muted: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
-  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  groceryPanel: { alignItems: "flex-start", gap: 10 },
-  savedBar: { backgroundColor: "#edf3e9", borderTopColor: "#c7d9c7", borderTopWidth: 1, gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
-  savedTitle: { color: "#244c38", fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
-  handoffBackdrop: { alignItems: "center", backgroundColor: "#00000066", flex: 1, justifyContent: "center", padding: 24 },
-  handoffDialog: { backgroundColor: "#ffffff", borderRadius: 12, gap: 14, maxWidth: 420, padding: 20, width: "100%" },
-  discardAction: { alignItems: "center", minHeight: 44, justifyContent: "center" },
-  discardActionText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
-  groceryLink: { alignSelf: "flex-start", backgroundColor: "#35644f", borderRadius: 9, minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 10 },
-  groceryLinkText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
-  saveBar: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9", borderTopWidth: 1, gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
-  save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, minHeight: 48, justifyContent: "center" },
-  disabled: { opacity: 0.55 },
-  saveText: { color: "#ffffff", fontFamily: sansFont, fontSize: 17, fontWeight: "700" },
+  screen: { backgroundColor: colors.background, flex: 1 },
+  content: { gap: 16, paddingHorizontal: 20, paddingTop: 6 },
+  grow: { flex: 1, gap: 2 },
+  muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 19 },
+  link: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  pressed: { opacity: 0.6 },
+  dimmed: { opacity: 0.5 },
+  notice: { gap: 8 },
+  quick: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 16, flexDirection: "row", gap: 12, padding: 14 },
+  quickTitle: { color: colors.text, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  dayHeader: { alignItems: "baseline", flexDirection: "row", justifyContent: "space-between" },
+  dayTitle: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
+  status: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
+  slot: { gap: 6 },
+  slotTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  card,
+  divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  addRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 46, paddingHorizontal: 14 },
+  addText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  planHere: { color: colors.accent },
+  shop: { ...card, alignItems: "center", flexDirection: "row", gap: 12, marginTop: 4, padding: 14 },
+  shopIcon: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, height: 40, justifyContent: "center", width: 40 },
+  shopTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  shopButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 18, justifyContent: "center", minHeight: 36, paddingHorizontal: 14 },
+  shopButtonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
 });

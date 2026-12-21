@@ -16,7 +16,7 @@ export default function RecipeCover({ recipe, token, large = false, style }: {
   recipe: { id: string; name: string } & RecipeImage;
   token: string;
   large?: boolean;
-  style?: { height: DimensionValue; width: DimensionValue };
+  style?: { height: DimensionValue; width: DimensionValue; borderRadius?: number };
 }) {
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const imagePath = recipe.imageUrl === `/api/recipes/${recipe.id}/image` ? recipeImagePath(recipe, large ? "full" : "thumb") : null;
@@ -24,6 +24,9 @@ export default function RecipeCover({ recipe, token, large = false, style }: {
   const failed = failedKey === imageKey;
   const toneIndex = [...recipe.id].reduce((sum, character) => sum + character.charCodeAt(0), 0) % placeholderTones.length;
   const tone = placeholderTones[toneIndex];
+  const side = typeof style?.height === "number" ? style.height : large ? null : 72;
+  // Initials scale with the cover so small thumbnails stay balanced.
+  const initialsSize = side === null ? null : Math.round(Math.min(28, Math.max(13, side * 0.38)));
   const initials = recipe.name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "R";
 
   const source = useMemo(() => imagePath ? {
@@ -35,7 +38,8 @@ export default function RecipeCover({ recipe, token, large = false, style }: {
     return (
       <View accessibilityLabel={`No photo for ${recipe.name}`} style={[styles.placeholder, large ? styles.large : styles.small,
         { backgroundColor: tone.from, backgroundImage: `linear-gradient(135deg, ${tone.from}, ${tone.to})` }, style]}>
-        <Text style={[styles.placeholderText, large && styles.largeInitials, { color: tone.text }]}>{initials}</Text>
+        <Text style={[styles.placeholderText, large && styles.largeInitials,
+          initialsSize !== null && { fontSize: initialsSize, lineHeight: Math.round(initialsSize * 1.15) }, { color: tone.text }]}>{initials}</Text>
       </View>
     );
   }
@@ -53,7 +57,7 @@ export default function RecipeCover({ recipe, token, large = false, style }: {
 const styles = StyleSheet.create({
   image: { backgroundColor: "#e7ebe4", borderRadius: 10 },
   placeholder: { alignItems: "center", borderRadius: 10, justifyContent: "center", overflow: "hidden" },
-  placeholderText: { fontFamily: serifFont, fontSize: 28, fontWeight: "700" },
+  placeholderText: { fontFamily: serifFont, fontSize: 28, fontWeight: "700", includeFontPadding: false, textAlign: "center" },
   largeInitials: { fontSize: 48 },
   small: { width: 72, height: 72 },
   large: { width: "100%", height: 220 },

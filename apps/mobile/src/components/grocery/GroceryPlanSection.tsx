@@ -1,7 +1,8 @@
 import type { GroceryList } from "@pantry/shared/grocery";
 import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { SymbolView } from "expo-symbols";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ApiError, getJson, peekJson } from "@/api/client";
 import LoadingEllipsis from "@/components/grocery/LoadingEllipsis";
@@ -10,6 +11,8 @@ import RecipeCover from "@/components/RecipeCover";
 import type { SourceChange } from "@/hooks/grocery/useGroceryList";
 import { currentWeekStart, formatDayLabel, isWeeklyPlanResponse, shiftCalendarDate, type WeeklyPlan } from "@/meal-planner/plan";
 import { recipeListPath } from "@/recipes/recipe";
+import { colors } from "@/theme/colors";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const weekLabel = (weekStart: string) => formatDayLabel(weekStart, 0).replace(/^\w+, /, "");
 type LoadedWeek = { weekStart: string; plan: WeeklyPlan | null; error: string | null };
@@ -83,47 +86,64 @@ export default function GroceryPlanSection({ list, token, initialWeek, disabled,
     ]);
   }
 
-  return <View style={styles.buildPageBody}>
-    <Text style={styles.panelTitle}>Choose a week</Text>
-    <View style={styles.weekPicker}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={disabled} onPress={() => setWeekStart((current) => shiftCalendarDate(current, -7))} style={styles.weekArrow}>
-        <Text style={styles.weekArrowText}>‹</Text>
+  return <View style={local.body}>
+    <View style={local.weekPicker}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={disabled} hitSlop={6}
+        onPress={() => setWeekStart((current) => shiftCalendarDate(current, -7))} style={local.weekArrow}>
+        <SymbolView name={{ ios: "chevron.left", android: "chevron_left", web: "chevron_left" }} tintColor={colors.primary} size={15} weight="semibold" />
       </Pressable>
-      <Text style={styles.weekName}>Week of {weekLabel(weekStart)}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={disabled} onPress={() => setWeekStart((current) => shiftCalendarDate(current, 7))} style={styles.weekArrow}>
-        <Text style={styles.weekArrowText}>›</Text>
+      <Text style={local.weekName}>Week of {weekLabel(weekStart)}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={disabled} hitSlop={6}
+        onPress={() => setWeekStart((current) => shiftCalendarDate(current, 7))} style={local.weekArrow}>
+        <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor={colors.primary} size={15} weight="semibold" />
       </Pressable>
     </View>
-    {!week ? <ActivityIndicator accessibilityLabel="Loading meals for this week" color="#35644f" /> : null}
+    {!week ? <ActivityIndicator accessibilityLabel="Loading meals for this week" color={colors.primary} /> : null}
     {week?.error ? <Text accessibilityRole="alert" style={styles.error}>{week.error}</Text> : null}
     {week && !week.error && meals.length === 0 ? <Text style={styles.muted}>No meals planned for this week.</Text> : null}
-    {meals.length > 0 ? <View style={styles.weekMeals}>
-      {Array.from({ length: 7 }, (_, dayOffset) => dayOffset).filter((dayOffset) => meals.some((meal) => meal.dayOffset === dayOffset)).map((dayOffset) => (
-        <View key={dayOffset} style={styles.weekDay}>
-          <Text style={styles.weekDayTitle}>{formatDayLabel(weekStart, dayOffset)}</Text>
-          {meals.filter((meal) => meal.dayOffset === dayOffset).map((meal) => {
+    {Array.from({ length: 7 }, (_, dayOffset) => dayOffset).filter((dayOffset) => meals.some((meal) => meal.dayOffset === dayOffset)).map((dayOffset) => (
+      <View key={dayOffset} style={local.day}>
+        <Text style={local.dayTitle}>{formatDayLabel(weekStart, dayOffset)}</Text>
+        <View style={local.card}>
+          {meals.filter((meal) => meal.dayOffset === dayOffset).map((meal, index) => {
             const recipe = recipesById.get(meal.recipeId);
-            return <View key={meal.id} style={styles.weekMealCard}>
-              {recipe ? <RecipeCover recipe={recipe} token={token} /> : null}
+            const meta = [meal.mealSlot ? meal.mealSlot[0].toUpperCase() + meal.mealSlot.slice(1) : null,
+              meal.plannedServings ? `${meal.plannedServings} ${meal.plannedServings === 1 ? "serving" : "servings"}` : null].filter(Boolean).join(" · ");
+            return <View key={meal.id} style={[local.meal, index > 0 && local.divider]}>
+              {recipe ? <RecipeCover recipe={recipe} style={local.cover} token={token} /> : null}
               <View style={styles.flex}>
-                <Text style={styles.recipeCardName}>{recipe?.name ?? "Recipe unavailable"}</Text>
-                {meal.mealSlot ? <Text style={styles.muted}>{meal.mealSlot[0].toUpperCase() + meal.mealSlot.slice(1)}</Text> : null}
-                <Text style={styles.muted}>{meal.plannedServings && recipe?.servings
-                  ? `${meal.plannedServings} planned servings from a ${recipe.servings}-serving recipe` : "One full recipe batch"}</Text>
+                <Text numberOfLines={2} style={local.mealName}>{recipe?.name ?? "Recipe unavailable"}</Text>
+                {meta ? <Text style={styles.muted}>{meta}</Text> : null}
               </View>
             </View>;
           })}
         </View>
-      ))}
-    </View> : null}
-    <Pressable accessibilityRole="button" disabled={cannotImport} onPress={importWeek} style={[styles.fullAction, meals.length === 0 && styles.disabled]}>
-      {isSaving ? <LoadingEllipsis light /> : <Text style={styles.actionText}>Add planned meals</Text>}
+      </View>
+    ))}
+    <Pressable accessibilityRole="button" disabled={cannotImport} onPress={importWeek} style={[local.add, cannotImport && styles.disabled]}>
+      {isSaving ? <LoadingEllipsis light /> : <Text style={local.addText}>{list.importedWeeklyPlanId ? "Replace with these meals" : meals.length ? `Add ${meals.length} ${meals.length === 1 ? "meal" : "meals"} to list` : "Add meals to list"}</Text>}
     </Pressable>
     {list.importedWeeklyPlanId ? <View style={styles.row}>
-      <Text style={[styles.muted, styles.flex]}>{plannedCount} planned {plannedCount === 1 ? "meal" : "meals"} in this list</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Remove meal plan" disabled={disabled} onPress={removeWeek} style={styles.removePlanButton}>
+      <Text style={[styles.muted, styles.flex]}>{plannedCount} planned {plannedCount === 1 ? "meal is" : "meals are"} on this list</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Remove meal plan from list" disabled={disabled} onPress={removeWeek} style={styles.removePlanButton}>
         {isSaving ? <LoadingEllipsis /> : <Text style={styles.removeText}>Remove</Text>}
       </Pressable>
     </View> : null}
   </View>;
 }
+
+const local = StyleSheet.create({
+  body: { gap: 14 },
+  weekPicker: { alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, flexDirection: "row", minHeight: 48, paddingHorizontal: 4 },
+  weekArrow: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
+  weekName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, fontWeight: "700", textAlign: "center" },
+  day: { gap: 6 },
+  dayTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  card: { backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden" },
+  meal: { alignItems: "center", flexDirection: "row", gap: 12, padding: 10 },
+  divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  cover: { borderRadius: 10, height: 48, width: 48 },
+  mealName: { color: colors.text, fontFamily: serifFont, fontSize: 16, fontWeight: "700" },
+  add: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 14, justifyContent: "center", minHeight: 50 },
+  addText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+});

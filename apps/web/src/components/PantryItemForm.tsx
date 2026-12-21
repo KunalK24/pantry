@@ -1,5 +1,6 @@
 "use client";
 
+import ChoiceWithCustomField from "@/components/ChoiceWithCustomField";
 import { clientFetch } from "@/lib/client-cache";
 
 import { useRouter } from "next/navigation";
@@ -17,12 +18,20 @@ export type PantryItemFormValues = {
   expiresOn: string;
 };
 
+/** Common storage spots. People can also name their own. */
 export const PANTRY_LOCATIONS = [
   "Fridge",
+  "Freezer",
   "Pantry",
   "Cupboard",
-  "Freezer",
   "Spice Cabinet",
+  "Counter",
+] as const;
+
+/** Units the pantry matcher understands. People can also type their own. */
+const PANTRY_UNITS = [
+  "g", "kg", "oz", "lb", "ml", "l", "fl oz", "cup", "tbsp", "tsp",
+  "piece", "can", "jar", "bottle", "box", "bag", "carton", "package", "bunch", "clove", "slice",
 ] as const;
 
 type PantryItemFormProps =
@@ -76,6 +85,8 @@ export default function PantryItemForm(
   const [editedStructuredFields, setEditedStructuredFields] = useState<string[]>([]);
   const [location, setLocation] = useState(initialValues?.location ?? "");
   const [expiresOn, setExpiresOn] = useState(initialValues?.expiresOn ?? "");
+  // Bumped after "add another" so the unit and location fields go back to their lists.
+  const [formRound, setFormRound] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState<SubmissionStatus>(null);
   const [nameSuggestions, setNameSuggestions] = useState<string[]>([]);
@@ -171,7 +182,7 @@ export default function PantryItemForm(
       ...(shouldSendBrand ? { brand: trimmedBrand || null } : {}),
       ...(shouldSendModifiers ? { modifiers: parsedModifiers } : {}),
       ...(shouldSendPackage ? { packageQuantity: trimmedPackageQuantity || null, packageUnit: trimmedPackageUnit || null } : {}),
-      location: location || null,
+      location: location.trim() || null,
       expiresOn: expiresOn || null,
     };
     let wasSuccessful = false;
@@ -206,6 +217,7 @@ export default function PantryItemForm(
         setPackageUnit("");
         setEditedStructuredFields([]);
         if (!addAnother) {setLocation("");}
+        setFormRound((round) => round + 1);
         setExpiresOn("");
         setStatus({
           type: "success",
@@ -306,18 +318,18 @@ export default function PantryItemForm(
             <label className={labelClasses} htmlFor="pantry-item-unit">
               Unit <span className={optionalClasses}>(optional)</span>
             </label>
-            <input
+            <ChoiceWithCustomField
               className={inputClasses}
+              customPlaceholder="sprigs"
               id="pantry-item-unit"
-              list="pantry-unit-suggestions"
+              key={`unit-${formRound}`}
               maxLength={100}
               name="unit"
-              onChange={(event) => updateField(setUnit, event.target.value)}
-              placeholder="bottle, cup, or can"
-              type="text"
+              noneLabel="No unit"
+              onChange={(value) => updateField(setUnit, value)}
+              options={PANTRY_UNITS}
               value={unit}
             />
-            <datalist id="pantry-unit-suggestions">{["piece", "cup", "tbsp", "tsp", "oz", "lb", "g", "kg", "ml", "l", "can", "bottle", "bag", "clove"].map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>
           </div>
         </div>
 
@@ -350,38 +362,40 @@ export default function PantryItemForm(
                 value={modifiers}
               />
             </div>
-            <div>
-              <label className={labelClasses} htmlFor="pantry-item-package-quantity">Size per package</label>
-              <input
-                className={inputClasses}
-                id="pantry-item-package-quantity"
-                inputMode="decimal"
-                maxLength={20}
-                name="packageQuantity"
-                onChange={(event) => updateStructuredField("packageQuantity", setPackageQuantity, event.target.value)}
-                placeholder="15"
-                type="text"
-                value={packageQuantity}
-              />
-            </div>
-            <div>
-              <label className={labelClasses} htmlFor="pantry-item-package-unit">Package size unit</label>
-              <select
-                className={inputClasses}
-                id="pantry-item-package-unit"
-                name="packageUnit"
-                onChange={(event) => updateStructuredField("packageUnit", setPackageUnit, event.target.value)}
-                value={packageUnit}
-              >
-                <option value="">No size unit</option>
-                <option value="oz">oz</option>
-                <option value="g">g</option>
-                <option value="lb">lb</option>
-                <option value="kg">kg</option>
-                <option value="fl oz">fl oz</option>
-                <option value="ml">ml</option>
-                <option value="l">l</option>
-              </select>
+            <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+              <div>
+                <label className={labelClasses} htmlFor="pantry-item-package-quantity">Size per package</label>
+                <input
+                  className={inputClasses}
+                  id="pantry-item-package-quantity"
+                  inputMode="decimal"
+                  maxLength={20}
+                  name="packageQuantity"
+                  onChange={(event) => updateStructuredField("packageQuantity", setPackageQuantity, event.target.value)}
+                  placeholder="15"
+                  type="text"
+                  value={packageQuantity}
+                />
+              </div>
+              <div>
+                <label className={labelClasses} htmlFor="pantry-item-package-unit">Unit</label>
+                <select
+                  className={inputClasses}
+                  id="pantry-item-package-unit"
+                  name="packageUnit"
+                  onChange={(event) => updateStructuredField("packageUnit", setPackageUnit, event.target.value)}
+                  value={packageUnit}
+                >
+                  <option value="">No size unit</option>
+                  <option value="oz">oz</option>
+                  <option value="g">g</option>
+                  <option value="lb">lb</option>
+                  <option value="kg">kg</option>
+                  <option value="fl oz">fl oz</option>
+                  <option value="ml">ml</option>
+                  <option value="l">l</option>
+                </select>
+              </div>
             </div>
           </div>
         </details>
@@ -391,20 +405,18 @@ export default function PantryItemForm(
             <label className={labelClasses} htmlFor="pantry-item-location">
               Location <span className={optionalClasses}>(optional)</span>
             </label>
-            <select
+            <ChoiceWithCustomField
               className={inputClasses}
+              customPlaceholder="Garage shelf"
               id="pantry-item-location"
+              key={`location-${formRound}`}
+              maxLength={60}
               name="location"
-              onChange={(event) => updateField(setLocation, event.target.value)}
+              noneLabel="No location"
+              onChange={(value) => updateField(setLocation, value)}
+              options={PANTRY_LOCATIONS}
               value={location}
-            >
-              <option value="">No location</option>
-              {PANTRY_LOCATIONS.map((pantryLocation) => (
-                <option key={pantryLocation} value={pantryLocation}>
-                  {pantryLocation}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div>

@@ -2,9 +2,13 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
 import { imageDataError } from "@/lib/image-upload";
-import { enrichIngredientDetails } from "@/lib/ingredient-normalization";
+import { enrichIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { isYoutubeHost, youtubeVideoUrl } from "@/lib/youtube-video-url";
-import { imageCandidatesFromHtml, imageCandidatesFromMarkdown } from "@/services/recipe-image-candidate-service";
+import {
+  imageCandidatesFromHtml,
+  imageCandidatesFromMarkdown,
+  structuredRecipeImage,
+} from "@/services/recipe-image-candidate-service";
 import {
   recipeInputSchema,
   videoRecipeDraftSchema,
@@ -407,7 +411,7 @@ const FirecrawlResponseSchema = z.object({
 
 function isAccessPage(markdown: string): boolean {
   const beginning = markdown.slice(0, 5000);
-  return /(?:captcha|verify (?:you are|you're) human|checking your browser|access denied|attention required|just a moment\.\.\.|enable javascript and cookies|sign in to (?:continue|view|read)|log in to (?:continue|view|read)|please (?:sign in|log in) to (?:continue|view|read)|subscribe to (?:continue|view|read)|accept (?:all )?cookies to continue|consent required to continue|cookie consent required)/i.test(
+  return /(?:(?:complete|solve) the (?:re)?captcha|captcha (?:required|challenge|verification)|verify (?:you are|you're) human|checking your browser|access denied|attention required|just a moment\.\.\.|enable javascript and cookies|sign in to (?:continue|view|read)|log in to (?:continue|view|read)|please (?:sign in|log in) to (?:continue|view|read)|subscribe to (?:continue|view|read)|accept (?:all )?cookies to continue|consent required to continue|cookie consent required)/i.test(
     beginning,
   );
 }
@@ -546,11 +550,9 @@ async function scrapeMarkdown(
   if (metadata.statusCode < 200 || metadata.statusCode >= 300) {
     throw new RecipeImportError("invalid_source");
   }
-  if (isAccessPage(markdown)) {
-    throw new RecipeImportError("source_access_denied");
-  }
+  // A page with a full recipe is usable even if a footer mentions sign-in or reCAPTCHA.
   if (!hasRecipeEvidence(markdown)) {
-    throw new RecipeImportError("invalid_source");
+    throw new RecipeImportError(isAccessPage(markdown) ? "source_access_denied" : "invalid_source");
   }
   console.info("[recipe-import] Firecrawl markdown accepted", {
     durationMs: Date.now() - startedAt,
@@ -581,7 +583,6 @@ async function importUrl(
   }
   if (source) {
     await reportProgress("normalizing", options);
-    const imageUrls = imageCandidatesFromHtml(source.html, source.finalUrl);
     let parsedPageRecipe: RecipeInput | undefined;
     try {
       const { parseRecipeHtml } = await import("@/lib/recipe-parser");
@@ -592,21 +593,16 @@ async function importUrl(
       }
     }
     if (parsedPageRecipe) {
-      try {
-        return await extractWithGemini(
-          `Recipe page HTML from ${source.finalUrl}:\n${source.html.slice(0, MAX_MARKDOWN_CHARS)}\nStructured recipe extracted from this page for reference:\n${JSON.stringify(parsedPageRecipe)}\nImage candidates from the page:\n${imageUrls.join("\n")}`,
-          "url",
-          options,
-          imageUrls,
-        );
-      } catch (error) {
-        if (
-          !(error instanceof RecipeImportError) ||
-          !["invalid_extraction", "invalid_source"].includes(error.code)
-        ) {
-          throw error;
-        }
-        // A scraper may recover readable recipe content from difficult HTML.
+      // The page's structured data already holds a complete recipe, so no model is needed.
+      await reportProgress("validating", options);
+      const draft = recipeInputSchema.safeParse({
+        ...parsedPageRecipe,
+        ingredients: parsedPageRecipe.ingredients.map((ingredient) =>
+          enrichIngredientDetails({ ...ingredient, name: titleCaseIngredientName(ingredient.name) })),
+      });
+      if (draft.success) {
+        const imageUrl = structuredRecipeImage(source.html, source.finalUrl);
+        return { draft: draft.data, imageCandidate: imageUrl ? { kind: "source_url", url: imageUrl } : null };
       }
     }
   }

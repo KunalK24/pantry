@@ -1,11 +1,11 @@
 import { isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
-import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import { leaveRecipeScreen } from "@/navigation/back";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
 import { sansFont } from "@/theme/typography";
 
@@ -37,7 +37,7 @@ export default function EditRecipeScreen({ id, session }: { id: string; session:
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>
-        <Link href="/recipes" asChild><Pressable accessibilityRole="button"><Text style={styles.link}>← Recipe book</Text></Pressable></Link>
+        <Pressable accessibilityRole="button" onPress={leaveRecipeScreen}><Text style={styles.link}>← Back</Text></Pressable>
         {!invalidId && loading ? <ActivityIndicator accessibilityLabel="Loading recipe" color="#35644f" /> : null}
         {invalidId || error ? <Text accessibilityRole="alert" style={styles.error}>{invalidId ? "Recipe not found." : error}</Text> : null}
         {error && error !== "Recipe not found." ? (

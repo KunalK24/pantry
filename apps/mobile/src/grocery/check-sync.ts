@@ -14,8 +14,8 @@ type CheckSyncOptions = {
 };
 
 /**
- * Saves ticks one at a time so shoppers can keep tapping. Each save needs the revision
- * returned by the previous one, and a tick is safe to repeat on a newer list.
+ * Saves ticks one at a time so shoppers can keep tapping. The server applies each tick to
+ * the latest list, and a tick is safe to repeat on a newer list.
  */
 export function createCheckSync({ saveCheck, reloadList, classifyError, onPendingChange }: CheckSyncOptions) {
   const pending = new Map<string, boolean>();

@@ -324,7 +324,7 @@ export default function RecipeLibrary() {
             className="h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
             id="recipe-search"
             onChange={handleSearchChange}
-            placeholder="Search your recipes"
+            placeholder="Search Recipes"
             type="search"
             value={searchQuery}
           />

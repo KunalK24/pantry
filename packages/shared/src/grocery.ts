@@ -88,7 +88,8 @@ export type GroceryPreview = {
   itemPantryAmounts?: Record<string, string[]>;
 };
 
-export type GroceryItemCheck = { lineKey: string; checked: boolean; revision: number };
+/** A saved tick. `list` is the latest list, sent when the tick was saved without a revision. */
+export type GroceryItemCheck = { lineKey: string; checked: boolean; revision: number; list?: GroceryList };
 
 export type GroceryTransferResponse = {
   list: GroceryList;
@@ -163,7 +164,7 @@ export function isGroceryListResponse(value: unknown): value is { list: GroceryL
 
 export function isGroceryItemCheck(value: unknown): value is GroceryItemCheck {
   return isObject(value) && typeof value.lineKey === "string" && typeof value.checked === "boolean" &&
-    isCount(value.revision);
+    isCount(value.revision) && (value.list === undefined || isGroceryList(value.list));
 }
 
 export function isGroceryTransferResponse(value: unknown): value is GroceryTransferResponse {

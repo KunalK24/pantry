@@ -1,12 +1,15 @@
 import { isIngredientAvailabilityResponse, type IngredientAvailability, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
-import { Link, router, useFocusEffect, useRouter } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import { router, useFocusEffect, useRouter } from "expo-router";
+import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, deleteJson, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import { leaveRecipeScreen } from "@/navigation/back";
+import { showActionMenu } from "@/components/actionMenu";
+import { colors } from "@/theme/colors";
 import CookedMealAction from "@/components/CookedMealAction";
 import RecipeCover from "@/components/RecipeCover";
 import { getActiveGroceryListId } from "@/grocery/api";
@@ -17,6 +20,8 @@ import { sansFont, serifFont } from "@/theme/typography";
 
 export default function RecipeDetailScreen({ id, session }: { id: string; session: Session }) {
   const navigation = useRouter();
+  const insets = useSafeAreaInsets();
+  const [scrollY] = useState(() => new Animated.Value(0));
   const { clearSession } = useAuth();
   const recipePath = `/api/recipes/${encodeURIComponent(id)}` as const;
   const [recipe, setRecipe] = useState<RecipeDetail | null>(() => peekJson(recipePath, isRecipeDetail, session.token));
@@ -37,7 +42,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const deletingRef = useRef(false);
   const [addingToGrocery, setAddingToGrocery] = useState(false);
-  const [groceryChoices, setGroceryChoices] = useState<{ id: string; name: string }[] | null>(null);
   const addingToGroceryRef = useRef(false);
   const planningRef = useRef(false);
   const [planning, setPlanning] = useState(false);
@@ -47,7 +51,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     if (planningRef.current) return;
     planningRef.current = true;
     setPlanning(true);
-    navigation.dismissTo({ pathname: "/recipes", params: { planRecipeId: recipeId, planHandoff: String(Date.now()) } });
+    navigation.dismissTo({ pathname: "/meal-planner", params: { recipeId, handoff: String(Date.now()) } });
     // If navigation is interrupted, let the user retry instead of leaving this action disabled.
     setTimeout(() => { planningRef.current = false; setPlanning(false); }, 1200);
   }
@@ -106,6 +110,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     setError(null);
     setLoading(true);
     setRetryCount((current) => current + 1);
+    setPantryVersion((current) => current + 1);
   }
 
   async function toggleFavorite() {
@@ -144,10 +149,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     setDeleteError(null);
     try {
       await deleteJson(`/api/recipes/${encodeURIComponent(recipeToDelete.id)}`, isRecipeDetail, session.token);
-      router.dismissTo("/recipes");
+      leaveRecipeScreen();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) clearSession();
-      else if (caught instanceof ApiError && caught.status === 404) router.dismissTo("/recipes");
+      else if (caught instanceof ApiError && caught.status === 404) leaveRecipeScreen();
       else setDeleteError(caught instanceof Error ? caught.message : "Unable to delete this recipe.");
     } finally {
       deletingRef.current = false;
@@ -182,7 +187,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       const saved = await putJson(`/api/grocery-lists/${encodeURIComponent(list.id)}`, {
         ...preview.snapshot, expectedRevision: list.revision,
       }, isGroceryListResponse, session.token);
-      setGroceryChoices(null);
       Alert.alert("Added to grocery list", `${recipe.name} was added to ${saved.list.name}.`, [
         { text: "OK" },
         { text: "View list", onPress: () => router.push({ pathname: "/grocery-list", params: { listId: saved.list.id } }) },
@@ -210,14 +214,15 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
           { text: "Open Grocery List", onPress: () => router.push({ pathname: "/grocery-list", params: { recipeId: recipe.id } }) },
         ]);
       } else if (lists.length === 1) {
-        setGroceryChoices(null);
         addingToGroceryRef.current = false;
         setAddingToGrocery(false);
         await saveToGroceryList(lists[0].id);
       } else {
         const activeId = getActiveGroceryListId();
-        setGroceryChoices([...lists].sort((first, second) =>
-          first.id === activeId ? -1 : second.id === activeId ? 1 : 0));
+        const sorted = [...lists].sort((first, second) => first.id === activeId ? -1 : second.id === activeId ? 1 : 0);
+        showActionMenu("Add ingredients to which list?", sorted.map((choice) => ({
+          label: choice.name, onPress: () => { void saveToGroceryList(choice.id); },
+        })));
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) clearSession();
@@ -228,127 +233,202 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     }
   }
 
-  return <SafeAreaView style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close recipe" onPress={() => navigation.dismissTo("/recipes")} style={styles.back}>
-        <Text style={styles.backText}>Done</Text>
-      </Pressable>
-      {!invalidId && loading && !recipe ? <ActivityIndicator accessibilityLabel="Loading recipe" color="#35644f" style={styles.loader} /> : null}
+  function openMenu() {
+    if (!recipe || deletingRef.current) return;
+    const recipeId = recipe.id;
+    showActionMenu(undefined, [
+      { label: "Edit recipe", onPress: () => router.push({ pathname: "/recipes/edit/[id]", params: { id: recipeId } }) },
+      { label: "Delete recipe", destructive: true, onPress: confirmDelete },
+    ]);
+  }
+
+  const rows = availabilityRecipeId === id ? ingredientAvailability : null;
+  const onHand = rows?.filter((row) => row.status === "full").length ?? 0;
+  const busy = favoritePending || deleting;
+
+  if (invalidId || !recipe) {
+    return <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.plainBar}>
+        <RoundButton icon={{ ios: "chevron.left", android: "arrow_back", web: "arrow_back" }} label="Back" onPress={() => leaveRecipeScreen()} />
+      </View>
+      {!invalidId && loading ? <ActivityIndicator accessibilityLabel="Loading recipe" color={colors.primary} style={styles.loader} /> : null}
       {(invalidId || error) ? <View style={styles.message}>
         <Text accessibilityRole="alert" style={styles.error}>{invalidId ? "Recipe not found." : error}</Text>
         {!invalidId && !missing ? <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
           <Text style={styles.retryText}>Try again</Text>
         </Pressable> : null}
       </View> : null}
-      {!invalidId && recipe ? <View style={styles.body}>
-        <Text style={styles.title}>{recipe.name}</Text>
-        <View style={styles.summaryRow}>
-          <Text style={styles.meta}>{[
-            formatMealType(recipe.mealType),
-            recipe.timeMinutes ? `${recipe.timeMinutes} min` : null,
-            recipe.servings ? `${recipe.servings} servings` : "One recipe batch",
-          ].filter(Boolean).join(" · ")}</Text>
-          <View style={styles.actions}>
-            <Pressable accessibilityRole="button" accessibilityLabel={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"}
-              accessibilityState={{ selected: recipe.isFavorite, disabled: favoritePending || deleting }}
-              disabled={favoritePending || deleting} onPress={() => void toggleFavorite()} style={styles.actionButton}>
-              <SymbolView name={{ ios: recipe.isFavorite ? "heart.fill" : "heart", android: recipe.isFavorite ? "favorite" : "favorite_border", web: recipe.isFavorite ? "favorite" : "favorite_border" }}
-                tintColor={recipe.isFavorite ? "#a8513a" : "#35644f"} size={22} />
-            </Pressable>
-            <Link href={{ pathname: "/recipes/edit/[id]", params: { id: recipe.id } }} asChild>
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit recipe" disabled={favoritePending || deleting} style={styles.actionButton}>
-                <SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} tintColor="#35644f" size={22} />
-              </Pressable>
-            </Link>
-            <Pressable accessibilityRole="button" accessibilityLabel="Delete recipe" disabled={favoritePending || deleting}
-              onPress={confirmDelete} style={styles.actionButton}>
-              {deleting ? <ActivityIndicator color="#a12f2f" /> :
-                <SymbolView name={{ ios: "trash", android: "delete", web: "delete" }} tintColor="#a12f2f" size={22} />}
-            </Pressable>
-          </View>
+    </View>;
+  }
+
+  const barOpacity = scrollY.interpolate({ inputRange: [HERO_HEIGHT - 110, HERO_HEIGHT - 50], outputRange: [0, 1], extrapolate: "clamp" });
+
+  return <View style={styles.screen}>
+    <Animated.ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}>
+      <RecipeCover recipe={recipe} token={session.token} large style={{ borderRadius: 0, height: HERO_HEIGHT + insets.top, width: "100%" }} />
+      <View style={styles.sheet}>
+        <Text style={styles.eyebrow}>{[formatMealType(recipe.mealType), recipe.timeMinutes ? `${recipe.timeMinutes} min` : null].filter(Boolean).join(" · ") || "Recipe"}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{recipe.name}</Text>
+        <View style={styles.facts}>
+          <Fact icon={{ ios: "person.2", android: "group", web: "group" }} text={recipe.servings ? `${recipe.servings} servings` : "One batch"} />
+          {rows ? <Fact icon={{ ios: "basket", android: "shopping_basket", web: "shopping_basket" }}
+            text={onHand === rows.length ? "Everything on hand" : `${onHand} of ${rows.length} on hand`} strong={onHand === rows.length} /> : null}
         </View>
+        {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
         {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
         {deleteError ? <Text accessibilityRole="alert" style={styles.error}>{deleteError}</Text> : null}
-        <View style={styles.useRecipeActions}>
-          <Pressable accessibilityRole="button" accessibilityState={{ disabled: planning }} disabled={planning}
-            onPress={() => planRecipe(recipe.id)} style={styles.planAction}>
-            {planning ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.planActionText}>Plan this recipe</Text>}
+
+        <View style={styles.actions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Plan this recipe" accessibilityState={{ disabled: planning }} disabled={planning}
+            onPress={() => planRecipe(recipe.id)} style={({ pressed }) => [styles.primaryAction, pressed && styles.pressed]}>
+            {planning ? <ActivityIndicator color={colors.onPrimary} /> : <>
+              <SymbolView name={{ ios: "calendar.badge.plus", android: "event", web: "event" }} size={18} tintColor={colors.onPrimary} />
+              <Text style={styles.primaryActionText}>Plan it</Text>
+            </>}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityState={{ disabled: addingToGrocery }} disabled={addingToGrocery}
-            onPress={() => void addToGroceryList()} style={[styles.groceryAction, addingToGrocery && styles.disabledAction]}>
-            {addingToGrocery ? <ActivityIndicator color="#35644f" /> : <Text style={styles.groceryActionText}>Add ingredients to Grocery List</Text>}
+          <Pressable accessibilityRole="button" accessibilityLabel="Add ingredients to grocery list" accessibilityState={{ disabled: addingToGrocery }}
+            disabled={addingToGrocery} onPress={() => void addToGroceryList()} style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}>
+            {addingToGrocery ? <ActivityIndicator color={colors.primary} /> : <>
+              <SymbolView name={{ ios: "cart.badge.plus", android: "add_shopping_cart", web: "add_shopping_cart" }} size={18} tintColor={colors.primary} />
+              <Text style={styles.secondaryActionText}>Add to list</Text>
+            </>}
           </Pressable>
         </View>
-        {groceryChoices ? <View style={styles.groceryChoices}>
-          <Text style={styles.groceryChoicesTitle}>Choose a grocery list</Text>
-          {groceryChoices.map((choice) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: addingToGrocery }}
-            disabled={addingToGrocery} key={choice.id} onPress={() => void saveToGroceryList(choice.id)} style={styles.groceryChoice}>
-            <Text style={styles.groceryChoiceText}>{choice.name}</Text>
-          </Pressable>)}
-          <Pressable accessibilityRole="button" disabled={addingToGrocery} onPress={() => setGroceryChoices(null)} style={styles.groceryCancel}>
-            <Text style={styles.groceryCancelText}>Cancel</Text>
-          </Pressable>
-        </View> : null}
-        <RecipeCover recipe={recipe} token={session.token} large />
-        {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
-        <Text style={styles.heading}>Ingredients</Text>
+
+        <View style={styles.sectionHeading}>
+          <Text accessibilityRole="header" style={styles.heading}>Ingredients</Text>
+          <Text style={styles.count}>{recipe.ingredients.length}</Text>
+        </View>
         {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
-        {recipe.ingredients.map((ingredient, index) => {
-          const row = availabilityRecipeId === id ? ingredientAvailability?.[index] : null;
-          return <View key={`${index}-${ingredient.name}`} style={styles.ingredientRow}>
-            <Text style={styles.line}>• {[ingredient.quantity, ingredient.unit, ingredient.name].filter(Boolean).join(" ")}</Text>
-            {row ? <Text style={[styles.availability, row.status === "partial" && styles.partial, row.status === "missing" && styles.missing, row.status === "unknown" && styles.unknown]}>
-              {availabilityNote(row)}
-            </Text> : null}
-          </View>;
-        })}
-        <Text style={styles.heading}>Instructions</Text>
-        {recipe.instructions.map((step, index) => <Text key={index} style={styles.line}>{index + 1}. {step}</Text>)}
-        <View style={styles.cooked}>
-          <Text style={styles.description}>Finished cooking? Take what you used out of your pantry.</Text>
+        <View style={styles.card}>
+          {recipe.ingredients.map((ingredient, index) => {
+            const row = rows?.[index] ?? null;
+            const amount = [ingredient.quantity, ingredient.unit].filter(Boolean).join(" ");
+            return <View key={`${index}-${ingredient.name}`} style={[styles.ingredient, index > 0 && styles.ingredientDivider]}>
+              <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.dot, row ? dotStyles[row.status] : styles.dotPending]} />
+              <View style={styles.ingredientText}>
+                <Text style={styles.ingredientName}>{ingredient.name}</Text>
+                {row ? <Text style={[styles.note, noteStyles[row.status]]}>{row.status === "missing" ? "Not in your pantry" : availabilityNote(row)}</Text> : null}
+              </View>
+              {amount ? <Text style={styles.amount}>{amount}</Text> : null}
+            </View>;
+          })}
+        </View>
+
+        <Text accessibilityRole="header" style={[styles.heading, styles.stepsHeading]}>Steps</Text>
+        {recipe.instructions.map((step, index) => <View key={index} style={styles.step}>
+          <Text style={styles.stepNumber}>{index + 1}.</Text>
+          <Text style={styles.stepText}>{step}</Text>
+        </View>)}
+
+        <View style={styles.cookedCard}>
+          <Text style={styles.cookedTitle}>Finished cooking?</Text>
+          <Text style={styles.cookedBody}>Take what you used out of your pantry.</Text>
           <CookedMealAction key={recipe.id} recipeId={recipe.id} recipeName={recipe.name} session={session}
             onPantryChange={() => setPantryVersion((current) => current + 1)} />
         </View>
-      </View> : null}
-    </ScrollView>
-  </SafeAreaView>;
+      </View>
+    </Animated.ScrollView>
+    <Animated.View pointerEvents="none" style={[styles.topBar, { height: insets.top + 56, opacity: barOpacity }]}>
+      <Text numberOfLines={1} style={[styles.topBarTitle, { top: insets.top + 18 }]}>{recipe.name}</Text>
+    </Animated.View>
+    <View pointerEvents="box-none" style={[styles.floatingBar, { top: insets.top + 8 }]}>
+      <RoundButton icon={{ ios: "chevron.left", android: "arrow_back", web: "arrow_back" }} label="Back" onPress={() => leaveRecipeScreen()} />
+      <View style={styles.floatingRight}>
+        <RoundButton icon={{ ios: recipe.isFavorite ? "heart.fill" : "heart", android: recipe.isFavorite ? "favorite" : "favorite_border", web: recipe.isFavorite ? "favorite" : "favorite_border" }}
+          label={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"} selected={recipe.isFavorite}
+          tint={recipe.isFavorite ? colors.accent : colors.text} disabled={busy} onPress={() => void toggleFavorite()} />
+        <RoundButton icon={{ ios: "ellipsis", android: "more_horiz", web: "more_horiz" }} label="More recipe actions"
+          busy={deleting} disabled={busy} onPress={openMenu} />
+      </View>
+    </View>
+  </View>;
+}
+
+const HERO_HEIGHT = 280;
+
+function RoundButton({ icon, label, onPress, disabled = false, busy = false, selected, tint = colors.text }: {
+  icon: SymbolViewProps["name"]; label: string; onPress: () => void; disabled?: boolean; busy?: boolean; selected?: boolean; tint?: string;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy, selected }}
+    disabled={disabled || busy} hitSlop={4} onPress={onPress} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+    {busy ? <ActivityIndicator color={colors.danger} /> : <SymbolView name={icon} size={18} tintColor={tint} weight="semibold" />}
+  </Pressable>;
+}
+
+function Fact({ icon, text, strong = false }: { icon: SymbolViewProps["name"]; text: string; strong?: boolean }) {
+  return <View style={[styles.fact, strong && styles.factStrong]}>
+    <SymbolView name={icon} size={14} tintColor={colors.primary} />
+    <Text style={styles.factText}>{text}</Text>
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { flexGrow: 1, gap: 14, padding: 24 },
-  back: { alignSelf: "flex-start", paddingVertical: 6 },
-  backText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  loader: { marginTop: 24 },
-  message: { alignItems: "flex-start", gap: 12 },
-  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 16, lineHeight: 22 },
-  retry: { borderColor: "#35644f", borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
-  retryText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  body: { gap: 12 },
-  title: { color: "#244c38", fontFamily: serifFont, fontSize: 30, fontWeight: "700" },
-  summaryRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between" },
-  actions: { flexDirection: "row", gap: 8 },
-  actionButton: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 10, borderWidth: 1, height: 44, justifyContent: "center", width: 44 },
-  useRecipeActions: { gap: 8 },
-  planAction: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 48, paddingHorizontal: 14 },
-  planActionText: { color: "#ffffff", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  groceryAction: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#35644f", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 48, paddingHorizontal: 14 },
-  groceryActionText: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  groceryChoices: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, gap: 8, padding: 14 },
-  groceryChoicesTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  groceryChoice: { borderColor: "#d8e4d9", borderRadius: 9, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
-  groceryChoiceText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  groceryCancel: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: 8 },
-  groceryCancelText: { color: "#526354", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  disabledAction: { opacity: 0.5 },
-  meta: { color: "#3e5b48", fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
-  description: { color: "#465a4d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
-  cooked: { borderTopColor: "#dce3d7", borderTopWidth: 1, gap: 12, marginTop: 10, paddingTop: 18 },
-  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 24, fontWeight: "700", marginTop: 10 },
-  line: { color: "#263d2d", fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
-  ingredientRow: { gap: 2 },
-  availability: { color: "#35644f", fontFamily: sansFont, fontSize: 13, fontWeight: "600", paddingLeft: 14 },
-  partial: { color: "#8a6b2f" },
-  missing: { color: "#9b4f40" },
-  unknown: { color: "#69736b" },
+  screen: { flex: 1, backgroundColor: colors.background },
+  plainBar: { flexDirection: "row", paddingHorizontal: 16 },
+  loader: { marginTop: 40 },
+  message: { alignItems: "flex-start", gap: 12, padding: 24 },
+  error: { color: colors.danger, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  retry: { backgroundColor: colors.primarySoft, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  retryText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  topBar: {
+    backgroundColor: colors.background, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth,
+    left: 0, position: "absolute", right: 0, top: 0,
+  },
+  topBarTitle: { color: colors.text, fontFamily: sansFont, fontSize: 17, fontWeight: "700", left: 120, position: "absolute", right: 120, textAlign: "center" },
+  floatingBar: { flexDirection: "row", justifyContent: "space-between", left: 16, position: "absolute", right: 16 },
+  floatingRight: { flexDirection: "row", gap: 10 },
+  round: {
+    alignItems: "center", backgroundColor: "rgba(255, 255, 255, 0.94)", borderRadius: 20, height: 40, justifyContent: "center", width: 40,
+    shadowColor: "#000000", shadowOffset: { height: 2, width: 0 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+  },
+  pressed: { opacity: 0.75 },
+  sheet: { backgroundColor: colors.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, gap: 12, marginTop: -26, paddingHorizontal: 20, paddingTop: 22 },
+  eyebrow: { color: colors.accent, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase" },
+  title: { color: colors.text, fontFamily: serifFont, fontSize: 30, fontWeight: "700", lineHeight: 36, marginTop: -4 },
+  facts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  fact: { alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, flexDirection: "row", gap: 6, minHeight: 28, paddingHorizontal: 10 },
+  factStrong: { backgroundColor: colors.primarySoft },
+  factText: { color: colors.text, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  description: { color: colors.textMuted, fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
+  actions: { flexDirection: "row", gap: 10, marginTop: 4 },
+  primaryAction: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 14, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
+  primaryActionText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  secondaryAction: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 14, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
+  secondaryActionText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  sectionHeading: { alignItems: "baseline", flexDirection: "row", gap: 8, marginTop: 14 },
+  heading: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
+  stepsHeading: { marginBottom: 2, marginTop: 14 },
+  count: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  card: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 14 },
+  ingredient: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 10 },
+  ingredientDivider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  ingredientText: { flex: 1, gap: 2 },
+  ingredientName: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 21 },
+  amount: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600", maxWidth: "40%", textAlign: "right" },
+  note: { fontFamily: sansFont, fontSize: 13, lineHeight: 17 },
+  dot: { borderRadius: 4, height: 8, width: 8 },
+  dotPending: { backgroundColor: colors.border },
+  step: { flexDirection: "row", gap: 8 },
+  // Wide enough for "10." so step text lines up.
+  stepNumber: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontVariant: ["tabular-nums"], fontWeight: "700", lineHeight: 25, minWidth: 26 },
+  stepText: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, lineHeight: 25 },
+  cookedCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 6, marginTop: 18, padding: 16 },
+  cookedTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
+  cookedBody: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, marginBottom: 6 },
+});
+
+const dotStyles = StyleSheet.create({
+  full: { backgroundColor: colors.primary },
+  partial: { backgroundColor: colors.warning },
+  missing: { backgroundColor: colors.danger },
+  unknown: { backgroundColor: colors.textMuted },
+});
+
+const noteStyles = StyleSheet.create({
+  full: { color: colors.primary },
+  partial: { color: colors.warning },
+  missing: { color: colors.danger },
+  unknown: { color: colors.textMuted },
 });

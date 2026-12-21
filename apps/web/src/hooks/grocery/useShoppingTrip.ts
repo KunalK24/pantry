@@ -24,28 +24,21 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
   const [tripError, setTripError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  /** Save a tick, using the latest list if someone else changed it and there are no edits to lose. */
+  /** Save a tick. With no unsaved edits it lands on the latest list, even if another device changed it. */
   async function saveCheck(item: GroceryItem, checked: boolean, saved: GroceryList): Promise<"saved" | "replaced"> {
-    try {
+    if (editor.isDirty) {
+      // Unsaved edits are based on this revision, so the tick must not skip past other changes.
       const { revision } = await saveGroceryCheck(listId, item.lineKey, checked, saved.revision);
       editor.confirmCheck(item.lineKey, checked, revision);
       return "saved";
-    } catch (error) {
-      if (!isConflict(error) || editor.isDirty) {
-        throw error;
-      }
-      const latest = await fetchGroceryList(listId);
-      if (!latest.items.some((candidate) => candidate.lineKey === item.lineKey && !candidate.dismissed)) {
-        throw error;
-      }
-      const { revision } = await saveGroceryCheck(listId, item.lineKey, checked, latest.revision);
-      await editor.adoptList({
-        ...latest,
-        revision,
-        items: latest.items.map((candidate) => candidate.lineKey === item.lineKey ? { ...candidate, checked } : candidate),
-      });
-      return "replaced";
     }
+    const result = await saveGroceryCheck(listId, item.lineKey, checked);
+    if (!result.list || result.revision === saved.revision + 1) {
+      editor.confirmCheck(item.lineKey, checked, result.revision);
+      return "saved";
+    }
+    await editor.adoptList(result.list);
+    return "replaced";
   }
 
   /** A lost response may still have been saved, so look before asking for another try. */

@@ -1,13 +1,16 @@
 import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@pantry/shared/recipe";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import { leaveRecipeScreen } from "@/navigation/back";
 import RecipeCoverEditor from "@/components/RecipeCoverEditor";
+import { AddRowButton, Banner, ChipGroup, Field, FormSection, IconButton, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
 import type { RecipeEditorDraft, RecipeImportDraft } from "@/recipes/import";
+import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
 type IngredientDraft = {
@@ -139,129 +142,128 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
     }
   }
 
+  function moveStep(id: number, change: -1 | 1) {
+    setSteps((current) => {
+      const position = current.findIndex((item) => item.id === id);
+      const target = position + change;
+      if (position < 0 || target < 0 || target >= current.length) return current;
+      const reordered = [...current];
+      [reordered[position], reordered[target]] = [reordered[target], reordered[position]];
+      return reordered;
+    });
+  }
+
+  const blocked = saving || coverBusy;
+  const left = onBack
+    ? { label: "Back", accessibilityLabel: "Back to import source", onPress: onBack, disabled: blocked }
+    : initialRecipe
+      ? { label: "Cancel", accessibilityLabel: "Cancel editing", disabled: blocked,
+        onPress: () => router.dismissTo({ pathname: "/recipes/[id]", params: { id: initialRecipe.id } }) }
+      : { label: "Cancel", accessibilityLabel: "Close new recipe", onPress: () => leaveRecipeScreen() };
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {onBack ? <Pressable accessibilityRole="button" disabled={saving || coverBusy} onPress={onBack} style={styles.back}>
-          <Text style={styles.link}>← Import source</Text>
-        </Pressable> : initialRecipe ? <Pressable accessibilityRole="button" disabled={saving || coverBusy}
-          onPress={() => router.dismissTo({ pathname: "/recipes/[id]", params: { id: initialRecipe.id } })} style={styles.back}>
-          <Text style={styles.link}>← Recipe</Text>
-        </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel="Close new recipe" onPress={() => router.dismissTo("/recipes")} style={styles.back}>
-          <Text style={styles.link}>Done</Text>
-        </Pressable>}
-        <Text style={styles.title}>{initialRecipe ? "Edit recipe" : importDraft ? "Review imported recipe" : "New recipe"}</Text>
-        {importDraft ? <Text style={styles.label}>Check every field before saving. The imported recipe stays a draft until you save it.</Text> : null}
-        {importNeedsInput ? <Text style={styles.label}>The video left out some recipe details. Fill in blank fields before saving; no amounts or steps were guessed.</Text> : null}
-        {imageCandidateAvailable ? <Text style={styles.label}>A source image was found but will not be saved with this recipe.</Text> : null}
-        <Text style={styles.heading}>Basics</Text>
-        <View style={styles.section}>
-        <Text style={styles.label}>Name</Text>
-        <TextInput accessibilityLabel="Recipe name" editable={!saving} maxLength={200} onChangeText={(value) => { setName(value); setError(null); }} style={styles.input} value={name} />
-        <Text style={styles.label}>Description (optional)</Text>
-        <TextInput accessibilityLabel="Recipe description" editable={!saving} maxLength={2000} multiline onChangeText={setDescription} style={[styles.input, styles.multiline]} value={description} />
-        <Text style={styles.label}>Meal type (optional)</Text>
-        <View style={styles.choices}>
-          {[null, ...mealTypes].map((option) => (
-            <Pressable key={option ?? "none"} accessibilityRole="button" accessibilityState={{ selected: mealType === option }} disabled={saving}
-              onPress={() => setMealType(option)} style={[styles.choice, mealType === option && styles.selectedChoice]}>
-              <Text style={mealType === option ? styles.selectedChoiceText : styles.choiceText}>{option ? option[0].toUpperCase() + option.slice(1) : "Not set"}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.label}>Time in minutes (optional)</Text>
-        <TextInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime} style={styles.input} value={time} />
-        <Text style={styles.label}>Servings this recipe makes (optional)</Text>
-        <TextInput accessibilityLabel="Recipe servings" editable={!saving} keyboardType="number-pad" onChangeText={(value) => { setServings(value); setError(null); }} placeholder="Leave blank for one full recipe batch" style={styles.input} value={servings} />
-        </View>
+    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
+      <SheetHeader title={initialRecipe ? "Edit recipe" : importDraft ? "Review recipe" : "New recipe"} left={left}
+        right={{ label: "Save", accessibilityLabel: initialRecipe ? "Save changes" : "Save recipe", onPress: () => void save(),
+          busy: saving, disabled: coverBusy || coverSelected }} />
+      {error || coverSelected ? <View style={styles.banners}>
+        {coverSelected ? <Banner tone="info">Save or discard the selected cover photo before saving recipe changes.</Banner> : null}
+        {error ? <Banner>{error}</Banner> : null}
+      </View> : null}
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+        {importDraft ? <Banner tone="info">Check every field before saving. The imported recipe stays a draft until you save it.</Banner> : null}
+        {importNeedsInput ? <Banner tone="info">The video left out some recipe details. Fill in blank fields before saving; no amounts or steps were guessed.</Banner> : null}
+        {imageCandidateAvailable ? <Banner tone="info">A source image was found but will not be saved with this recipe.</Banner> : null}
+
+        <FormSection>
+          <TextInput accessibilityLabel="Recipe name" editable={!saving} maxLength={200} multiline submitBehavior="blurAndSubmit"
+            onChangeText={(value) => { setName(value.replace(/\n/g, " ")); setError(null); }} placeholder="Recipe name"
+            placeholderTextColor={placeholderColor} style={styles.nameInput} value={name} />
+          <View style={formStyles.divider} />
+          <TextInput accessibilityLabel="Recipe description" editable={!saving} maxLength={2000} multiline onChangeText={setDescription}
+            placeholder="A short description (optional)" placeholderTextColor={placeholderColor} style={styles.descriptionInput} value={description} />
+        </FormSection>
+
+        <FormSection title="Details" hint="Leave servings blank if the recipe makes one full batch.">
+          <Field label="Meal type">
+            <ChipGroup options={[null, ...mealTypes]} value={mealType} disabled={saving} onChange={setMealType}
+              labelFor={(option) => option ? option[0].toUpperCase() + option.slice(1) : "Not set"} />
+          </Field>
+          <View style={formStyles.row}>
+            <Field label="Time (minutes)" style={formStyles.grow}>
+              <TextInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime}
+                placeholder="Optional" placeholderTextColor={placeholderColor} style={formStyles.input} value={time} />
+            </Field>
+            <Field label="Servings" style={formStyles.grow}>
+              <TextInput accessibilityLabel="Recipe servings" editable={!saving} keyboardType="number-pad"
+                onChangeText={(value) => { setServings(value); setError(null); }} placeholder="Optional" placeholderTextColor={placeholderColor}
+                style={formStyles.input} value={servings} />
+            </Field>
+          </View>
+        </FormSection>
+
         {initialRecipe ? <RecipeCoverEditor recipe={initialRecipe} token={session.token}
           onBusyChange={setCoverBusy} onSelectionChange={setCoverSelected} /> : null}
-        <Text style={styles.heading}>Ingredients</Text>
-        <Text style={styles.sectionHint}>Add each ingredient with its quantity.</Text>
-        {ingredients.map((item, index) => (
-          <View key={item.id} style={styles.group}>
-            <Text style={styles.groupTitle}>Ingredient {index + 1}</Text>
-            <TextInput accessibilityLabel={`Ingredient ${index + 1} name`} editable={!saving} maxLength={200} onChangeText={(value) => updateIngredient(item.id, "name", value)} placeholder="Name" style={styles.input} value={item.name} />
-            <View style={styles.row}>
-              <TextInput accessibilityLabel={`Ingredient ${index + 1} quantity`} editable={!saving} maxLength={100} onChangeText={(value) => updateIngredient(item.id, "quantity", value)} placeholder="Quantity" style={[styles.input, styles.half]} value={item.quantity} />
-              <TextInput accessibilityLabel={`Ingredient ${index + 1} unit`} editable={!saving} maxLength={100} onChangeText={(value) => updateIngredient(item.id, "unit", value)} placeholder="Unit (optional)" style={[styles.input, styles.half]} value={item.unit} />
+
+        <FormSection title="Ingredients" hint="Every ingredient needs an amount. The unit is optional.">
+          {ingredients.map((item, index) => (
+            <View key={item.id} style={styles.ingredientRow}>
+              <TextInput accessibilityLabel={`Ingredient ${index + 1} quantity`} editable={!saving} maxLength={100}
+                onChangeText={(value) => updateIngredient(item.id, "quantity", value)} placeholder="Qty" placeholderTextColor={placeholderColor}
+                style={[formStyles.input, styles.quantity]} value={item.quantity} />
+              <TextInput accessibilityLabel={`Ingredient ${index + 1} unit`} autoCapitalize="none" editable={!saving} maxLength={100}
+                onChangeText={(value) => updateIngredient(item.id, "unit", value)} placeholder="Unit" placeholderTextColor={placeholderColor}
+                style={[formStyles.input, styles.unit]} value={item.unit} />
+              <TextInput accessibilityLabel={`Ingredient ${index + 1} name`} editable={!saving} maxLength={200}
+                onChangeText={(value) => updateIngredient(item.id, "name", value)} placeholder="Ingredient" placeholderTextColor={placeholderColor}
+                style={[formStyles.input, formStyles.grow]} value={item.name} />
+              <IconButton icon={{ ios: "minus.circle.fill", android: "remove_circle", web: "remove_circle" }} label={`Remove ingredient ${index + 1}`}
+                tone="danger" disabled={saving || ingredients.length <= 1}
+                onPress={() => setIngredients((current) => current.filter((row) => row.id !== item.id))} />
             </View>
-            {ingredients.length > 1 ? <Pressable accessibilityRole="button" disabled={saving} onPress={() => setIngredients((current) => current.filter((row) => row.id !== item.id))}><Text style={styles.remove}>Remove ingredient</Text></Pressable> : null}
-          </View>
-        ))}
-        <Pressable accessibilityRole="button" disabled={saving || ingredients.length >= 100} onPress={() => setIngredients((current) => [...current, emptyIngredient(nextId.current++)])} style={styles.secondary}><Text style={styles.link}>Add ingredient</Text></Pressable>
-        <Text style={styles.heading}>Instructions</Text>
-        <Text style={styles.sectionHint}>Put one step in each field.</Text>
-        {steps.map((step, index) => (
-          <View key={step.id} style={styles.group}>
-            <Text style={styles.groupTitle}>Step {index + 1}</Text>
-            <TextInput accessibilityLabel={`Step ${index + 1} instructions`} editable={!saving} maxLength={20000} multiline
-              onChangeText={(value) => setSteps((current) => current.map((item) => item.id === step.id ? { ...item, text: value } : item))}
-              style={[styles.input, styles.steps]} value={step.text} />
-            <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Move step ${index + 1} up`} disabled={saving || index === 0}
-                onPress={() => setSteps((current) => {
-                  const position = current.findIndex((item) => item.id === step.id);
-                  if (position <= 0) return current;
-                  const reordered = [...current];
-                  [reordered[position - 1], reordered[position]] = [reordered[position], reordered[position - 1]];
-                  return reordered;
-                })} style={styles.secondary}><Text style={styles.link}>Move up</Text></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Move step ${index + 1} down`} disabled={saving || index === steps.length - 1}
-                onPress={() => setSteps((current) => {
-                  const position = current.findIndex((item) => item.id === step.id);
-                  if (position < 0 || position >= current.length - 1) return current;
-                  const reordered = [...current];
-                  [reordered[position], reordered[position + 1]] = [reordered[position + 1], reordered[position]];
-                  return reordered;
-                })} style={styles.secondary}><Text style={styles.link}>Move down</Text></Pressable>
+          ))}
+          <AddRowButton label="Add ingredient" disabled={saving || ingredients.length >= 100}
+            onPress={() => setIngredients((current) => [...current, emptyIngredient(nextId.current++)])} />
+        </FormSection>
+
+        <FormSection title="Steps">
+          {steps.map((step, index) => (
+            <View key={step.id} style={styles.stepRow}>
+              <View style={styles.stepNumber}><Text style={styles.stepNumberText}>{index + 1}</Text></View>
+              <TextInput accessibilityLabel={`Step ${index + 1} instructions`} editable={!saving} maxLength={20000} multiline
+                onChangeText={(value) => setSteps((current) => current.map((item) => item.id === step.id ? { ...item, text: value } : item))}
+                placeholder="Describe this step" placeholderTextColor={placeholderColor} style={[formStyles.input, styles.stepInput]} value={step.text} />
+              <View style={styles.stepTools}>
+                <IconButton icon={{ ios: "chevron.up", android: "keyboard_arrow_up", web: "keyboard_arrow_up" }} label={`Move step ${index + 1} up`}
+                  disabled={saving || index === 0} onPress={() => moveStep(step.id, -1)} />
+                <IconButton icon={{ ios: "chevron.down", android: "keyboard_arrow_down", web: "keyboard_arrow_down" }} label={`Move step ${index + 1} down`}
+                  disabled={saving || index === steps.length - 1} onPress={() => moveStep(step.id, 1)} />
+                <IconButton icon={{ ios: "minus.circle.fill", android: "remove_circle", web: "remove_circle" }} label={`Remove step ${index + 1}`}
+                  tone="danger" disabled={saving || steps.length <= 1}
+                  onPress={() => setSteps((current) => current.filter((item) => item.id !== step.id))} />
+              </View>
             </View>
-            {steps.length > 1 ? <Pressable accessibilityRole="button" disabled={saving} onPress={() => setSteps((current) => current.filter((item) => item.id !== step.id))}><Text style={styles.remove}>Remove step</Text></Pressable> : null}
-          </View>
-        ))}
-        <Pressable accessibilityRole="button" disabled={saving || steps.length >= 100}
-          onPress={() => setSteps((current) => [...current, { id: nextStepId.current++, text: "" }])} style={styles.secondary}>
-          <Text style={styles.link}>Add step</Text>
-        </Pressable>
+          ))}
+          <AddRowButton label="Add step" disabled={saving || steps.length >= 100}
+            onPress={() => setSteps((current) => [...current, { id: nextStepId.current++, text: "" }])} />
+        </FormSection>
       </ScrollView>
-      <View style={styles.footer}>
-        {coverSelected ? <Text style={styles.sectionHint}>Save or discard the selected cover photo before saving recipe changes.</Text> : null}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={saving || coverBusy || coverSelected} onPress={() => void save()} style={[styles.save, (coverBusy || coverSelected) && styles.disabled]}>
-          {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>{initialRecipe ? "Save changes" : "Save recipe"}</Text>}
-        </Pressable>
-      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f7f6f1" },
-  content: { gap: 10, padding: 20, paddingBottom: 32 },
-  section: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 8, padding: 14 },
-  sectionHint: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
-  footer: { backgroundColor: "#f7f6f1", borderTopColor: "#d8e4d9", borderTopWidth: 1, gap: 8, paddingHorizontal: 20, paddingVertical: 10 },
-  back: { alignSelf: "flex-start", paddingVertical: 8 },
-  link: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  title: { color: "#244c38", fontFamily: serifFont, fontSize: 32, fontWeight: "700" },
-  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 22, fontWeight: "700", marginTop: 16 },
-  label: { color: "#244c38", fontFamily: sansFont, fontSize: 15, fontWeight: "600", marginTop: 6 },
-  input: { backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, color: "#1e3325", fontFamily: sansFont, fontSize: 16, minHeight: 46, paddingHorizontal: 12, paddingVertical: 10 },
-  multiline: { minHeight: 82, textAlignVertical: "top" },
-  steps: { minHeight: 150, textAlignVertical: "top" },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { borderColor: "#aebfb0", borderRadius: 20, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
-  selectedChoice: { backgroundColor: "#35644f", borderColor: "#35644f" },
-  choiceText: { color: "#35644f" },
-  selectedChoiceText: { color: "#ffffff" },
-  group: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 10, borderWidth: 1, gap: 8, padding: 12 },
-  groupTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  row: { flexDirection: "row", gap: 8 },
-  half: { flex: 1 },
-  remove: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, paddingVertical: 6 },
-  secondary: { alignSelf: "flex-start", borderColor: "#35644f", borderRadius: 9, borderWidth: 1, padding: 10 },
-  error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, minHeight: 48, justifyContent: "center", padding: 12 },
-  disabled: { opacity: 0.55 },
-  saveText: { color: "#ffffff", fontFamily: sansFont, fontSize: 17, fontWeight: "700" },
+  screen: { flex: 1, backgroundColor: colors.background },
+  banners: { gap: 8, paddingBottom: 8, paddingHorizontal: 16 },
+  content: { gap: 20, padding: 16, paddingBottom: 48 },
+  nameInput: { color: colors.text, fontFamily: serifFont, fontSize: 24, fontWeight: "700", minHeight: 36, paddingVertical: 0 },
+  descriptionInput: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 22, minHeight: 44, paddingVertical: 0, textAlignVertical: "top" },
+  ingredientRow: { alignItems: "center", flexDirection: "row", gap: 6 },
+  quantity: { paddingHorizontal: 8, textAlign: "center", width: 58 },
+  unit: { paddingHorizontal: 8, width: 72 },
+  stepRow: { alignItems: "flex-start", flexDirection: "row", gap: 8 },
+  stepNumber: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 13, height: 26, justifyContent: "center", marginTop: 9, width: 26 },
+  stepNumberText: { color: colors.primary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
+  stepInput: { flex: 1, lineHeight: 22, minHeight: 96, textAlignVertical: "top" },
+  stepTools: { alignItems: "center" },
 });

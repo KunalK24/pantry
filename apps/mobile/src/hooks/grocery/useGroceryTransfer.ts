@@ -1,12 +1,23 @@
 import { isGroceryListResponse, isGroceryTransferResponse, shownGroceryQuantity, shownGroceryUnit } from "@pantry/shared/grocery";
-import { isPantryResponse, type PantryItem, type PantryLocation } from "@pantry/shared/pantry";
-import { useState } from "react";
+import { isPantryResponse, type PantryItem } from "@pantry/shared/pantry";
+import * as ImagePicker from "expo-image-picker";
+import { useRef, useState } from "react";
 import { Alert } from "react-native";
 
 import { ApiError, getJson, postJson } from "@/api/client";
 import { listPath } from "@/grocery/api";
+import { matchPhotoAmounts } from "@/grocery/photo-amounts";
 import type { GroceryListApi } from "@/hooks/grocery/useGroceryList";
+import { prepareImportPhoto } from "@/images/photo";
+import { isPantryExtractionResponse } from "@/pantry/extraction";
 import { isValidPantryDate } from "@/pantry/item";
+
+const PHOTO_TIMEOUT_MS = 100_000;
+
+function list(names: string[]) {
+  if (names.length > 3) return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
+}
 
 export type TransferDraft = {
   lineKey: string;
@@ -14,7 +25,8 @@ export type TransferDraft = {
   name: string;
   quantity: string;
   unit: string;
-  location: PantryLocation | null;
+  /** Any place up to 60 characters, like the pantry form. */
+  location: string | null;
   expiresOn: string;
   action: "create" | "merge";
   pantryItemId: string | null;
@@ -26,30 +38,94 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const photoRef = useRef(false);
 
-  function openReview() {
+  const [loading, setLoading] = useState(false);
+
+  /**
+   * Opens the review straight away, then fills it in. Saving the last ticks and loading the pantry
+   * run side by side, since on a slow connection each can take a few seconds.
+   */
+  async function openReview() {
+    if (groceries.busy) { groceries.setError("Still saving your last change. Try again in a moment."); return false; }
     setError(null);
-    return groceries.runChange(async () => {
+    setPhotoNote(null);
+    setDrafts([]);
+    setLoading(true);
+    setIsOpen(true);
+    const opened = await groceries.runChange(async () => {
+      const pantryRequest = getJson("/api/pantry-items", isPantryResponse, token, true);
+      // Settling can fail first; the pantry request's own failure is reported below.
+      pantryRequest.catch(() => undefined);
       const current = await groceries.settleChecks();
       const eligible = current?.items.filter((item) => item.checked && !item.dismissed && !item.transferred && item.purchaseInstanceId) ?? [];
       if (!eligible.length) return false;
-      setPantryItems((await getJson("/api/pantry-items", isPantryResponse, token, true)).items);
+      setPantryItems((await pantryRequest).items);
       setDrafts(eligible.map((item) => ({
         lineKey: item.lineKey, purchaseInstanceId: item.purchaseInstanceId!, name: item.name,
         quantity: shownGroceryQuantity(item), unit: shownGroceryUnit(item), location: null, expiresOn: "",
         action: "create", pantryItemId: null,
       })));
-      setIsOpen(true);
       return true;
     }, (caught) => {
       if (caught instanceof ApiError && caught.status === 401) onUnauthorized();
       else groceries.setError(caught instanceof Error ? caught.message : "Unable to load pantry items for review.");
     });
+    setLoading(false);
+    // Errors show on the list, so the sheet gets out of the way.
+    if (!opened) setIsOpen(false);
+    return opened;
   }
 
   function updateDraft(lineKey: string, update: Partial<TransferDraft>) {
     setDrafts((current) => current.map((draft) => draft.lineKey === lineKey ? { ...draft, ...update } : draft));
     setError(null);
+  }
+
+  /** Reads amounts from a photo of the groceries and fills them in for the items it recognises. */
+  async function fillFromPhoto(source: "camera" | "library") {
+    if (photoRef.current) return;
+    photoRef.current = true;
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      if (source === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        setError("Allow camera access in Settings to take a photo of your groceries.");
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
+      const picked = source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = picked.canceled ? null : picked.assets[0];
+      if (!asset) return;
+      const photo = await prepareImportPhoto(asset.uri, asset.width, asset.height);
+      const result = await postJson("/api/pantry-extractions", { type: "image", image: { mimeType: "image/jpeg", data: photo.data } },
+        isPantryExtractionResponse, token, PHOTO_TIMEOUT_MS);
+      const { amounts, seenWithoutAmount, notOnTrip } = matchPhotoAmounts(drafts, result.draft.items);
+      const filled = new Map(amounts.map((amount) => [amount.lineKey, amount]));
+      // A new unit is a different lot, so it no longer adds to a matching pantry item.
+      setDrafts((current) => current.map((draft) => {
+        const amount = filled.get(draft.lineKey);
+        if (!amount) return draft;
+        const sameUnit = amount.unit.toLocaleLowerCase() === draft.unit.trim().toLocaleLowerCase();
+        return { ...draft, quantity: amount.quantity, unit: amount.unit,
+          ...(sameUnit ? {} : { action: "create" as const, pantryItemId: null }) };
+      }));
+      const names = (keys: string[]) => drafts.filter((draft) => keys.includes(draft.lineKey)).map((draft) => draft.name);
+      setPhotoNote([
+        amounts.length ? `Filled in amounts for ${list(names(amounts.map((amount) => amount.lineKey)))}.`
+          : "No amounts could be read for items on this trip.",
+        seenWithoutAmount.length ? `Couldn’t count ${list(names(seenWithoutAmount))}.` : null,
+        notOnTrip.length ? `Not on this trip: ${list(notOnTrip)}.` : null,
+      ].filter(Boolean).join(" "));
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) { onUnauthorized(); return; }
+      setError(caught instanceof Error ? caught.message : "Unable to read this photo. Try again.");
+    } finally {
+      photoRef.current = false;
+      setPhotoBusy(false);
+    }
   }
 
   async function confirm() {
@@ -103,7 +179,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
     ]);
   }
 
-  return { isOpen, drafts, pantryItems, error, openReview, updateDraft, confirm, close: () => setIsOpen(false), startNewTrip };
+  return { isOpen, loading, drafts, pantryItems, error, photoBusy, photoNote, fillFromPhoto, openReview, updateDraft, confirm, close: () => setIsOpen(false), startNewTrip };
 }
 
 export type GroceryTransferApi = ReturnType<typeof useGroceryTransfer>;

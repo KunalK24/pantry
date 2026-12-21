@@ -98,10 +98,16 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
     saveCheck: async (lineKey, checked) => {
       const current = currentListRef.current;
       if (!current) throw new Error("This grocery list is no longer open.");
+      // No revision: the server applies the tick on top of other shoppers' ticks.
       const result = await patchJson(`${listPath(current.id)}/items/${encodeURIComponent(lineKey)}`,
-        { checked, expectedRevision: current.revision }, isGroceryItemCheck, token);
+        { checked }, isGroceryItemCheck, token);
       const latest = currentListRef.current;
       if (latest?.id !== current.id) return;
+      if (result.list && result.revision !== latest.revision + 1) {
+        setList(result.list);
+        void refreshPreview(result.list);
+        return;
+      }
       setList({
         ...latest,
         revision: result.revision,

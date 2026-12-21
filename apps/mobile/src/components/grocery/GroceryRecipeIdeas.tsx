@@ -11,7 +11,7 @@ const coveredCount = (idea: GroceryRecommendation) => idea.pantryCoveredNames.le
 const coverage = (idea: GroceryRecommendation) => coveredCount(idea) / Math.max(idea.total, 1);
 
 /** Recipes that mostly use what is in the pantry or already on the list. */
-export default function GroceryRecipeIdeas({ recommendations, loading, error, disabled, pendingSourceKey, token, onAdd }: {
+export default function GroceryRecipeIdeas({ recommendations, loading, error, disabled, pendingSourceKey, token, onAdd, alwaysOpen = false }: {
   recommendations: GroceryRecommendation[];
   loading: boolean;
   error: string | null;
@@ -19,18 +19,21 @@ export default function GroceryRecipeIdeas({ recommendations, loading, error, di
   pendingSourceKey: string | null;
   token: string;
   onAdd: (recipeId: string) => void;
+  /** Shows the ideas without the toggle, as on their own page. */
+  alwaysOpen?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setExpanded] = useState(false);
+  const expanded = alwaysOpen || open;
   const [showAll, setShowAll] = useState(false);
   const ideas = [...recommendations].sort((a, b) => coverage(b) - coverage(a) || a.missingNames.length - b.missingNames.length);
   const close = ideas.filter((idea) => coverage(idea) >= 0.5);
   const visible = showAll ? ideas : close.slice(0, CLOSE_COUNT);
 
   return <>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded((current) => !current)} style={styles.ideasToggle}>
+    {alwaysOpen ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded((current) => !current)} style={styles.ideasToggle}>
       <Text style={styles.secondaryText}>Recipe Ideas{ideas.length > 0 ? ` (${ideas.length})` : ""}</Text>
       <Text style={[styles.chevron, expanded && styles.expandedChevron]}>›</Text>
-    </Pressable>
+    </Pressable>}
     {expanded ? <View style={close.length > 0 || showAll ? styles.recommendationsCard : styles.recommendationsSummary}>
       <Text style={styles.recommendationsTitle}>{showAll ? "More recipe ideas" : "Good pantry matches"}</Text>
       <Text style={styles.muted}>{loading ? "Looking for recipes that fit your list…" : close.length > 0

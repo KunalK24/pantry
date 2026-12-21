@@ -1,80 +1,74 @@
-import { isManualGroceryItem, MAX_GROCERY_ITEMS, type GroceryItem } from "@pantry/shared/grocery";
-import { useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { isManualGroceryItem, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES, type GroceryItem } from "@pantry/shared/grocery";
+import { SymbolView } from "expo-symbols";
+import { useState } from "react";
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useAuth, type Session } from "@/auth/session";
-import GroceryBuildView from "@/components/grocery/GroceryBuildView";
+import { showActionMenu, type MenuOption } from "@/components/actionMenu";
+import { useTabBarSpace, useTabBarTop } from "@/components/FloatingTabBar";
+import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import GroceryItemForm, { type ItemFields } from "@/components/grocery/GroceryItemForm";
-import GroceryListHeader from "@/components/grocery/GroceryListHeader";
+import GroceryListPicker from "@/components/grocery/GroceryListPicker";
 import GroceryNameDialog from "@/components/grocery/GroceryNameDialog";
 import GroceryPlanSection from "@/components/grocery/GroceryPlanSection";
+import GroceryRecipeIdeas from "@/components/grocery/GroceryRecipeIdeas";
 import GroceryRecipeSection from "@/components/grocery/GroceryRecipeSection";
-import GroceryShopView, { type BuildSection } from "@/components/grocery/GroceryShopView";
-import { styles } from "@/components/grocery/styles";
+import GroceryShopView, { type AddSource } from "@/components/grocery/GroceryShopView";
+import { styles as groceryStyles } from "@/components/grocery/styles";
 import GroceryTransferSheet from "@/components/grocery/GroceryTransferSheet";
+import { Banner, SheetHeader } from "@/components/ui/form";
+import { confirmExport } from "@/grocery/export";
 import { useGroceryList, type SourceChange } from "@/hooks/grocery/useGroceryList";
 import { useGroceryTransfer } from "@/hooks/grocery/useGroceryTransfer";
 import { useGroceryUndo } from "@/hooks/grocery/useGroceryUndo";
 import { formatDayLabel, isWeekStart } from "@/meal-planner/plan";
+import { colors } from "@/theme/colors";
+import { sansFont, serifFont } from "@/theme/typography";
 
-const sectionCopy: Record<BuildSection, { title: string; hint: string }> = {
-  plan: { title: "Add meal plan", hint: "Review the selected week, then add its meals to this grocery list." },
-  recipes: { title: "Add recipes", hint: "Choose recipes and adjust how many full recipe batches to add." },
-  manual: { title: "Add manual item", hint: "Add an item with your own quantity and unit." },
+type PageSource = Exclude<AddSource, "manual">;
+const pageCopy: Record<PageSource, { title: string; hint: string }> = {
+  plan: { title: "From your plan", hint: "Pick a week, then add its meals to this list." },
+  recipes: { title: "From recipes", hint: "Choose recipes and how many batches of each to buy for." },
+  ideas: { title: "Recipe ideas", hint: "Recipes that mostly use what is in your pantry or already on this list." },
 };
 
 export default function GroceryListScreen({ session, initialWeekStart, initialRecipeId, initialListId }: {
   session: Session; initialWeekStart?: string; initialRecipeId?: string; initialListId?: string;
 }) {
   const { clearSession } = useAuth();
+  const tabBarSpace = useTabBarSpace();
+  const tabBarTop = useTabBarTop();
   const { token } = session;
   const groceries = useGroceryList({ token, initialListId, onUnauthorized: clearSession });
   const transfer = useGroceryTransfer(groceries, { token, onUnauthorized: clearSession });
   const undo = useGroceryUndo(groceries, token);
-  const { list, busy, conflict, error, setError } = groceries;
+  const { list, lists, busy, conflict, error, setError } = groceries;
   const handoffWeek = initialWeekStart && isWeekStart(initialWeekStart) ? initialWeekStart : undefined;
-  const firstView = initialRecipeId || handoffWeek ? "build" : "shop";
-  const [view, setView] = useState<"shop" | "build">(firstView);
-  const [section, setSection] = useState<BuildSection | null>(initialRecipeId ? "recipes" : handoffWeek ? "plan" : null);
-  const [justImportedWeek, setJustImportedWeek] = useState(false);
+  const [page, setPage] = useState<PageSource | null>(initialRecipeId ? "recipes" : null);
+  const [showHandoff, setShowHandoff] = useState(Boolean(handoffWeek));
+  const [notice, setNotice] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<"create" | "rename" | null>(null);
   /** The item being edited, or "new" while adding one. */
   const [sheetItem, setSheetItem] = useState<GroceryItem | "new" | null>(null);
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const disabled = busy || conflict;
+  const loading = groceries.loadingLists || groceries.loadingDetail;
   const handoffWeekLabel = handoffWeek ? formatDayLabel(handoffWeek, 0).replace(/^\w+, /, "") : null;
-
-  function showView(next: "shop" | "build") {
-    setView(next);
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-    if (next === "build" && view !== "build") groceries.refreshPreview();
-  }
-
-  function showNewList() {
-    setView(firstView);
-    setJustImportedWeek(false);
-    if (handoffWeek) setSection("plan");
-  }
+  const items = list?.items.filter((item) => !item.dismissed) ?? [];
+  const inCart = items.filter((item) => item.checked);
+  const transferable = inCart.filter((item) => !item.transferred && item.purchaseInstanceId);
 
   async function openList(id: string) {
-    const opened = await groceries.openList(id);
-    if (opened) showNewList();
-    return opened;
+    setNotice(null);
+    return groceries.openList(id);
   }
 
   async function submitName(name: string, showError: (message: string) => void) {
     if (nameDialog === "rename") return groceries.renameList(name, showError);
-    const created = await groceries.createList(name, showError);
-    if (created) showNewList();
-    return created;
+    setNotice(null);
+    return groceries.createList(name, showError);
   }
 
-  async function changeSources(change: SourceChange) {
-    const saved = await groceries.changeSources(change);
-    if (saved) setJustImportedWeek(false);
-    return saved;
-  }
+  const changeSources = (change: SourceChange) => groceries.changeSources(change);
 
   const addRecipe = (recipeId: string) => changeSources({
     key: `recipe:${recipeId}`,
@@ -92,25 +86,22 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   });
 
   async function saveItem({ name, quantity, unit }: ItemFields) {
-    if (!list) return;
+    if (!list || sheetItem === null) return;
     if (!name) { setError("Enter an item name."); return; }
-    let items: GroceryItem[];
-    if (sheetItem === null || sheetItem === "new") {
+    let next: GroceryItem[];
+    if (sheetItem === "new") {
       if (list.items.length >= MAX_GROCERY_ITEMS) { setError("A grocery list can hold at most 1,000 items."); return; }
-      items = [...list.items, {
+      next = [...list.items, {
         lineKey: `custom:${Date.now()}:${Math.random().toString(36).slice(2)}`,
         name, baseQuantity: quantity, baseUnit: unit,
         quantityOverride: null, unitOverride: null, checked: false, dismissed: false, pantryItemId: null,
       }];
     } else {
-      items = list.items.map((item) => item.lineKey !== sheetItem.lineKey ? item : isManualGroceryItem(item)
+      next = list.items.map((item) => item.lineKey !== sheetItem.lineKey ? item : isManualGroceryItem(item)
         ? { ...item, name, baseQuantity: quantity, baseUnit: unit, quantityOverride: null, unitOverride: null }
         : { ...item, quantityOverride: quantity === item.baseQuantity ? null : quantity, unitOverride: unit === item.baseUnit ? null : unit });
     }
-    if (await groceries.saveItems(items)) {
-      setSheetItem(null);
-      setSection(null);
-    }
+    if (await groceries.saveItems(next)) setSheetItem(null);
   }
 
   function openSheet(item: GroceryItem | "new") {
@@ -119,55 +110,76 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     setSheetItem(item);
   }
 
-  function openSection(next: BuildSection) {
+  function openAdd(source: AddSource) {
+    if (disabled) return;
     setError(null);
-    setSection(next);
+    setNotice(null);
+    if (source === "manual") { openSheet("new"); return; }
+    if (source === "ideas") groceries.refreshPreview();
+    setPage(source);
+  }
+
+  function showAddMenu() {
+    showActionMenu(list ? `Add to ${list.name}` : undefined, [
+      { label: "Add an item", onPress: () => openAdd("manual") },
+      { label: "From this week's plan", onPress: () => openAdd("plan") },
+      { label: "From recipes", onPress: () => openAdd("recipes") },
+      ...(list && list.recipes.length < MAX_GROCERY_RECIPES ? [{ label: "Recipe ideas", onPress: () => openAdd("ideas") }] : []),
+    ]);
+  }
+
+  function showMoreMenu() {
+    if (!list) return;
+    const options: MenuOption[] = [];
+    if (transferable.length) options.push({ label: `Move ${transferable.length} bought to pantry`, onPress: () => void transfer.openReview() });
+    if (inCart.length) options.push({ label: "Start new trip", onPress: transfer.startNewTrip });
+    if (Platform.OS === "ios" && items.length) options.push({ label: "Export to Notes", onPress: () => confirmExport(list) });
+    options.push({ label: "Rename list", onPress: () => setNameDialog("rename") });
+    showActionMenu(list.name, options);
   }
 
   return (
-    <SafeAreaView edges={["left", "right"]} style={styles.screen}>
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <GroceryListHeader
-          disabled={disabled}
-          emptyHint={handoffWeekLabel ? `Create a list to add your saved meal plan for the week of ${handoffWeekLabel}.` : undefined}
-          list={list}
-          lists={groceries.lists}
-          loading={groceries.loadingLists || groceries.loadingDetail}
-          onCreate={() => setNameDialog("create")}
-          onOpen={openList}
-          onRename={() => setNameDialog("rename")}
-        />
-        {groceries.loadingLists || groceries.loadingDetail ? <ActivityIndicator accessibilityLabel="Loading grocery list" color="#35644f" /> : null}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {list && handoffWeekLabel && !justImportedWeek ? <View style={styles.handoffCard}>
-          <Text style={styles.handoffTitle}>Your meal plan is ready</Text>
-          <Text style={styles.muted}>Review the meals for the week of {handoffWeekLabel}, then add them to {list.name}.</Text>
-          <Pressable accessibilityRole="button" disabled={disabled} onPress={() => openSection("plan")} style={styles.handoffAction}>
-            <Text style={styles.actionText}>Review planned meals</Text>
+    <View style={styles.screen}>
+      <ScreenHeader title="Groceries" actions={list ? <>
+        <HeaderButton icon={{ ios: "ellipsis", android: "more_horiz", web: "more_horiz" }} label="More list actions" disabled={disabled} onPress={showMoreMenu} />
+        <HeaderButton icon={{ ios: "plus", android: "add", web: "add" }} label="Add to list" primary disabled={disabled} onPress={showAddMenu} />
+      </> : undefined}>
+        {list ? <GroceryListPicker lists={lists} currentId={list.id} currentName={list.name} disabled={disabled || loading}
+          onOpen={(id) => void openList(id)} onCreate={() => setNameDialog("create")} /> : null}
+      </ScreenHeader>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]} keyboardShouldPersistTaps="handled">
+        {loading ? <ActivityIndicator accessibilityLabel="Loading grocery list" color={colors.primary} /> : null}
+        {error && sheetItem === null && page === null ? <Banner>{error}</Banner> : null}
+        {list && showHandoff && handoffWeekLabel ? <View style={styles.handoff}>
+          <Text style={styles.handoffTitle}>Shop for your plan</Text>
+          <Text style={styles.muted}>Add the meals planned for the week of {handoffWeekLabel} to {list.name}.</Text>
+          <View style={styles.handoffActions}>
+            <Pressable accessibilityRole="button" disabled={disabled} onPress={() => openAdd("plan")} style={styles.handoffPrimary}>
+              <Text style={styles.handoffPrimaryText}>Review meals</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setShowHandoff(false)} style={styles.handoffLater}>
+              <Text style={styles.handoffLaterText}>Not now</Text>
+            </Pressable>
+          </View>
+        </View> : null}
+        {!list && !loading ? <View style={styles.listsCard}>
+          <Text style={styles.handoffTitle}>{lists.length ? "Choose a list" : "Make your first list"}</Text>
+          <Text style={styles.muted}>{handoffWeekLabel ? `Create or open a list to add your plan for the week of ${handoffWeekLabel}.` : "Keep one list for the week, or one per trip."}</Text>
+          {lists.map((entry) => <Pressable key={entry.id} accessibilityRole="button" disabled={disabled} onPress={() => void openList(entry.id)}
+            style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
+            <Text style={styles.listName}>{entry.name}</Text>
+            <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor={colors.textMuted} size={12} weight="semibold" />
+          </Pressable>)}
+          <Pressable accessibilityRole="button" disabled={disabled} onPress={() => setNameDialog("create")} style={styles.handoffPrimary}>
+            <Text style={styles.handoffPrimaryText}>New list</Text>
           </Pressable>
         </View> : null}
-        {list ? <View style={styles.segmented}>
-          {(["shop", "build"] as const).map((tab) => <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: view === tab }}
-            onPress={() => showView(tab)} style={[styles.segment, view === tab && styles.selectedSegment]}>
-            <Text style={view === tab ? styles.selectedSegmentText : styles.segmentText}>{tab === "shop" ? "Shop" : "Build list"}</Text>
-          </Pressable>)}
-        </View> : null}
-        {list && view === "build" ? <GroceryBuildView
-          groceries={groceries}
-          justImportedWeek={justImportedWeek}
-          key={list.id}
-          onAddRecipe={(recipeId) => void addRecipe(recipeId)}
-          onOpenSection={openSection}
-          onRemove={undo.removeItem}
-          onShop={() => showView("shop")}
-          token={token}
-        /> : null}
-        {list && view === "shop" ? <GroceryShopView
+        {list ? <GroceryShopView
           disabled={disabled}
           isOffline={groceries.isOfflineWithTicks}
           list={list}
-          onAddItem={() => openSheet("new")}
-          onBuild={openSection}
+          notice={notice}
+          onAdd={openAdd}
           onEdit={openSheet}
           onRemove={undo.removeItem}
           onStartNewTrip={transfer.startNewTrip}
@@ -178,53 +190,66 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
           togglesDisabled={conflict}
         /> : null}
       </ScrollView>
-      {undo.removedNames ? <View style={styles.undoBar}>
-        <Text accessibilityRole="alert" style={styles.undoMessage} numberOfLines={2}>
+      {undo.removedNames ? <View style={[groceryStyles.undoBar, { bottom: tabBarTop }]}>
+        <Text accessibilityRole="alert" style={groceryStyles.undoMessage} numberOfLines={2}>
           {undo.removedNames.length === 1 ? `${undo.removedNames[0]} removed` : `${undo.removedNames.length} items removed`}
         </Text>
-        <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void undo.undo()} style={styles.undoAction}
+        <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void undo.undo()} style={groceryStyles.undoAction}
           accessibilityLabel={`Undo removal of ${undo.removedNames.length === 1 ? undo.removedNames[0] : `${undo.removedNames.length} items`}`}>
-          {undo.isRestoring ? <ActivityIndicator color="#35644f" /> : <Text style={styles.undoActionText}>Undo</Text>}
-        </Pressable>
-      </View> : null}
-      {list && view === "shop" ? <View style={styles.bottomBar}>
-        <Pressable accessibilityRole="button" disabled={disabled} onPress={() => openSheet("new")} style={[styles.bottomAction, disabled && styles.disabled]}>
-          <Text style={styles.actionText}>+ Add item</Text>
+          {undo.isRestoring ? <ActivityIndicator color={colors.primary} /> : <Text style={groceryStyles.undoActionText}>Undo</Text>}
         </Pressable>
       </View> : null}
 
-      <Modal visible={section !== null && list !== null} animationType="slide" presentationStyle="fullScreen"
-        onRequestClose={() => { if (!busy) setSection(null); }}>
-        <SafeAreaView style={styles.buildPage}>
-          {section && list ? <ScrollView contentContainerStyle={styles.buildPageContent} keyboardShouldPersistTaps="handled">
-            <Pressable accessibilityRole="button" accessibilityLabel="Close build list page" disabled={busy}
-              onPress={() => setSection(null)} style={styles.pageBack}>
-              <Text style={styles.pageBackText}>Done</Text>
-            </Pressable>
-            <Text style={styles.pageTitle}>{sectionCopy[section].title}</Text>
-            <Text style={styles.pageHint}>{sectionCopy[section].hint}</Text>
-            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-            {section === "plan" ? <GroceryPlanSection
-              disabled={disabled}
-              initialWeek={handoffWeek}
-              isSaving={groceries.pendingSourceKey === "plan"}
-              list={list}
-              onChange={changeSources}
-              onImported={() => { setJustImportedWeek(true); setSection(null); setView("build"); }}
-              onUnauthorized={clearSession}
-              token={token}
-            /> : section === "recipes" ? <GroceryRecipeSection
-              disabled={disabled}
-              initialRecipeId={initialRecipeId}
-              list={list}
-              onAdd={addRecipe}
-              onRemove={removeRecipe}
-              onUnauthorized={clearSession}
-              pendingSourceKey={groceries.pendingSourceKey}
-              token={token}
-            /> : <GroceryItemForm busy={busy} disabled={disabled} labelled onSubmit={(fields) => void saveItem(fields)} />}
-          </ScrollView> : null}
-        </SafeAreaView>
+      <Modal visible={page !== null && list !== null} animationType="slide" presentationStyle="pageSheet"
+        onRequestClose={() => { if (!busy) setPage(null); }}>
+        <View style={styles.sheet}>
+          {page && list ? <>
+            <SheetHeader title={pageCopy[page].title} right={{ label: "Done", accessibilityLabel: "Done adding", disabled: busy, onPress: () => setPage(null) }} />
+            <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+              <Text style={styles.muted}>{pageCopy[page].hint}</Text>
+              {error ? <Banner>{error}</Banner> : null}
+              {page === "plan" ? <GroceryPlanSection
+                disabled={disabled}
+                initialWeek={handoffWeek}
+                isSaving={groceries.pendingSourceKey === "plan"}
+                list={list}
+                onChange={changeSources}
+                onImported={() => {
+                  setShowHandoff(false);
+                  setPage(null);
+                  setNotice("Meal plan added. Your list is saved and ready to shop.");
+                }}
+                onUnauthorized={clearSession}
+                token={token}
+              /> : page === "recipes" ? <GroceryRecipeSection
+                disabled={disabled}
+                initialRecipeId={initialRecipeId}
+                list={list}
+                onAdd={addRecipe}
+                onRemove={removeRecipe}
+                onUnauthorized={clearSession}
+                pendingSourceKey={groceries.pendingSourceKey}
+                token={token}
+              /> : <GroceryRecipeIdeas
+                alwaysOpen
+                disabled={disabled || list.recipes.length >= MAX_GROCERY_RECIPES}
+                error={groceries.previewError}
+                loading={groceries.previewLoading}
+                onAdd={(recipeId) => void addRecipe(recipeId)}
+                pendingSourceKey={groceries.pendingSourceKey}
+                recommendations={groceries.preview?.recommendations ?? []}
+                token={token}
+              />}
+            </ScrollView>
+          </> : null}
+        </View>
+      </Modal>
+      <Modal visible={sheetItem !== null} animationType="slide" presentationStyle="pageSheet"
+        onRequestClose={() => { if (!busy) setSheetItem(null); }}>
+        <View style={styles.sheet}>
+          {sheetItem ? <GroceryItemForm busy={busy} disabled={disabled} error={error} item={sheetItem === "new" ? undefined : sheetItem}
+            onClose={() => setSheetItem(null)} onSubmit={(fields) => void saveItem(fields)} /> : null}
+        </View>
       </Modal>
       <GroceryNameDialog
         busy={busy}
@@ -233,22 +258,26 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
         onSubmit={submitName}
         visible={nameDialog !== null}
       />
-      <Modal visible={sheetItem !== null} animationType="slide" presentationStyle="pageSheet"
-        onRequestClose={() => { if (!busy) setSheetItem(null); }}>
-        <SafeAreaView style={styles.modalScreen}>
-          {sheetItem ? <>
-            <View style={styles.modalHeader}>
-              <Text style={styles.heading}>{sheetItem === "new" ? "Add item" : "Edit item"}</Text>
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => setSheetItem(null)} style={styles.textButton}>
-                <Text style={styles.secondaryText}>Cancel</Text>
-              </Pressable>
-            </View>
-            <GroceryItemForm busy={busy} disabled={disabled} item={sheetItem === "new" ? undefined : sheetItem} onSubmit={(fields) => void saveItem(fields)} />
-            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          </> : null}
-        </SafeAreaView>
-      </Modal>
       <GroceryTransferSheet busy={busy} transfer={transfer} />
-    </SafeAreaView>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { backgroundColor: colors.background, flex: 1 },
+  content: { gap: 14, paddingHorizontal: 20, paddingTop: 4 },
+  pressed: { opacity: 0.6 },
+  muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
+  handoff: { backgroundColor: colors.surface, borderRadius: 16, gap: 8, padding: 16 },
+  handoffTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
+  handoffActions: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 4 },
+  handoffPrimary: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 12, justifyContent: "center", minHeight: 44, paddingHorizontal: 18 },
+  handoffPrimaryText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  handoffLater: { justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
+  handoffLaterText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  listsCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 8, padding: 16 },
+  listRow: { alignItems: "center", borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: "row", minHeight: 48 },
+  listName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16 },
+  sheet: { backgroundColor: colors.background, flex: 1, paddingTop: 8 },
+  sheetContent: { gap: 12, padding: 16, paddingBottom: 40 },
+});

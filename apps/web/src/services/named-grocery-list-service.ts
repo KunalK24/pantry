@@ -260,8 +260,14 @@ export async function setGroceryItemChecked(
       throw new NamedGroceryListItemNotFoundError();
     }
 
+    // Ticks on different items don't conflict, so without an expected revision the tick
+    // is applied to the latest list and that list is returned for the caller to adopt.
     const changed = await transaction.groceryList.updateMany({
-      where: { id: listId, userId, revision: input.expectedRevision },
+      where: {
+        id: listId,
+        userId,
+        ...(input.expectedRevision === undefined ? {} : { revision: input.expectedRevision }),
+      },
       data: { revision: { increment: 1 } },
     });
     if (changed.count !== 1) {
@@ -276,10 +282,17 @@ export async function setGroceryItemChecked(
       throw new NamedGroceryListItemNotFoundError();
     }
 
-    return {
-      lineKey,
-      checked: input.checked,
-      revision: input.expectedRevision + 1,
-    };
+    if (input.expectedRevision !== undefined) {
+      return {
+        lineKey,
+        checked: input.checked,
+        revision: input.expectedRevision + 1,
+      };
+    }
+    const latest = serializeGroceryList(await transaction.groceryList.findUniqueOrThrow({
+      where: { id: listId },
+      select: listSelect,
+    }));
+    return { lineKey, checked: input.checked, revision: latest.revision, list: latest };
   });
 }

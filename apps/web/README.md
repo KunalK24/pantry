@@ -20,4 +20,4 @@ To add the fixture pantry items to a specific account, run this from the reposit
 pnpm --filter @pantry/web pantry:seed --email user@example.com
 ```
 
-The command uses the existing account when found. Otherwise it creates the account with password `1234567890`. It adds pantry items that are missing by normalized name and leaves existing items, recipes, and plans unchanged. Run it only against a development database.
+The command refuses to run unless `DATABASE_URL` points at a database on this machine (`localhost`, `127.0.0.1`, `::1` or a `.localhost` name). It uses the existing account when found. Otherwise it creates the account with the password in `PANTRY_SEED_PASSWORD`, or with a random password that it prints once. It adds pantry items that are missing by normalized name and leaves existing items, recipes, and plans unchanged.

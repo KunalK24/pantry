@@ -1,7 +1,8 @@
 import { MAX_GROCERY_RECIPES, type GroceryList } from "@pantry/shared/grocery";
 import { isRecipeDetail, isRecipeSummaryPage, isSafeRecipeId } from "@pantry/shared/recipe";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { SymbolView } from "expo-symbols";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { getJson } from "@/api/client";
 import LoadingEllipsis from "@/components/grocery/LoadingEllipsis";
@@ -9,6 +10,8 @@ import { styles } from "@/components/grocery/styles";
 import RecipeCover from "@/components/RecipeCover";
 import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
 import { recipeListPath, recipesOf } from "@/recipes/recipe";
+import { colors } from "@/theme/colors";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const PAGE_SIZE = 20;
 
@@ -45,25 +48,28 @@ export default function GroceryRecipeSection({ list, token, initialRecipeId, dis
     if (!await save) void recipes.refresh();
   }
 
-  return <View style={styles.buildPageBody}>
-    <TextInput accessibilityLabel="Search recipes to add" onChangeText={setQuery}
-      placeholder="Search recipes to add" style={styles.searchInput} value={query} />
-    {recipes.loading && (recipes.items.length === 0 || recipes.isStale) ? <ActivityIndicator accessibilityLabel="Loading recipes" color="#35644f" /> : null}
+  return <View style={local.body}>
+    <View style={local.search}>
+      <SymbolView name={{ ios: "magnifyingglass", android: "search", web: "search" }} tintColor={colors.textMuted} size={16} weight="medium" />
+      <TextInput accessibilityLabel="Search recipes to add" autoCorrect={false} clearButtonMode="while-editing" onChangeText={setQuery}
+        placeholder="Search Recipes" placeholderTextColor={colors.textMuted} returnKeyType="search" style={local.searchInput} value={query} />
+    </View>
+    {recipes.loading && (recipes.items.length === 0 || recipes.isStale) ? <ActivityIndicator accessibilityLabel="Loading recipes" color={colors.primary} /> : null}
     {recipes.error ? <Text accessibilityRole="alert" style={styles.error}>{recipes.error}</Text> : null}
     {recipes.error ? <Pressable accessibilityRole="button" disabled={recipes.loading} onPress={() => void recipes.refresh()} style={styles.secondary}>
       <Text style={styles.secondaryText}>Retry recipes</Text>
     </Pressable> : null}
     {!recipes.loading && !recipes.error && recipes.items.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
-    {recipes.items.map((recipe) => {
+    {recipes.items.length ? <View style={local.card}>{recipes.items.map((recipe, index) => {
       const entries = list.recipes.filter((entry) => entry.recipeId === recipe.id);
       const canRemove = entries.some((entry) => entry.source === "MANUAL");
-      return <View key={recipe.id} style={styles.recipeResult}>
-        <RecipeCover recipe={recipe} token={token} />
-        <Text style={[styles.recipeResultName, styles.flex]}>{recipe.name}</Text>
+      return <View key={recipe.id} style={[local.row, index > 0 && local.divider]}>
+        <RecipeCover recipe={recipe} style={local.cover} token={token} />
+        <Text numberOfLines={2} style={local.name}>{recipe.name}</Text>
         {pendingSourceKey === `recipe:${recipe.id}` ? <View style={styles.portionControls}><LoadingEllipsis /></View> : entries.length === 0 ? <Pressable
           accessibilityRole="button" accessibilityLabel={`Add ${recipe.name} to grocery list`}
-          disabled={disabled || isFull} onPress={() => void change(onAdd(recipe.id))} style={styles.recipeResultAction}>
-          <Text style={styles.recipeResultActionText}>Add</Text>
+          disabled={disabled || isFull} onPress={() => void change(onAdd(recipe.id))} style={[local.add, (disabled || isFull) && styles.disabled]}>
+          <Text style={local.addText}>Add</Text>
         </Pressable> : <View style={styles.portionControls}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Remove one recipe batch of ${recipe.name}`} disabled={disabled || !canRemove}
             onPress={() => void change(onRemove(recipe.id))} style={styles.portionButton}>
@@ -76,9 +82,24 @@ export default function GroceryRecipeSection({ list, token, initialRecipeId, dis
           </Pressable>
         </View>}
       </View>;
-    })}
+    })}</View> : null}
     {recipes.latest?.nextCursor && !recipes.isStale ? <Pressable accessibilityRole="button" disabled={recipes.loadingMore} onPress={() => void recipes.loadMore()} style={styles.secondary}>
       <Text style={styles.secondaryText}>{recipes.loadingMore ? "Loading…" : "Show more recipes"}</Text>
     </Pressable> : null}
   </View>;
 }
+
+const local = StyleSheet.create({
+  body: { gap: 12 },
+  search: {
+    alignItems: "center", backgroundColor: colors.surface, borderRadius: 12, flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 12,
+  },
+  searchInput: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, paddingVertical: 10 },
+  card: { backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden" },
+  row: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 68, paddingHorizontal: 10, paddingVertical: 8 },
+  divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  cover: { borderRadius: 10, height: 48, width: 48 },
+  name: { color: colors.text, flex: 1, fontFamily: serifFont, fontSize: 16, fontWeight: "700" },
+  add: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 16, justifyContent: "center", minHeight: 32, paddingHorizontal: 16 },
+  addText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+});

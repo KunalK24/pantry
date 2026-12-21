@@ -15,7 +15,8 @@ export const groceryListLineKeySchema = z.string().trim().min(1).max(500);
 
 export const groceryItemCheckedSchema = z.object({
   checked: z.boolean(),
-  expectedRevision: z.number().int().nonnegative(),
+  /** Omit to apply the tick on top of changes from other devices. */
+  expectedRevision: z.number().int().nonnegative().optional(),
 });
 
 export type GroceryItemCheckedInput = z.infer<typeof groceryItemCheckedSchema>;

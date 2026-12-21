@@ -6,8 +6,10 @@ import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } fr
 import { ApiError, deleteNoContent, postFormJson } from "@/api/client";
 import { useAuth } from "@/auth/session";
 import RecipeCover from "@/components/RecipeCover";
+import { FormSection } from "@/components/ui/form";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
-import { sansFont, serifFont } from "@/theme/typography";
+import { colors } from "@/theme/colors";
+import { sansFont } from "@/theme/typography";
 
 const COVER_UPLOAD_TIMEOUT_MS = 60_000;
 
@@ -124,9 +126,8 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
     ]);
   }
 
-  return <View style={styles.section}>
-    <Text style={styles.heading}>Cover photo</Text>
-    <RecipeCover recipe={{ id: recipe.id, name: recipe.name, ...image }} token={token} large />
+  return <FormSection title="Cover photo">
+    <RecipeCover recipe={{ id: recipe.id, name: recipe.name, ...image }} token={token} large style={{ borderRadius: 12, height: 200, width: "100%" }} />
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={() => void chooseCover("library")} style={styles.action}>
         <Text style={styles.actionText}>Choose photo</Text>
@@ -153,20 +154,18 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
     {status ? <Text style={styles.hint}>{status}</Text> : null}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {notice ? <Text accessibilityRole="alert" style={styles.hint}>{notice}</Text> : null}
-  </View>;
+  </FormSection>;
 }
 
 const styles = StyleSheet.create({
-  section: { backgroundColor: "#ffffff", borderColor: "#e1e7df", borderRadius: 12, borderWidth: 1, gap: 10, padding: 14 },
-  heading: { color: "#244c38", fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
   actions: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  action: { borderColor: "#35644f", borderRadius: 10, borderWidth: 1, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
-  actionText: { color: "#35644f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
+  action: { backgroundColor: colors.primarySoft, borderRadius: 12, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
+  actionText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   removeText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   preview: { gap: 8 },
-  previewImage: { borderRadius: 9, height: 180, width: 180 },
-  hint: { color: "#526354", fontFamily: sansFont, fontSize: 14 },
+  previewImage: { borderRadius: 12, height: 160, width: 160 },
+  hint: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14 },
   error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  save: { alignItems: "center", backgroundColor: "#35644f", borderRadius: 10, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
+  save: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 12, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
   saveText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
 });

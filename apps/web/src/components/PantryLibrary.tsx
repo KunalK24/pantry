@@ -171,7 +171,7 @@ export default function PantryLibrary({
             className="mt-3 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
             id="pantry-search"
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Find an ingredient"
+            placeholder="Find Ingredients"
             type="search"
             value={searchQuery}
           />

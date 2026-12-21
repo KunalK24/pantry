@@ -232,6 +232,14 @@ export async function updateRecipe(
         include: recipeWithIngredients,
       });
 
+      if (input.servings === null) {
+        // Planned servings only make sense for a recipe with a serving yield.
+        await transaction.plannedMeal.updateMany({
+          where: { recipeId: id, plannedServings: { not: null } },
+          data: { plannedServings: null },
+        });
+      }
+
       if (oldIngredientIds.length > 0) {
         await transaction.ingredient.deleteMany({
           where: {

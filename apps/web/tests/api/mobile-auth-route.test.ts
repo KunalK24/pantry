@@ -27,6 +27,7 @@ vi.mock("@/services/auth-service", () => ({
 }));
 vi.mock("@/lib/auth-rate-limit", () => ({
   checkAuthRateLimit: checkAuthRateLimitMock,
+  clearSignInLimit: vi.fn(),
 }));
 
 import { POST as signInPOST } from "@/app/api/mobile/auth/sign-in/route";

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { isValidPantryDate } from "@/pantry/item";
+import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
 const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
@@ -94,23 +95,23 @@ export default function ExpirationDateField({ value, onChange, disabled = false 
 
 const styles = StyleSheet.create({
   field: { gap: 8 },
-  trigger: { alignItems: "center", backgroundColor: "#ffffff", borderColor: "#aebfb0", borderRadius: 9, borderWidth: 1, flexDirection: "row", justifyContent: "space-between", minHeight: 46, paddingHorizontal: 12 },
-  triggerText: { color: "#1e3325", fontFamily: sansFont, fontSize: 16 },
-  placeholder: { color: "#526354", fontFamily: sansFont, fontSize: 16 },
-  chevron: { color: "#35644f", fontFamily: sansFont, fontSize: 22 },
-  calendar: { backgroundColor: "#ffffff", borderColor: "#d8e4d9", borderRadius: 12, borderWidth: 1, gap: 8, padding: 8 },
+  trigger: { alignItems: "center", backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row", justifyContent: "space-between", minHeight: 44, paddingHorizontal: 12 },
+  triggerText: { color: colors.text, fontFamily: sansFont, fontSize: 16 },
+  placeholder: { color: "#8b968d", fontFamily: sansFont, fontSize: 16 },
+  chevron: { color: colors.textMuted, fontFamily: sansFont, fontSize: 20 },
+  calendar: { gap: 4 },
   monthHeading: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   monthArrow: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  monthArrowText: { color: "#35644f", fontFamily: sansFont, fontSize: 30 },
-  monthTitle: { color: "#244c38", fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  monthArrowText: { color: colors.primary, fontFamily: sansFont, fontSize: 28 },
+  monthTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   dayCell: { alignItems: "center", justifyContent: "center", width: "14.2857%" },
-  weekday: { color: "#526354", fontFamily: sansFont, fontSize: 13, fontWeight: "700", paddingVertical: 8 },
-  dayButton: { alignItems: "center", borderRadius: 22, justifyContent: "center", minHeight: 44, width: "100%" },
-  selectedDay: { backgroundColor: "#35644f" },
-  dayText: { color: "#244c38", fontFamily: sansFont, fontSize: 15 },
-  selectedDayText: { color: "#ffffff", fontWeight: "700" },
+  weekday: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, fontWeight: "700", paddingVertical: 6 },
+  dayButton: { alignItems: "center", borderRadius: 22, height: 44, justifyContent: "center", width: 44 },
+  selectedDay: { backgroundColor: colors.primary },
+  dayText: { color: colors.text, fontFamily: sansFont, fontSize: 15 },
+  selectedDayText: { color: colors.onPrimary, fontWeight: "700" },
   actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
   action: { justifyContent: "center", minHeight: 44, paddingHorizontal: 8 },
-  actionText: { color: "#35644f", fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  actionText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
 });
