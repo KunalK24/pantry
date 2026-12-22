@@ -115,7 +115,7 @@ export default function HomeScreen({ session }: { session: Session }) {
       </View>
 
       {home && home.expiring.length > 0 ? <View style={styles.section}>
-        <SectionTitle title="Use soon" action="See all" onAction={() => router.navigate({ pathname: "/pantry", params: { view: "stock" } })} />
+        <SectionTitle title="Use soon" action="See all" onAction={() => router.navigate("/pantry")} />
         <View style={styles.group}>
           {home.expiring.slice(0, 4).map((item, index, shown) => {
             const expired = item.expiresOn !== null && item.expiresOn < todayKey;
@@ -130,7 +130,7 @@ export default function HomeScreen({ session }: { session: Session }) {
       </View> : null}
 
       {home && home.recommendations.length > 0 ? <View style={styles.section}>
-        <SectionTitle title="Cook from your pantry" action="All recipes" onAction={() => router.navigate({ pathname: "/pantry", params: { view: "recipes" } })} />
+        <SectionTitle title="Cook from your pantry" action="All recipes" onAction={() => router.navigate("/recipes")} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ideas} style={styles.ideasScroller}>
           {home.recommendations.map(({ recipe, coveredCount, total }) => 
             <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button" accessibilityLabel={`Open ${recipe.name}, ${coveredCount} of ${total} ingredients on hand`}

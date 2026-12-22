@@ -1,5 +1,6 @@
 import { clearSessionCookie, requireAuth } from "@/lib/auth";
 import { limitAuthRequest, noStore, readAuthRequest } from "@/lib/auth-request";
+import { logger } from "@/lib/logger";
 import { deleteAccountSchema } from "@/schemas/auth";
 import { deleteAccount } from "@/services/account-service";
 import { InvalidCredentialsError } from "@/services/auth-service";
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
       // Not 401, which both clients treat as an ended session.
       return Response.json({ error: "Your password is incorrect." }, { status: 403, headers: noStore });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/account/delete" });
     return Response.json({ error: "Internal Server Error" }, { status: 500, headers: noStore });
   }
 }

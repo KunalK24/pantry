@@ -1,8 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
+import { aiUsageFields } from "@/lib/ai-usage";
 import { imageDataError } from "@/lib/image-upload";
 import { enrichIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
+import { logger } from "@/lib/logger";
 import { isYoutubeHost, youtubeVideoUrl } from "@/lib/youtube-video-url";
 import {
   imageCandidatesFromHtml,
@@ -237,8 +239,16 @@ async function importYoutubeVideo(url: string, options: ImportRecipeOptions): Pr
       store: false,
     }, { retries: { strategy: "none" }, signal: requestSignal }), requestSignal);
     output = interaction.output_text;
+    logger.info("ai.extraction_succeeded", {
+      feature: "recipe",
+      sourceType: "youtube",
+      durationMs: Date.now() - startedAt,
+      ...aiUsageFields(interaction),
+    });
   } catch (error) {
-    console.warn("[recipe-import] YouTube video extraction failed", {
+    logger.warn("ai.extraction_failed", {
+      feature: "recipe",
+      sourceType: "youtube",
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
       status: typeof error === "object" && error !== null && "status" in error &&
@@ -340,8 +350,15 @@ async function extractWithGemini(
       requestSignal,
     );
     output = interaction.output_text;
+    logger.info("ai.extraction_succeeded", {
+      feature: "recipe",
+      sourceType,
+      durationMs: Date.now() - startedAt,
+      ...aiUsageFields(interaction),
+    });
   } catch (error) {
-    console.warn("[recipe-import] Gemini extraction failed", {
+    logger.warn("ai.extraction_failed", {
+      feature: "recipe",
       sourceType,
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
@@ -358,10 +375,6 @@ async function extractWithGemini(
     }
     throw providerError(error);
   }
-  console.info("[recipe-import] Gemini extraction returned", {
-    sourceType,
-    durationMs: Date.now() - startedAt,
-  });
   if (!output?.trim()) {
     throw new RecipeImportError("invalid_extraction");
   }
@@ -500,7 +513,7 @@ async function scrapeMarkdown(
       signal: requestSignal,
     });
   } catch (error) {
-    console.warn("[recipe-import] Firecrawl request failed", {
+    logger.warn("firecrawl.request_failed", {
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
     });
@@ -510,7 +523,7 @@ async function scrapeMarkdown(
     throw new RecipeImportError("provider_failure", { cause: error });
   }
   if (!response.ok) {
-    console.warn("[recipe-import] Firecrawl scrape rejected", {
+    logger.warn("firecrawl.rejected", {
       status: response.status,
       durationMs: Date.now() - startedAt,
     });
@@ -527,7 +540,7 @@ async function scrapeMarkdown(
   try {
     body = await readBoundedJson(response, requestSignal);
   } catch (error) {
-    console.warn("[recipe-import] Firecrawl response failed validation", {
+    logger.warn("firecrawl.response_unreadable", {
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
     });
@@ -538,7 +551,7 @@ async function scrapeMarkdown(
   }
   const payload = FirecrawlResponseSchema.safeParse(body);
   if (!payload.success) {
-    console.warn("[recipe-import] Firecrawl response shape invalid", {
+    logger.warn("firecrawl.response_invalid", {
       durationMs: Date.now() - startedAt,
     });
     throw new RecipeImportError("provider_failure", { cause: payload.error });
@@ -554,7 +567,7 @@ async function scrapeMarkdown(
   if (!hasRecipeEvidence(markdown)) {
     throw new RecipeImportError(isAccessPage(markdown) ? "source_access_denied" : "invalid_source");
   }
-  console.info("[recipe-import] Firecrawl markdown accepted", {
+  logger.info("firecrawl.succeeded", {
     durationMs: Date.now() - startedAt,
     markdownChars: markdown.length,
   });

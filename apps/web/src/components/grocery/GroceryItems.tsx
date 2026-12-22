@@ -8,7 +8,7 @@ import type { GroceryDraftApi } from "@/hooks/grocery/useGroceryDraft";
 import type { ShoppingTrip } from "@/hooks/grocery/useShoppingTrip";
 import { isAbortError } from "@/lib/grocery-api";
 import { countRecipes } from "@/lib/grocery-draft-state";
-import { exportGroceryChecklist } from "@/lib/grocery-export";
+import { shareGroceryList } from "@/lib/grocery-export";
 
 type GroceryItemsProps = {
   editor: GroceryDraftApi;
@@ -24,7 +24,7 @@ function focusItemsHeading() {
 
 /** Progress, actions, and every item on the open list. */
 export default function GroceryItems({ editor, trip, disabled, onAddItem, onReload }: GroceryItemsProps) {
-  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
   const { draft, preview, list, isDirty } = editor;
   if (!draft || !preview || !list) {
     return null;
@@ -87,20 +87,20 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
     });
   }
 
-  async function exportList(name: string) {
-    setExportMessage(null);
+  async function shareList(name: string) {
+    setShareMessage(null);
     try {
-      setExportMessage(await exportGroceryChecklist(name, items));
+      setShareMessage(await shareGroceryList(name, items));
     } catch (error) {
       if (!isAbortError(error)) {
-        setExportMessage("Could not export this checklist. Please try again.");
+        setShareMessage("Could not share this list. Please try again.");
       }
     }
   }
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <h2
           className="[font-family:Georgia,serif] text-xl font-bold leading-tight text-[#24342b]"
           data-grocery-items-heading
@@ -116,20 +116,20 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
           </div>
         ) : null}
       </div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
         {isComplete && transferItems.length > 0 ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={trip.openTransfer} type="button">Add to pantry</button> : null}
         {isComplete ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
-        <button className="pantry-button-secondary" disabled={disabled || items.length === 0} onClick={() => void exportList(list.name)} type="button">Export List</button>
-        <button aria-haspopup="dialog" className="pantry-button-primary" data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
-        <button className="pantry-button-primary" disabled={!isDirty || disabled} onClick={() => void editor.save()} type="button">
+        <button className="pantry-button-secondary" disabled={disabled || purchasedCount === items.length} onClick={() => void shareList(list.name)} type="button">Share list</button>
+        <button aria-haspopup="dialog" className="pantry-button-primary max-sm:order-first" data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
+        <button className="pantry-button-primary max-sm:order-first" disabled={!isDirty || disabled} onClick={() => void editor.save()} type="button">
           {editor.busy === "saving" ? "Saving..." : "Save list"}
         </button>
-        {isDirty ? <span className="text-sm font-semibold text-[#9b5f34]">Unsaved changes</span> : null}
+        {isDirty ? <span className="col-span-2 text-sm font-semibold text-[#9b5f34]">Unsaved changes</span> : null}
       </div>
-      {exportMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{exportMessage}</p> : null}
+      {shareMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{shareMessage}</p> : null}
       {items.length ? (
         <p className="mb-4 text-sm text-[#6f7a71]">
-          Quantity edits need Save list. Purchased items save automatically; checking a new item saves the list first.
+          Use the pencil to change an amount, then Save list. Purchased items save automatically; checking a new item saves the list first.
         </p>
       ) : null}
       {trip.isChecking ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">Saving purchase…</p> : null}

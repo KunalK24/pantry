@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { cookedMealIdSchema } from "@/schemas/cooked-meal";
 import { CookedMealNotFoundError, CookedMealPantryChangedError, undoCookedMeal } from "@/services/cooked-meal-service";
 
@@ -23,7 +24,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     if (error instanceof CookedMealPantryChangedError) {
       return Response.json({ error: "Your pantry just changed. Try again.", code: "PANTRY_CHANGED" }, { status: 409 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "DELETE", route: "/api/cooked-meals/[id]" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

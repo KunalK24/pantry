@@ -1,7 +1,7 @@
 import { isManualGroceryItem, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES, type GroceryItem } from "@pantry/shared/grocery";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useAuth, type Session } from "@/auth/session";
 import { showActionMenu, type MenuOption } from "@/components/actionMenu";
@@ -17,7 +17,7 @@ import GroceryShopView, { type AddSource } from "@/components/grocery/GrocerySho
 import { styles as groceryStyles } from "@/components/grocery/styles";
 import GroceryTransferSheet from "@/components/grocery/GroceryTransferSheet";
 import { Banner, SheetHeader } from "@/components/ui/form";
-import { confirmExport } from "@/grocery/export";
+import { shareChecklist } from "@/grocery/export";
 import { useGroceryList, type SourceChange } from "@/hooks/grocery/useGroceryList";
 import { useGroceryTransfer } from "@/hooks/grocery/useGroceryTransfer";
 import { useGroceryUndo } from "@/hooks/grocery/useGroceryUndo";
@@ -133,7 +133,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     const options: MenuOption[] = [];
     if (transferable.length) options.push({ label: `Move ${transferable.length} bought to pantry`, onPress: () => void transfer.openReview() });
     if (inCart.length) options.push({ label: "Start new trip", onPress: transfer.startNewTrip });
-    if (Platform.OS === "ios" && items.length) options.push({ label: "Export to Notes", onPress: () => confirmExport(list) });
+    if (items.length > inCart.length) options.push({ label: "Share list", onPress: () => void shareChecklist(list) });
     options.push({ label: "Rename list", onPress: () => setNameDialog("rename") });
     showActionMenu(list.name, options);
   }

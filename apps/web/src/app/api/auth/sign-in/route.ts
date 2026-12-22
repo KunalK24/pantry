@@ -1,5 +1,6 @@
 import { checkRequestOrigin, sessionCookie } from "@/lib/auth";
 import { checkAuthRateLimit, clearSignInLimit } from "@/lib/auth-rate-limit";
+import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { signInSchema } from "@/schemas/auth";
 import { InvalidCredentialsError, signIn } from "@/services/auth-service";
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       );
     }
 
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/auth/sign-in" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

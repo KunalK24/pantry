@@ -2,6 +2,7 @@ import { after } from "next/server";
 
 import { checkNativeRequestOrigin } from "@/lib/auth";
 import { limitAuthRequest, noStore, readAuthRequest } from "@/lib/auth-request";
+import { logger } from "@/lib/logger";
 import { passwordResetRequestSchema } from "@/schemas/auth";
 import { canSendPasswordReset, sendPasswordReset } from "@/services/account-service";
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   // Sending after the response keeps its content and timing the same whether or
   // not the account exists.
   after(() => sendPasswordReset(data.email).catch((error: unknown) => {
-    console.error("Password reset could not be sent", error);
+    logger.error("password_reset.send_failed", error);
   }));
   return Response.json({ message: "Request received" }, { status: 202, headers: noStore });
 }

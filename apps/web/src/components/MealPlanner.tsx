@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import MealRecipeDialog from "@/components/MealRecipeDialog";
+import PlannedMealRow from "@/components/PlannedMealRow";
 import RemoveIcon from "@/components/RemoveIcon";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
 import { isMealSlot, MEAL_SLOTS, mealSlotLabel, type MealSlot } from "@/lib/meal-slots";
@@ -500,7 +501,7 @@ export default function MealPlanner() {
           Planned servings
           <input
             aria-invalid={invalid}
-            className="h-9 w-20 rounded-lg border border-[#ded9cf] bg-white px-2 text-sm text-[#24342b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
+            className="h-9 w-20 rounded-lg border border-[#ded9cf] bg-white px-2 text-base text-[#24342b] sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
             disabled={mutationsDisabled}
             inputMode="numeric"
             max={MAX_SERVINGS}
@@ -626,12 +627,12 @@ export default function MealPlanner() {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-5 sm:space-y-7">
       {quickRecipe ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b8d3bd] bg-[#e8f0e8] p-4"><div><p className="font-bold text-[#24342b]">Plan {quickRecipe.name}</p><p className="mt-1 text-sm text-[#526354]">Choose a day and meal below, then select Plan here. Save your plan when you finish.</p></div><button className="min-h-10 rounded-lg px-3 text-sm font-bold text-[#35644f] hover:bg-white/60" onClick={clearQuickRecipe} type="button">Cancel</button></div> : requestedRecipeId && recipeLoadState === "ready" ? <div className="flex flex-wrap items-center gap-3" role="alert"><p className="text-sm text-red-800">That recipe is no longer available.</p><button className="text-sm font-bold text-[#35644f] underline" onClick={clearQuickRecipe} type="button">Choose another recipe</button></div> : null}
       {placementNotice && dirty ? <p className="text-sm font-semibold text-[#35644f]" role="status">{placementNotice}</p> : null}
       <section
         aria-label="Choose planning week"
-        className="rounded-[1.5rem] border border-[#e2e4da] bg-white px-4 py-5 shadow-[0_12px_32px_rgba(36,52,43,0.04)] sm:px-6"
+        className="rounded-[1.5rem] border border-[#e2e4da] bg-white px-3 py-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] sm:px-6 sm:py-5"
       >
         <div className="flex items-center justify-between gap-3">
           <button
@@ -666,7 +667,7 @@ export default function MealPlanner() {
       </section>
       <div
         aria-label="Plan actions"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e2e4da] bg-[#fbfaf6] px-4 py-3 shadow-[0_8px_24px_rgba(36,52,43,0.06)] lg:sticky lg:z-20"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e4da] bg-[#fbfaf6] px-3 py-3 sm:gap-3 sm:px-4 shadow-[0_8px_24px_rgba(36,52,43,0.06)] lg:sticky lg:z-20"
         style={{ top: headerHeight + 8 }}
       >
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -687,7 +688,7 @@ export default function MealPlanner() {
               </button>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-3">
             <button
               className="pantry-button-secondary"
               disabled={!dirty || !planReady || saving}
@@ -770,7 +771,7 @@ export default function MealPlanner() {
           </button>
         </div>
       ) : (
-        <ol className="space-y-4 xl:grid xl:grid-cols-7 xl:gap-2 xl:space-y-0">
+        <ol className="space-y-3 sm:space-y-4 xl:grid xl:grid-cols-7 xl:gap-2 xl:space-y-0">
           {weekDates.map((date, dayOffset) => {
             const dayMeals = draftMeals.filter(
               (meal) => meal.dayOffset === dayOffset,
@@ -783,25 +784,25 @@ export default function MealPlanner() {
                 className={`min-w-0 rounded-[1.5rem] border bg-white p-4 shadow-[0_8px_24px_rgba(36,52,43,0.04)] sm:p-5 xl:rounded-xl xl:p-2.5 ${isToday ? "border-[#8bb69a] ring-1 ring-[#dcebdd]" : "border-[#e2e4da]"}`}
                 key={date.toISOString()}
               >
-                <div className="flex items-start justify-between gap-3 border-b border-[#ebe9e1] pb-4">
+                <div className="flex items-start justify-between gap-3 border-b border-[#ebe9e1] pb-3 sm:pb-4">
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#78837b]">
                       {dayName}
                       {isToday ? <span className="rounded-full bg-[#e8f0e8] px-2 py-0.5 text-[0.625rem] text-[#35644f]">Today</span> : null}
                     </p>
-                    <h2 className="mt-1 [font-family:Georgia,serif] text-[1.75rem] font-bold leading-tight text-[#24342b] xl:text-lg">
+                    <h2 className="mt-1 [font-family:Georgia,serif] text-2xl font-bold leading-tight text-[#24342b] sm:text-[1.75rem] xl:text-lg">
                       {dateFormatter.format(date)}
                     </h2>
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:mt-2 xl:grid-cols-1 xl:gap-2">
+                <div className="mt-3 grid gap-3 sm:mt-4 sm:grid-cols-2 xl:mt-2 xl:grid-cols-1 xl:gap-2">
                   {MEAL_SLOTS.map((slot) => {
                     const slotMeals = dayMeals.filter((meal) => meal.mealSlot === slot);
                     const slotLabel = mealSlotLabel(slot);
 
                     return (
-                      <section aria-label={`${slotLabel} on ${dayName}`} className="min-w-0 rounded-xl border border-[#e7e7df] bg-[#fbfaf6] p-3 xl:p-2" key={slot}>
+                      <section aria-label={`${slotLabel} on ${dayName}`} className="min-w-0 border-t border-[#ebe9e1] pt-3 first:border-t-0 first:pt-0 sm:rounded-xl sm:border sm:border-[#e7e7df] sm:bg-[#fbfaf6] sm:p-3 sm:first:border-t sm:first:pt-3 xl:p-2 xl:first:pt-2" key={slot}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#69766c]">{slotLabel}</h3>
                           <button
@@ -818,41 +819,31 @@ export default function MealPlanner() {
                           </button>
                         </div>
                         {slotMeals.length === 0 ? (
-                          <p className="mt-2 text-sm text-[#9aa49c]">No meal planned</p>
+                          <p className="mt-2 text-sm text-[#9aa49c] max-sm:hidden">No meal planned</p>
                         ) : (
-                          <ol className="mt-3 space-y-2">
-                            {slotMeals.map((meal) => (
-                              <li className="flex min-w-0 items-start gap-3 rounded-lg bg-white p-3 xl:flex-col xl:items-stretch xl:gap-2 xl:p-2" key={meal.key}>
-                                <RecipeThumbnail className="h-16 w-16 shrink-0 xl:hidden" id={meal.recipeId} imageUrl={recipeImagePath(recipeById.get(meal.recipeId) ?? { imageUrl: null }, "thumb")} name={recipeById.get(meal.recipeId)?.name ?? "Recipe"} />
-                                <div className="min-w-0 flex-1 xl:w-full">
-                                  <PlannedRecipeDetails recipe={recipeById.get(meal.recipeId)} recipeId={meal.recipeId} weekStart={weekStart} />
-                                  <div className="mt-2">{plannedServingsField(meal)}</div>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1">
-                                <button
-                                  aria-label={`Copy ${recipeById.get(meal.recipeId)?.name ?? "meal"} to other days`}
-                                  className="min-h-9 rounded-lg px-2 text-xs font-bold text-[#35644f] transition-colors hover:bg-[#e8f0e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:cursor-not-allowed disabled:opacity-50"
-                                  disabled={mutationsDisabled || draftMeals.length >= MAX_MEALS_PER_WEEK}
-                                  onClick={() => { setDuplicateTarget(meal); setDuplicateDays([]); }}
-                                  type="button"
-                                >
-                                  Copy
-                                </button>
-                                <button
-                                  aria-label={`Remove ${recipeById.get(meal.recipeId)?.name ?? "meal"} from ${slotLabel.toLowerCase()} on ${dayName}`}
-                                  className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[#9b4f40] transition-colors hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] disabled:cursor-not-allowed disabled:opacity-50"
-                                  data-meal-remove-day={dayOffset}
-                                  data-meal-remove-key={meal.key}
+                          <ol className="mt-2 space-y-2 sm:mt-3 max-sm:[&>li]:bg-[#f7f6f0]">
+                            {slotMeals.map((meal) => {
+                              const servingsInput = servingsInputs[meal.key] ?? String(meal.plannedServings ?? "");
+                              const recipeName = recipeById.get(meal.recipeId)?.name ?? "meal";
+                              return (
+                                <PlannedMealRow
+                                  copyDisabled={mutationsDisabled || draftMeals.length >= MAX_MEALS_PER_WEEK}
+                                  dayOffset={dayOffset}
                                   disabled={mutationsDisabled}
-                                  onClick={() => removeMeal(meal.key)}
-                                  title="Remove meal"
-                                  type="button"
-                                >
-                                  <RemoveIcon className="h-4 w-4" />
-                                </button>
-                                </div>
-                              </li>
-                            ))}
+                                  key={meal.key}
+                                  mealKey={meal.key}
+                                  onChangeServings={(value) => changePlannedServings(meal.key, value)}
+                                  onCopy={() => { setDuplicateTarget(meal); setDuplicateDays([]); }}
+                                  onRemove={() => removeMeal(meal.key)}
+                                  recipe={recipeById.get(meal.recipeId)}
+                                  recipeId={meal.recipeId}
+                                  removeLabel={`Remove ${recipeName} from ${slotLabel.toLowerCase()} on ${dayName}`}
+                                  servingsInput={servingsInput}
+                                  servingsInvalid={!validServingsInput(servingsInput)}
+                                  weekStart={weekStart}
+                                />
+                              );
+                            })}
                           </ol>
                         )}
                       </section>

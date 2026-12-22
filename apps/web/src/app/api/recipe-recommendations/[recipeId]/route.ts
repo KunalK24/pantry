@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { recipeIdSchema } from "@/schemas/recipe";
 import { getRecipeIngredientAvailability } from "@/services/recipe-recommendation-service";
 import { RecipeNotFoundError } from "@/services/recipe-service";
@@ -18,7 +19,7 @@ export async function GET(request: Request, context: RouteContext) {
     if (error instanceof RecipeNotFoundError) {
       return Response.json({ error: "Recipe not found" }, { status: 404 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/recipe-recommendations/[recipeId]" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

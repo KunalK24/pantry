@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { clearSessionCookie, getSessionToken } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { getSessionUser } from "@/services/auth-service";
 
 const publicPaths = new Set(["/sign-in", "/sign-up"]);
@@ -38,7 +39,7 @@ async function handlePageAuth(
   try {
     user = token ? await getSessionUser(token) : null;
   } catch (error) {
-    console.error(error);
+    logger.error("proxy.session_check_failed", error);
     return new NextResponse("Service Unavailable", { status: 503 });
   }
 

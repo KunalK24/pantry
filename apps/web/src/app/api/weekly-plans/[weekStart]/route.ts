@@ -5,6 +5,7 @@ import {
 } from "@/lib/request-json";
 import { weekStartSchema, weeklyPlanInputSchema } from "@/schemas/weekly-plan";
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   getWeeklyPlan,
   saveWeeklyPlan,
@@ -19,7 +20,7 @@ type WeeklyPlanRouteContext = {
 };
 
 function internalServerErrorResponse(error: unknown) {
-  console.error(error);
+  logger.error("request.failed", error, { route: "/api/weekly-plans/[weekStart]" });
 
   return Response.json({ error: "Internal Server Error" }, { status: 500 });
 }

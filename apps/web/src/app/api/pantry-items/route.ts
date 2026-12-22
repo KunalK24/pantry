@@ -5,6 +5,7 @@ import {
 } from "@/lib/request-json";
 import { pantryItemInputSchema } from "@/schemas/pantry-item";
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { InvalidPageCursorError } from "@/lib/page-cursor";
 import { pantryPageQuerySchema } from "@/schemas/list-page";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@/services/pantry-item-service";
 
 function internalServerErrorResponse(error: unknown) {
-  console.error(error);
+  logger.error("request.failed", error, { route: "/api/pantry-items" });
 
   return Response.json(
     {

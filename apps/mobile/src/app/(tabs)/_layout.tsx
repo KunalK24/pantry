@@ -13,6 +13,7 @@ export default function TabLayout() {
     <Tabs tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background } }}>
       <Tabs.Screen name="home" options={{ title: "Home" }} />
+      <Tabs.Screen name="recipes" options={{ title: "Recipes" }} />
       <Tabs.Screen name="pantry" options={{ title: "Pantry" }} />
       <Tabs.Screen name="meal-planner" options={{ title: "Planner" }} />
       <Tabs.Screen name="grocery-list" options={{ title: "Groceries" }} />

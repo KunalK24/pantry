@@ -144,10 +144,10 @@ export default function GroceryTransferDialog({
       onCancel={(event) => { event.preventDefault(); requestClose(); }}
       ref={dialogRef}
     >
-      <form className="p-5 sm:p-7" onSubmit={(event) => void submit(event)}>
+      <form className="p-4 sm:p-7" onSubmit={(event) => void submit(event)}>
         <div className="mb-6 flex items-start justify-between gap-4 border-b border-[#e5e1d8] pb-4">
           <div>
-            <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]" id="grocery-transfer-title">Add purchased items to pantry</h2>
+            <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b] sm:text-2xl" id="grocery-transfer-title">Add purchased items to pantry</h2>
             <p className="mt-1 text-sm leading-6 text-[#6f7a71]">Review amounts and storage details before adding them.</p>
           </div>
           <button className="pantry-dialog-close" disabled={busy} onClick={requestClose} type="button">Close</button>
@@ -162,23 +162,23 @@ export default function GroceryTransferDialog({
               combineCompatibleIngredientQuantities(target.quantity, target.unit, row.quantity, row.unit) !== null);
             const merging = Boolean(row.pantryItemId);
             return (
-              <fieldset className="rounded-xl border border-[#ded9cf] bg-white p-4" disabled={busy} key={row.lineKey}>
+              <fieldset className="rounded-xl border border-[#ded9cf] bg-white p-3 sm:p-4" disabled={busy} key={row.lineKey}>
                 <legend className="sr-only">{row.name}</legend>
                 <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-[#24342b]">
                   <input checked={row.included} className="mt-0.5 h-5 w-5 shrink-0 accent-[#35644f]" onChange={(event) => updateRow(row.lineKey, { included: event.target.checked })} type="checkbox" />
                   <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
                 </label>
                 {row.included ? (
-                  <div className="mt-4 grid gap-4 border-t border-[#e5e1d8] pt-4 sm:grid-cols-2">
+                  <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-3 sm:mt-4 sm:gap-4 sm:pt-4">
                     <label className="text-sm font-bold text-[#334238]">Quantity
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { quantity: event.target.value, pantryItemId: "" })} required value={row.quantity} />
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { quantity: event.target.value, pantryItemId: "" })} required value={row.quantity} />
                     </label>
                     <label className="text-sm font-bold text-[#334238]">Unit
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} placeholder="Optional" value={row.unit} />
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} placeholder="Optional" value={row.unit} />
                     </label>
                     {matches.length > 0 ? (
-                      <label className="text-sm font-bold text-[#334238] sm:col-span-2">Add as
-                        <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" onChange={(event) => {
+                      <label className="col-span-2 text-sm font-bold text-[#334238]">Add as
+                        <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" onChange={(event) => {
                           const target = targets.find((item) => item.id === event.target.value);
                           updateRow(row.lineKey, target ? { pantryItemId: target.id, location: target.location ?? "", expiresOn: target.expiresOn ?? "" } : { pantryItemId: "" });
                         }} value={row.pantryItemId}>
@@ -188,15 +188,15 @@ export default function GroceryTransferDialog({
                       </label>
                     ) : null}
                     <label className="text-sm font-bold text-[#334238]">Location
-                      <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { location: event.target.value })} value={row.location}>
+                      <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { location: event.target.value })} value={row.location}>
                         <option value="">No location</option>
                         {LOCATIONS.map((location) => <option key={location} value={location}>{location}</option>)}
                       </select>
                     </label>
                     <label className="text-sm font-bold text-[#334238]">Expiration date
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm font-normal text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { expiresOn: event.target.value })} type="date" value={row.expiresOn} />
+                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { expiresOn: event.target.value })} type="date" value={row.expiresOn} />
                     </label>
-                    {merging ? <p className="text-xs text-[#69766c] sm:col-span-2">The existing pantry item keeps its location and expiration date.</p> : null}
+                    {merging ? <p className="col-span-2 text-xs text-[#69766c]">The existing pantry item keeps its location and expiration date.</p> : null}
                   </div>
                 ) : null}
               </fieldset>
@@ -214,7 +214,7 @@ export default function GroceryTransferDialog({
           ) : null}
         </div>
 
-        <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-[#e5e1d8] pt-4">
+        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:flex sm:flex-wrap sm:justify-end">
           <button className="pantry-button-secondary" disabled={busy} onClick={requestClose} type="button">Cancel</button>
           <button className="pantry-button-primary" disabled={busy || rows.every((row) => !row.included)} type="submit">{busy ? "Adding…" : "Add to pantry"}</button>
         </div>

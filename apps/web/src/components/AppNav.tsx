@@ -9,10 +9,11 @@ import { useEffect, useState } from "react";
 import SignOutButton from "@/components/SignOutButton";
 
 const links = [
-  { href: "/recipes", label: "Recipe library" },
-  { href: "/meal-planner", label: "Meal planner" },
+  { href: "/", label: "Home" },
+  { href: "/recipes", label: "Recipes" },
   { href: "/pantry", label: "Pantry" },
-  { href: "/grocery-list", label: "Grocery list" },
+  { href: "/meal-planner", label: "Planner" },
+  { href: "/grocery-list", label: "Groceries" },
 ];
 
 const authLinks = [
@@ -22,8 +23,8 @@ const authLinks = [
 type SessionStatus = "loading" | "signed-in" | "signed-out";
 
 function isLinkActive(pathname: string, href: string) {
-  if (href === "/recipes") {
-    return pathname === href || pathname.startsWith(`${href}/`);
+  if (href === "/") {
+    return pathname === "/";
   }
 
   return pathname === href || pathname.startsWith(`${href}/`);

@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { cookPreviewQuerySchema } from "@/schemas/cooked-meal";
 import { recipeIdSchema } from "@/schemas/recipe";
 import { getCookingPreview } from "@/services/cooked-meal-service";
@@ -30,7 +31,7 @@ export async function GET(request: Request, context: RouteContext) {
     if (error instanceof RecipeNotFoundError) {
       return Response.json({ error: "Recipe not found" }, { status: 404 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/recipes/[id]/cook-preview" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

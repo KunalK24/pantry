@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { MAX_JSON_REQUEST_BYTES, readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { cookedMealInputSchema } from "@/schemas/cooked-meal";
 import {
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
         code: "PANTRY_CHANGED",
       }, { status: 409 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/cooked-meals" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

@@ -126,7 +126,7 @@ export default function GroceryList() {
   }
 
   return (
-    <div className="grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+    <div className="grid gap-5 sm:gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
       <GrocerySidebar
         disabled={isBusy || loadFailed}
         error={error}
@@ -143,7 +143,7 @@ export default function GroceryList() {
           <button className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 hover:bg-red-50" onClick={reload} type="button">Try again</button>
         </div>
       ) : (
-        <section className="rounded-[1.5rem] border border-dashed border-[#cbd5cb] bg-white p-8 text-center">
+        <section className="rounded-[1.5rem] border border-dashed border-[#cbd5cb] bg-white p-6 text-center sm:p-8">
           <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]">Your shopping starts with a list</h2>
           <p className="mt-2 text-sm text-[#69766c]">Name a list for a trip, a meal plan, or the week ahead.</p>
           <button className="pantry-button-primary mt-5" onClick={() => setIsCreating(true)} type="button">Create your first list</button>

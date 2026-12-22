@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   MAX_JSON_REQUEST_BYTES,
   readBoundedJson,
@@ -63,7 +64,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         { status: 409 },
       );
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "PATCH", route: "/api/grocery-lists/[id]/items/[lineKey]" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

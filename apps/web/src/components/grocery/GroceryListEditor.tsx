@@ -101,7 +101,7 @@ export default function GroceryListEditor({
   return (
     <>
       {isLoading ? <p className="pantry-loading" role="status">Loading grocery list...</p> : null}
-      <div className={isLoading ? "hidden" : "grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start"}>
+      <div className={isLoading ? "hidden" : "grid gap-5 sm:gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start"}>
         <GrocerySidebar
           disabled={disabled && !editor.loadFailed}
           error={actionError ?? listError}
@@ -123,7 +123,7 @@ export default function GroceryListEditor({
             />
           ) : null}
         </GrocerySidebar>
-        <div className="min-w-0 space-y-7">
+        <div className="min-w-0 space-y-5 sm:space-y-7">
           {editor.loadFailed ? (
             <div className="flex flex-wrap items-center gap-3" role="alert">
               <p className="text-sm font-semibold text-red-800">Unable to load your grocery list. Nothing has been changed.</p>
@@ -159,7 +159,7 @@ export default function GroceryListEditor({
           />
 
           {list ? (
-            <section aria-labelledby="grocery-items-title" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-5 shadow-[0_12px_32px_rgba(36,52,43,0.04)] sm:p-7">
+            <section aria-labelledby="grocery-items-title" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] sm:p-7">
               <GroceryListHeader disabled={disabled} name={list.name} onDelete={() => void remove()} onRename={rename} />
               <GroceryItems
                 disabled={disabled}

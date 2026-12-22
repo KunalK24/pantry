@@ -1,8 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
+import { aiUsageFields } from "@/lib/ai-usage";
 import { imageContentError } from "@/lib/image-upload";
 import { enrichIngredientDetails } from "@/lib/ingredient-normalization";
+import { logger } from "@/lib/logger";
 import {
   pantryExtractionSchema,
   type PantryExtractionInput,
@@ -160,8 +162,16 @@ async function extractWithGemini(
       signal,
     );
     output = interaction.output_text;
+    logger.info("ai.extraction_succeeded", {
+      feature: "pantry",
+      sourceType: "image",
+      durationMs: Date.now() - startedAt,
+      ...aiUsageFields(interaction),
+    });
   } catch (error) {
-    console.warn("[pantry-extraction] Gemini extraction failed", {
+    logger.warn("ai.extraction_failed", {
+      feature: "pantry",
+      sourceType: "image",
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
       status:
@@ -174,10 +184,6 @@ async function extractWithGemini(
     });
     throw providerError(error);
   }
-  console.info("[pantry-extraction] Gemini extraction returned", {
-    durationMs: Date.now() - startedAt,
-  });
-
   if (!output?.trim()) {
     throw new PantryImportError("invalid_extraction");
   }

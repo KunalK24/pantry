@@ -6,6 +6,7 @@ import {
 import { createRecipe, listRecipes } from "@/services/recipe-service";
 import { recipeInputSchema } from "@/schemas/recipe";
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { InvalidPageCursorError } from "@/lib/page-cursor";
 import { recipeSummaryQuerySchema } from "@/schemas/list-page";
 import { listRecipeSummaries } from "@/services/recipe-summary-service";
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
       status: 201,
     });
   } catch (error) {
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/recipes" });
 
     return Response.json(
       {
@@ -98,7 +99,7 @@ export async function GET(request: Request) {
     if (error instanceof InvalidPageCursorError) {
       return Response.json({ error: "Invalid recipe filters" }, { status: 400 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/recipes" });
     return Response.json(
       {
         error: "Internal Server Error",

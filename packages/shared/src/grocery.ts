@@ -115,13 +115,12 @@ export function selectedPantryItemIds(items: Pick<GroceryItem, "pantryItemId">[]
   return [...new Set(items.flatMap((item) => item.pantryItemId ? [item.pantryItemId] : []))];
 }
 
-/** A Markdown checklist that Notes can import. */
-export function groceryChecklistMarkdown(name: string, items: GroceryItem[]): string {
+/** The list as plain text for the share sheet: its name, then one line per item still to buy. */
+export function groceryShareText(name: string, items: GroceryItem[]): string {
   const clean = (value: string) => value.replace(/\s+/g, " ").trim();
-  return [`# ${clean(name)}`, "", ...items.map((item) => {
-    const parts = [shownGroceryQuantity(item), shownGroceryUnit(item), item.name].filter(Boolean);
-    return `- [${item.checked ? "x" : " "}] ${clean(parts.join(" "))}`;
-  }), ""].join("\n");
+  const lines = items.filter((item) => !item.checked && !item.dismissed)
+    .map((item) => clean([shownGroceryQuantity(item), shownGroceryUnit(item), item.name].filter(Boolean).join(" ")));
+  return [clean(name), "", ...lines].join("\n");
 }
 
 function isGroceryItem(value: unknown): value is GroceryItem {

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { requireAuth } from "@/lib/auth";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
+import { logger } from "@/lib/logger";
 import { recipeIdSchema } from "@/schemas/recipe";
 import {
   deleteRecipeImage,
@@ -38,7 +39,7 @@ function errorResponse(error: unknown) {
     const status = error.code === "too_large" ? 413 : error.code === "source_unavailable" ? 502 : 400;
     return Response.json({ error: error.code }, { status });
   }
-  console.error("[recipe-image] unexpected error", error);
+  logger.error("request.failed", error, { route: "/api/recipes/[id]/image" });
   return Response.json({ error: "Internal Server Error" }, { status: 500 });
 }
 

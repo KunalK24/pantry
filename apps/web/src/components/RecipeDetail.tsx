@@ -197,15 +197,15 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         <p className="pantry-loading mt-6" role="status">Loading recipe...</p>
       ) : (
         <article>
-          <header className="mt-8">
+          <header className="mt-6 sm:mt-8">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:gap-4">
-              <h1 className="pantry-page-title min-w-0 [overflow-wrap:anywhere]">{recipe.name}</h1>
+              <h1 className="pantry-page-title min-w-0 [overflow-wrap:anywhere] max-sm:text-[1.875rem]!">{recipe.name}</h1>
               <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                 <button aria-label={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"} aria-pressed={recipe.isFavorite} className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-[#c5745a] hover:bg-[#f6e8e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c5745a]" disabled={favoritePending} onClick={() => void handleFavorite()} type="button"><FavoriteHeart className="h-7 w-7" filled={recipe.isFavorite} /></button>
                 <Link aria-label={`Edit ${recipe.name}`} className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#d9d4c9] bg-white text-[#35644f] transition-colors hover:bg-[#f4f1e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" href={`/recipes/${recipe.id}/edit`} title="Edit recipe"><ActionIcon action="edit" className="h-6 w-6" /></Link>
               </div>
             </div>
-            {recipe.description ? <p className="mt-4 max-w-2xl whitespace-pre-line text-lg leading-7 text-[#6f7a71]">{recipe.description}</p> : null}
+            {recipe.description ? <p className="mt-4 max-w-2xl whitespace-pre-line text-base leading-7 sm:text-lg text-[#6f7a71]">{recipe.description}</p> : null}
           </header>
           {recipe.mealType || recipe.timeMinutes !== null || recipe.servings !== null ? <p className="mt-4 flex flex-wrap gap-3 text-sm font-semibold text-[#69736b]">{recipe.mealType ? <span className="capitalize text-[#c5745a]">{recipe.mealType}</span> : null}{recipe.timeMinutes !== null ? <span>◷ {recipe.timeMinutes} min</span> : null}{recipe.servings !== null ? <span>Serves {recipe.servings}</span> : null}</p> : null}
           {favoriteError ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{favoriteError}</p> : null}

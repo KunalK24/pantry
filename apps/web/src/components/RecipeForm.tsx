@@ -720,10 +720,10 @@ export default function RecipeForm(props: RecipeFormProps) {
           <div className="space-y-4">
             {ingredients.map((ingredient, index) => (
               <div
-                className="grid gap-3 border-t border-[#e5e1d8] pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                className="grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
                 key={ingredient.id}
               >
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label
                     className={labelClasses}
                     htmlFor={`ingredient-name-${ingredient.id}`}
@@ -800,14 +800,14 @@ export default function RecipeForm(props: RecipeFormProps) {
 
                 <button
                   aria-label={`Remove ingredient ${index + 1}`}
-                  className="h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="col-span-2 h-10 rounded-lg sm:col-span-1 border border-red-200 bg-white px-3 text-sm font-bold text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={ingredients.length === 1}
                   onClick={() => removeIngredient(ingredient.id)}
                   type="button"
                 >
                   Remove
                 </button>
-                <details className="sm:col-span-4">
+                <details className="col-span-2 sm:col-span-4">
                   <summary className="cursor-pointer text-sm font-semibold text-[#35644f]">Additional Info (optional)</summary>
                   <p className="mt-2 text-xs text-[#6f7a71]">These details help compare ingredients. The name above stays as you entered it.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">

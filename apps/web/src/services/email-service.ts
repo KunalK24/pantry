@@ -1,3 +1,5 @@
+import { logger } from "@/lib/logger";
+
 export class EmailDeliveryError extends Error {
   constructor() {
     super("Email delivery unavailable");
@@ -34,12 +36,12 @@ export async function sendEmail({ to, subject, text, label }: {
       signal: AbortSignal.timeout(10000),
     });
   } catch (error) {
-    console.error(`${label} failed`, error);
+    logger.error("email.send_failed", error, { label });
     throw new EmailDeliveryError();
   }
 
   if (!response.ok) {
-    console.error(`${label} rejected`, { status: response.status });
+    logger.warn("email.rejected", { label, status: response.status });
     await response.body?.cancel().catch(() => undefined);
     throw new EmailDeliveryError();
   }

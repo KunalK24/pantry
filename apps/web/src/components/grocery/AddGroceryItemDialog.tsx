@@ -18,7 +18,8 @@ type AddGroceryItemDialogProps = {
   onClosed: () => void;
 };
 
-const inputStyle = "h-11 min-w-0 rounded-xl border border-[#d9e1d7] bg-white px-3 text-sm outline-none focus:border-[#35644f]";
+// 16px text on phones, so iOS Safari does not zoom in on focus.
+const inputStyle = "h-11 min-w-0 rounded-xl border border-[#d9e1d7] bg-white px-3 text-base outline-none focus:border-[#35644f] sm:text-sm";
 
 /** Add an item by name, or choose recipes and pantry items for the server to calculate from. */
 export default function AddGroceryItemDialog({ ref, editor, disabled, onClosed }: AddGroceryItemDialogProps) {
@@ -117,11 +118,11 @@ export default function AddGroceryItemDialog({ ref, editor, disabled, onClosed }
         </div>
         <form className="mt-5 rounded-2xl bg-[#f5f7f1] p-4" onSubmit={(event) => void addManualItem(event)}>
           <label className="text-sm font-bold text-[#344b3a]" htmlFor="manual-grocery-name">Add an item manually</label>
-          <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_auto]">
-            <input className={inputStyle} disabled={disabled} id="manual-grocery-name" maxLength={200} onChange={(event) => setName(event.target.value)} placeholder="Item name" ref={nameRef} required value={name} />
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_auto]">
+            <input className={`${inputStyle} col-span-2 sm:col-span-1`} disabled={disabled} id="manual-grocery-name" maxLength={200} onChange={(event) => setName(event.target.value)} placeholder="Item name" ref={nameRef} required value={name} />
             <input aria-label="Quantity" className={inputStyle} disabled={disabled} maxLength={100} onChange={(event) => setQuantity(event.target.value)} placeholder="Qty" value={quantity} />
             <input aria-label="Unit" className={inputStyle} disabled={disabled} maxLength={100} onChange={(event) => setUnit(event.target.value)} placeholder="Unit" value={unit} />
-            <button className="pantry-button-primary" disabled={disabled} type="submit">Add item</button>
+            <button className="pantry-button-primary col-span-2 sm:col-span-1" disabled={disabled} type="submit">Add item</button>
           </div>
         </form>
         <div className="mt-5 border-t border-[#e8e9e1] pt-5">

@@ -39,6 +39,15 @@ body {
   line-height: 1.1;
 }
 
+/* iPhone Safari zooms into any field with text under 16px when it gets focus, so phone-width fields use 16px. */
+@media (max-width: 39.99rem) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
 .pantry-page-content {
   margin-top: 1.5rem;
 }

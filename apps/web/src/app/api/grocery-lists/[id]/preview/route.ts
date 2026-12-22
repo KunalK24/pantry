@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { MAX_JSON_REQUEST_BYTES, readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { groceryListPreviewInputSchema } from "@/schemas/grocery-list-preview";
 import { groceryListIdSchema } from "@/schemas/named-grocery-list";
@@ -43,7 +44,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (error instanceof GroceryListPreviewLimitError) {
       return Response.json({ error: "Grocery list can hold at most 1,000 items" }, { status: 400 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/grocery-lists/[id]/preview" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

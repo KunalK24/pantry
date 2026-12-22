@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   MAX_JSON_REQUEST_BYTES,
   readBoundedJson,
@@ -35,7 +36,7 @@ function errorResponse(error: unknown) {
       { status: 409 },
     );
   }
-  console.error(error);
+  logger.error("request.failed", error, { route: "/api/grocery-lists/[id]" });
   return Response.json({ error: "Internal Server Error" }, { status: 500 });
 }
 

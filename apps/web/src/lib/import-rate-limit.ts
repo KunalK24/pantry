@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
 type ImportRateLimitResult =
@@ -12,7 +13,7 @@ const DEFAULT_GLOBAL_IMPORT_LIMIT = 100;
 const WINDOW_SECONDS = 24 * 60 * 60;
 
 class ImportLimitReached extends Error {
-  constructor(readonly expiresAt: Date) {
+  constructor(readonly scope: "user" | "global", readonly expiresAt: Date) {
     super("Import limit reached");
   }
 }
@@ -62,7 +63,7 @@ export async function checkImportRateLimit(
         throw new Error("User import rate limit bucket was not returned");
       }
       if (userBucket.count > IMPORT_LIMIT) {
-        throw new ImportLimitReached(userBucket.expiresAt);
+        throw new ImportLimitReached("user", userBucket.expiresAt);
       }
 
       const globalBucket = await increment(globalKey);
@@ -70,13 +71,15 @@ export async function checkImportRateLimit(
         throw new Error("Global import rate limit bucket was not returned");
       }
       if (globalBucket.count > limit) {
-        throw new ImportLimitReached(globalBucket.expiresAt);
+        throw new ImportLimitReached("global", globalBucket.expiresAt);
       }
     });
 
     return { status: "allowed" };
   } catch (error) {
     if (error instanceof ImportLimitReached) {
+      // "global" means everyone is blocked, not just this account.
+      logger.warn("import_rate_limit.reached", { scope: error.scope });
       return {
         status: "limited",
         retryAfterSeconds: Math.max(
@@ -85,7 +88,7 @@ export async function checkImportRateLimit(
         ),
       };
     }
-    console.error("Import rate limit unavailable", error);
+    logger.error("import_rate_limit.unavailable", error);
     return { status: "unavailable" };
   }
 }

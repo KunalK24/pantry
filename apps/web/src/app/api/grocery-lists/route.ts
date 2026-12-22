@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   MAX_JSON_REQUEST_BYTES,
   readBoundedJson,
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   try {
     return Response.json({ lists: await listGroceryLists(auth.user.id) });
   } catch (error) {
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/grocery-lists" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
     const list = await createGroceryList(auth.user.id, parsed.data.name);
     return Response.json({ list }, { status: 201 });
   } catch (error) {
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/grocery-lists" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

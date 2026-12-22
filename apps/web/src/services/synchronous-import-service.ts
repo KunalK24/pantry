@@ -1,9 +1,11 @@
 import { AiJobStatus, AiJobType } from "@/generated/prisma/client";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { isYoutubeHost } from "@/lib/youtube-video-url";
 import type { PantryExtractionInput } from "@/schemas/pantry-item";
 import type { RecipeInputRequest } from "@/schemas/recipe";
-import { extractPantryItems } from "@/services/pantry-extraction-service";
-import { importRecipe } from "@/services/recipe-import-service";
+import { extractPantryItems, PantryImportError } from "@/services/pantry-extraction-service";
+import { importRecipe, RecipeImportError } from "@/services/recipe-import-service";
 
 const IMPORT_DEADLINE_MS = 90_000;
 const IMAGE_PROVENANCE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -49,12 +51,44 @@ async function withinDeadline<T>(
   }
 }
 
+function importFailureCode(error: unknown, requestSignal?: AbortSignal) {
+  if (requestSignal?.aborted) {
+    return "canceled";
+  }
+  if (error instanceof ImportDeadlineError) {
+    return "timeout";
+  }
+  return error instanceof RecipeImportError || error instanceof PantryImportError ? error.code : "unexpected";
+}
+
+/** Records how each import ended. The error still reaches the route, which logs unexpected ones in full. */
+async function withOutcomeLog<T>(
+  fields: { feature: "recipe" | "pantry"; sourceType: string },
+  requestSignal: AbortSignal | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  const startedAt = Date.now();
+  try {
+    const result = await run();
+    logger.info("import.succeeded", { ...fields, durationMs: Date.now() - startedAt });
+    return result;
+  } catch (error) {
+    logger.warn("import.failed", {
+      ...fields,
+      code: importFailureCode(error, requestSignal),
+      durationMs: Date.now() - startedAt,
+    });
+    throw error;
+  }
+}
+
 export async function importRecipeSynchronously(
   input: RecipeInputRequest,
   userId: string,
   requestSignal?: AbortSignal,
 ) {
-  return withinDeadline(async (signal) => {
+  const sourceType = input.type === "url" && isYoutubeHost(input.url) ? "youtube" : input.type;
+  return withOutcomeLog({ feature: "recipe", sourceType }, requestSignal, () => withinDeadline(async (signal) => {
     const result = await importRecipe(input, { signal });
     if (signal.aborted) {
       throw new ImportDeadlineError();
@@ -91,21 +125,21 @@ export async function importRecipeSynchronously(
         )
       `;
     } catch (error) {
-      console.error("Expired import image provenance cleanup failed", error);
+      logger.error("import.cleanup_failed", error);
     }
     return { ...result, importJobId: job.id };
-  }, requestSignal);
+  }, requestSignal));
 }
 
 export async function extractPantrySynchronously(
   input: PantryExtractionInput,
   requestSignal?: AbortSignal,
 ) {
-  return withinDeadline(async (signal) => {
+  return withOutcomeLog({ feature: "pantry", sourceType: "image" }, requestSignal, () => withinDeadline(async (signal) => {
     const items = await extractPantryItems(input, { signal });
     if (signal.aborted) {
       throw new ImportDeadlineError();
     }
     return { items };
-  }, requestSignal);
+  }, requestSignal));
 }

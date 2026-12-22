@@ -1,5 +1,6 @@
 import { checkNativeRequestOrigin } from "@/lib/auth";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
+import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { mobileSignUpSchema } from "@/schemas/auth";
 import {
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
     if (error instanceof EmailAlreadyRegisteredError) {
       return Response.json({ error: "Email already registered" }, { status: 409, headers: noStore });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/mobile/auth/sign-up" });
     return Response.json({ error: "Internal Server Error" }, { status: 500, headers: noStore });
   }
 }

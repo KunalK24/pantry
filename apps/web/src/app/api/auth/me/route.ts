@@ -1,4 +1,5 @@
 import { getAuthenticatedUser } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 
 export async function GET(request: Request) {
   try {
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
 
     return Response.json({ user });
   } catch (error) {
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/auth/me" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

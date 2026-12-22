@@ -1,6 +1,7 @@
 import { requireAuth } from "@/lib/auth";
 import { checkImportRateLimit } from "@/lib/import-rate-limit";
 import { imageContentError, MAX_IMAGE_REQUEST_BYTES } from "@/lib/image-upload";
+import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { pantryExtractionRequestSchema } from "@/schemas/pantry-item";
 import { PantryImportError } from "@/services/pantry-extraction-service";
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
       if (error.code === "invalid_source") { return Response.json({ error: "Invalid pantry image" }, { status: 400 }); }
       return Response.json({ error: "Pantry import failed. Please try again." }, { status: 502 });
     }
-    console.error("[pantry-extraction] unexpected failure", error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/pantry-extractions" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

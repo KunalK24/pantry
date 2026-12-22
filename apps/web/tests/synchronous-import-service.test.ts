@@ -6,10 +6,17 @@ const { importRecipe, extractPantryItems, create, executeRaw } = vi.hoisted(() =
   create: vi.fn(),
   executeRaw: vi.fn(),
 }));
-vi.mock("@/services/recipe-import-service", () => ({ importRecipe }));
-vi.mock("@/services/pantry-extraction-service", () => ({ extractPantryItems }));
+vi.mock("@/services/recipe-import-service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/recipe-import-service")>(),
+  importRecipe,
+}));
+vi.mock("@/services/pantry-extraction-service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/pantry-extraction-service")>(),
+  extractPantryItems,
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: { aiJob: { create }, $executeRaw: executeRaw } }));
 
+import { RecipeImportError } from "@/services/recipe-import-service";
 import { extractPantrySynchronously, importRecipeSynchronously } from "@/services/synchronous-import-service";
 
 const draft = {
@@ -90,5 +97,21 @@ describe("synchronous imports", () => {
       controller.signal,
     )).rejects.toThrow("Import timed out");
     expect(importRecipe).not.toHaveBeenCalled();
+  });
+
+  it("logs why an import failed without the source", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    importRecipe.mockRejectedValue(new RecipeImportError("source_access_denied"));
+
+    await expect(importRecipeSynchronously(
+      { type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" },
+      "user-1",
+    )).rejects.toThrow(RecipeImportError);
+
+    expect(warn).toHaveBeenCalledWith("[import.failed]", expect.objectContaining({
+      feature: "recipe", sourceType: "youtube", code: "source_access_denied",
+    }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("AbC123");
+    warn.mockRestore();
   });
 });

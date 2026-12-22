@@ -1,5 +1,6 @@
 import { checkRequestOrigin } from "@/lib/auth";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
+import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { accessRequestSchema } from "@/schemas/access-request";
 import { AccessRequestDeliveryError, sendAccessRequest } from "@/services/access-request-service";
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
     if (error instanceof AccessRequestDeliveryError) {
       return Response.json({ error: "Service Unavailable" }, { status: 503 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/access-requests" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

@@ -163,12 +163,12 @@ export default function PantryLibrary({
   return (
     <>
       <div className="grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-        <aside aria-label="Pantry filters" className="rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
-          <label className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]" htmlFor="pantry-search">
+        <aside aria-label="Pantry filters" className="min-w-0 rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+          <label className="sr-only text-xs font-bold uppercase tracking-[0.16em] text-[#69766c] lg:not-sr-only" htmlFor="pantry-search">
             Search pantry
           </label>
           <input
-            className="mt-3 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
+            className="h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-base font-semibold sm:text-sm lg:mt-3 text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
             id="pantry-search"
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Find Ingredients"
@@ -176,13 +176,14 @@ export default function PantryLibrary({
             value={searchQuery}
           />
 
-          <div className="mt-6 border-t border-[#e8e9e1] pt-5" role="group" aria-label="Filter by location">
-            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]">Locations</h2>
-            <div className="mt-3 space-y-1">
+          <div className="mt-3 lg:mt-6 lg:border-t lg:border-[#e8e9e1] lg:pt-5" role="group" aria-label="Filter by location">
+            <h2 className="hidden text-xs font-bold uppercase tracking-[0.16em] text-[#69766c] lg:block">Locations</h2>
+            {/* Below the two-column layout the filters are a sideways-scrolling row of chips. */}
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:mt-3 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
               {["", ...pantryLocations].map((pantryLocation) => (
                 <button
                   aria-pressed={selectedLocation === pantryLocation}
-                  className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${selectedLocation === pantryLocation ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "text-[#526258] hover:bg-[#f5f6f1]"}`}
+                  className={`flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-full px-4 py-2 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] lg:w-full lg:rounded-xl lg:px-3 lg:whitespace-normal ${selectedLocation === pantryLocation ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "bg-[#f5f6f1] text-[#526258] hover:bg-[#edeee6] lg:bg-transparent lg:hover:bg-[#f5f6f1]"}`}
                   key={pantryLocation}
                   onClick={() => setSelectedLocation(pantryLocation)}
                   type="button"
@@ -196,13 +197,13 @@ export default function PantryLibrary({
             </div>
           </div>
 
-          <section aria-labelledby="pantry-expiration-heading" className="mt-6 border-t border-[#e8e9e1] pt-5">
-            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]" id="pantry-expiration-heading">
+          <section aria-labelledby="pantry-expiration-heading" className="mt-2 grid grid-cols-2 gap-2 lg:mt-6 lg:block lg:border-t lg:border-[#e8e9e1] lg:pt-5">
+            <h2 className="sr-only text-xs font-bold uppercase tracking-[0.16em] text-[#69766c] lg:not-sr-only" id="pantry-expiration-heading">
               Expiration
             </h2>
             <button
               aria-pressed={selectedExpiration === "expired"}
-              className={`mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#9b4f40] transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] ${selectedExpiration === "expired" ? "bg-red-50" : ""}`}
+              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#f0dcd5] px-3 py-2 text-left text-sm font-semibold text-[#9b4f40] transition-colors hover:bg-red-50 lg:mt-3 lg:border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] ${selectedExpiration === "expired" ? "bg-red-50" : ""}`}
               onClick={() => setSelectedExpiration((current) => current === "expired" ? null : "expired")}
               type="button"
             >
@@ -211,11 +212,11 @@ export default function PantryLibrary({
             </button>
             <button
               aria-pressed={selectedExpiration === "soon"}
-              className={`mt-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#71502b] transition-colors hover:bg-[#fff7e9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#71502b] ${selectedExpiration === "soon" ? "bg-[#fff7e9]" : ""}`}
+              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#f0e3cb] px-3 py-2 text-left text-sm font-semibold text-[#71502b] transition-colors hover:bg-[#fff7e9] lg:mt-1 lg:border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#71502b] ${selectedExpiration === "soon" ? "bg-[#fff7e9]" : ""}`}
               onClick={() => setSelectedExpiration((current) => current === "soon" ? null : "soon")}
               type="button"
             >
-              <span>Expiring in 3 days</span>
+              <span><span className="lg:hidden">Expiring soon</span><span className="hidden lg:inline">Expiring in 3 days</span></span>
               <span>{latest.counts.expiringSoon}</span>
             </button>
           </section>
@@ -267,7 +268,7 @@ export default function PantryLibrary({
                   <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">{location || "No location"}</h2>
                   <span className="text-xs font-semibold text-[#78837b]">{latest.matchesByLocation[location] ?? groupItems.length} {(latest.matchesByLocation[location] ?? groupItems.length) === 1 ? "item" : "items"}</span>
                 </div>
-                <ul className="space-y-3">
+                <ul className="space-y-2 sm:space-y-3">
               {groupItems.map((item) => {
                 const isExpired = item.expiresOn !== null && item.expiresOn < todayKey;
                 const isExpiringSoon = item.expiresOn !== null &&
@@ -276,9 +277,9 @@ export default function PantryLibrary({
 
                 return (
                   <li className="min-w-0 overflow-hidden rounded-2xl border border-[#e5e1d8] bg-white shadow-[0_4px_16px_rgba(36,52,43,0.03)]" key={item.id}>
-                    <div className="flex items-center justify-between gap-3 px-4 py-2">
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <h2 className="min-w-0 flex-1 [font-family:Georgia,serif] text-lg font-bold leading-tight text-[#24342b]">
+                    <div className="flex items-center justify-between gap-2 py-2.5 pl-4 pr-2 sm:gap-3 sm:py-2 sm:pr-4">
+                      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                      <h2 className="w-full min-w-0 flex-1 [font-family:Georgia,serif] text-lg font-bold leading-tight text-[#24342b]">
                         <button
                           className="block max-w-full rounded-md text-left [overflow-wrap:anywhere] transition-colors hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f]"
                           onClick={() => setEditingItem(item)}
@@ -291,7 +292,7 @@ export default function PantryLibrary({
                         {isExpired ? "Expired" : "Expires"} {expirationLabel(item.expiresOn)}
                       </span> : null}
                       </div>
-                      <div className="flex shrink-0 gap-1" role="group" aria-label={`Actions for ${item.name}`}>
+                      <div className="flex shrink-0 sm:gap-1" role="group" aria-label={`Actions for ${item.name}`}>
                         <button
                           aria-label={`Edit ${item.name}`}
                           className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#35644f] transition-colors hover:bg-[#e8f1e9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"

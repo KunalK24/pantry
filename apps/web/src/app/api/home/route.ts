@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { homeQuerySchema } from "@/schemas/list-page";
 import { getHome } from "@/services/home-service";
 
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
   try {
     return Response.json(await getHome(auth.user.id, query.data.date));
   } catch (error) {
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/home" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

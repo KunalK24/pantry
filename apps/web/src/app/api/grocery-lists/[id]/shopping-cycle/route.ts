@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { MAX_JSON_REQUEST_BYTES, readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { groceryListIdSchema, groceryShoppingCycleSchema } from "@/schemas/named-grocery-list";
 import { startGroceryShoppingCycle } from "@/services/grocery-pantry-transfer-service";
@@ -30,7 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (error instanceof NamedGroceryListRevisionConflictError) {
       return Response.json({ error: "Grocery list changed since it was loaded", code: "REVISION_CONFLICT" }, { status: 409 });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/grocery-lists/[id]/shopping-cycle" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { listIngredientNames } from "@/services/ingredient-name-service";
 
 export async function GET(request: Request) {
@@ -8,7 +9,7 @@ export async function GET(request: Request) {
   try {
     return Response.json({ names: await listIngredientNames(auth.user.id) });
   } catch (error) {
-    console.error(error);
+    logger.error("request.failed", error, { method: "GET", route: "/api/ingredient-names" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

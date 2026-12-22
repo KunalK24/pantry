@@ -8,6 +8,7 @@ import {
   pantryItemInputSchema,
 } from "@/schemas/pantry-item";
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   deletePantryItem,
   getPantryItemById,
@@ -56,7 +57,7 @@ function pantryItemConflictResponse() {
 }
 
 function internalServerErrorResponse(error: unknown) {
-  console.error(error);
+  logger.error("request.failed", error, { route: "/api/pantry-items/[id]" });
 
   return Response.json(
     {

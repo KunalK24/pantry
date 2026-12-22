@@ -1,5 +1,6 @@
 import { checkNativeRequestOrigin } from "@/lib/auth";
 import { checkAuthRateLimit, clearSignInLimit } from "@/lib/auth-rate-limit";
+import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { signInSchema } from "@/schemas/auth";
 import { InvalidCredentialsError, signIn } from "@/services/auth-service";
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
     if (error instanceof InvalidCredentialsError) {
       return Response.json({ error: "Invalid email or password" }, { status: 401, headers: noStore });
     }
-    console.error(error);
+    logger.error("request.failed", error, { method: "POST", route: "/api/mobile/auth/sign-in" });
     return Response.json({ error: "Internal Server Error" }, { status: 500, headers: noStore });
   }
 }

@@ -5,6 +5,7 @@ import {
 } from "@/lib/request-json";
 import { recipeFavoriteSchema, recipeIdSchema, recipeInputSchema } from "@/schemas/recipe";
 import { requireAuth } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   getRecipeById,
   RecipeNotFoundError,
@@ -42,7 +43,7 @@ function recipeNotFoundResponse() {
 }
 
 function internalServerErrorResponse(error: unknown) {
-  console.error(error);
+  logger.error("request.failed", error, { route: "/api/recipes/[id]" });
 
   return Response.json(
     {

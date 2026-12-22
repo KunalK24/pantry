@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import DeleteAccountSection from "@/components/DeleteAccountSection";
 import SignedInShell from "@/components/SignedInShell";
+import SignOutButton from "@/components/SignOutButton";
 import { SESSION_COOKIE_NAME } from "@/lib/auth";
 import { getSessionUser } from "@/services/auth-service";
 
@@ -26,6 +27,13 @@ export default async function AccountPage() {
           <section className={cardClasses}>
             <h2 className={headingClasses}>Change password</h2>
             <ChangePasswordForm />
+          </section>
+          <section className={`${cardClasses} flex flex-wrap items-center justify-between gap-3`}>
+            <div>
+              <h2 className={headingClasses}>Sign out</h2>
+              <p className="mt-1 text-sm text-[#6f7a71]">Sign out of Pantry on this device.</p>
+            </div>
+            <SignOutButton variant="button" />
           </section>
           <section className={cardClasses}>
             <h2 className={headingClasses}>Delete account</h2>

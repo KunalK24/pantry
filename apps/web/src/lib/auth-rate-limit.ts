@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
 type AuthAction =
@@ -164,7 +165,7 @@ export async function checkAuthRateLimit(
           )
         `;
       } catch (error) {
-        console.error("Auth rate limit cleanup unavailable", error);
+        logger.error("auth_rate_limit.cleanup_failed", error);
       }
     }
 
@@ -178,7 +179,7 @@ export async function checkAuthRateLimit(
 
     return { status: "allowed" };
   } catch (error) {
-    console.error("Auth rate limit unavailable", error);
+    logger.error("auth_rate_limit.unavailable", error);
     return { status: "unavailable" };
   }
 }
@@ -204,6 +205,6 @@ export async function clearSignInLimit(email: string, request?: Request) {
         : { key: { in: [signInPairKey("pair", email, source), signInPairKey("wait", email, source)] } },
     });
   } catch (error) {
-    console.error("Sign-in limit could not be cleared", error);
+    logger.error("auth_rate_limit.clear_failed", error);
   }
 }
