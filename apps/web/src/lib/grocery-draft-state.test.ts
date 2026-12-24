@@ -1,7 +1,7 @@
 import type { GroceryItem } from "@pantry/shared/grocery";
 import { describe, expect, it } from "vitest";
 
-import { countRecipes, groceryDraftFingerprint, withManualRecipeCount, withSavedGroceryCheck, type GroceryDraft } from "./grocery-draft-state";
+import { countRecipes, groceryDraftFingerprint, ticksSince, withManualRecipeCount, withSavedGroceryCheck, withTicks, type GroceryDraft } from "./grocery-draft-state";
 
 function item(values: Partial<GroceryItem> = {}): GroceryItem {
   return {
@@ -65,5 +65,21 @@ describe("changing recipe batches", () => {
     expect(order(withManualRecipeCount(list, "a", 1))).toEqual(["a:M", "b:W", "c:M", "d:M"]);
     expect(order(withManualRecipeCount(list, "b", 0))).toEqual(order(list));
     expect(withManualRecipeCount(list, "a", 2)).toEqual(list);
+  });
+});
+
+describe("ticks that are still being saved", () => {
+  const rice = item({ lineKey: "rice" });
+  const oats = item({ lineKey: "oats", checked: true });
+
+  it("shows a waiting tick over the saved one", () => {
+    expect(withTicks([rice, oats], new Map([["rice", true], ["oats", false], ["gone", true]])).map(({ checked }) => checked))
+      .toEqual([true, false]);
+  });
+
+  it("keeps ticks saved during a calculation, but lets the server untick an item whose amount grew", () => {
+    const latest = [{ ...rice, checked: true }, oats];
+    const calculated = [rice, { ...oats, baseQuantity: "4", checked: false }];
+    expect(withTicks(calculated, ticksSince([rice, oats], latest)).map(({ checked }) => checked)).toEqual([true, false]);
   });
 });

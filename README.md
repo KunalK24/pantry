@@ -58,6 +58,16 @@ Access request delivery requires `RESEND_API_KEY`, `ACCESS_REQUEST_FROM_EMAIL` (
 
 Password reset emails use the same `RESEND_API_KEY` and `ACCESS_REQUEST_FROM_EMAIL` sender, plus `APP_ORIGIN` for the link. Until all three are set in production, password reset reports that it is unavailable. Deleting an account also removes its approval, so that person needs a new invitation to return.
 
+### Pantry Plus access
+
+Recipe and pantry imports can be limited to accounts with Pantry Plus by setting `PLUS_REQUIRED_FOR_IMPORTS=true`. Leave it unset until people can buy Plus. To give a tester free access through the end of a date (UTC), run this against the intended database after they sign up:
+
+```bash
+pnpm --filter @pantry/web plus:grant --email person@example.com --until 2027-04-30
+```
+
+Run it again with a new date to change the end, or with `--revoke` in place of `--until` to end access now.
+
 If something feels confusing or breaks, I would love to hear about it. Early feedback is helping me make Pantry useful in a real kitchen.
 
 ## Run it locally

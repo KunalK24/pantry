@@ -290,6 +290,16 @@ model User {
   aiJobs       AiJob[]
 
   passwordResetToken PasswordResetToken?
+  plusGrant          PlusGrant?
+}
+
+/// Free Pantry Plus access given to one account until a date, such as for beta testers.
+model PlusGrant {
+  userId    String   @id
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model PasswordResetToken {

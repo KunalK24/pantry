@@ -24,7 +24,6 @@ export function countRecipes(recipes: GroceryRecipe[]): Map<string, number> {
   return counts;
 }
 
-/** Only user-editable values belong in the dirty baseline. Calculated quantities do not. */
 /**
  * Sets how many batches of a recipe the user added by hand, keeping every recipe in its place.
  * New batches go after the recipe's last one, or at the end if it is new to the list.
@@ -43,6 +42,20 @@ export function withManualRecipeCount(recipes: GroceryRecipe[], recipeId: string
   return recipes.toReversed().filter((entry) => !(isManual(entry) && toRemove-- > 0)).toReversed();
 }
 
+/** Items with ticks the server has not confirmed yet. */
+export function withTicks(items: GroceryItem[], ticks: ReadonlyMap<string, boolean>): GroceryItem[] {
+  return ticks.size === 0 ? items
+    : items.map((item) => ({ ...item, checked: ticks.get(item.lineKey) ?? item.checked }));
+}
+
+/** Ticks saved while the server was calculating, which its answer cannot include. */
+export function ticksSince(sent: GroceryItem[], latest: GroceryItem[]): Map<string, boolean> {
+  const before = new Map(sent.map((item) => [item.lineKey, item.checked]));
+  return new Map(latest.filter((item) => before.has(item.lineKey) && before.get(item.lineKey) !== item.checked)
+    .map((item) => [item.lineKey, item.checked]));
+}
+
+/** Only user-editable values belong in the dirty baseline. Calculated quantities do not. */
 export function groceryDraftFingerprint({ recipes, pantryItemIds, items }: GroceryDraft) {
   return JSON.stringify({
     recipes: recipes.map(({ recipeId, source, plannedServings }) =>

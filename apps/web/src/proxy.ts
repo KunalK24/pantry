@@ -8,6 +8,9 @@ const publicPaths = new Set(["/sign-in", "/sign-up"]);
 // Password help must open whether or not this browser is signed in.
 const passwordPaths = new Set(["/forgot-password", "/reset-password"]);
 
+// Signed-out visitors see this page at "/". Its own address only redirects there.
+const landingPath = "/welcome";
+
 function isPublicPath(pathname: string) {
   return publicPaths.has(pathname);
 }
@@ -30,17 +33,34 @@ function redirectWithClearedSession(request: NextRequest, pathname: string) {
   return response;
 }
 
+function showLandingPage(request: NextRequest, hasStaleSession: boolean) {
+  const response = NextResponse.rewrite(new URL(landingPath, request.url));
+  if (hasStaleSession) {
+    response.headers.set("Set-Cookie", clearSessionCookie());
+  }
+
+  return response;
+}
+
 async function handlePageAuth(
   request: NextRequest,
   pathname: string,
   token: string | null,
 ) {
+  if (pathname === landingPath) {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
   let user = null;
   try {
     user = token ? await getSessionUser(token) : null;
   } catch (error) {
     logger.error("proxy.session_check_failed", error);
     return new NextResponse("Service Unavailable", { status: 503 });
+  }
+
+  if (!user && pathname === "/") {
+    return showLandingPage(request, token !== null);
   }
 
   if (!user && !isPublicPath(pathname) && !passwordPaths.has(pathname)) {
@@ -75,6 +95,7 @@ async function handlePageAuth(
 export const config = {
   matcher: [
     "/",
+    "/welcome",
     "/recipes/:path*",
     "/meal-planner/:path*",
     "/pantry/:path*",

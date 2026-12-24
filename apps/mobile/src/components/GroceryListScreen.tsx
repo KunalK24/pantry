@@ -1,4 +1,4 @@
-import { isManualGroceryItem, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES, type GroceryItem } from "@pantry/shared/grocery";
+import { groceryAmountOverride, isManualGroceryItem, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES, type GroceryItem } from "@pantry/shared/grocery";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -99,7 +99,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     } else {
       next = list.items.map((item) => item.lineKey !== sheetItem.lineKey ? item : isManualGroceryItem(item)
         ? { ...item, name, baseQuantity: quantity, baseUnit: unit, quantityOverride: null, unitOverride: null }
-        : { ...item, quantityOverride: quantity === item.baseQuantity ? null : quantity, unitOverride: unit === item.baseUnit ? null : unit });
+        : { ...item, ...groceryAmountOverride(item, quantity, unit) });
     }
     if (await groceries.saveItems(next)) setSheetItem(null);
   }

@@ -2,7 +2,7 @@
 
 import { clientFetch } from "@/lib/client-cache";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
-import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
+import { identifyIngredient } from "@/lib/ingredient-identity";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type TransferItem = {
@@ -11,6 +11,8 @@ type TransferItem = {
   name: string;
   quantity: string;
   unit: string;
+  /** A staple the shopper most likely had at home. It starts unselected, like items with no countable amount. */
+  isCheck?: boolean;
 };
 
 type PantryTarget = {
@@ -68,7 +70,7 @@ export default function GroceryTransferDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const [rows, setRows] = useState<TransferRow[]>(() => items.map((item, index) => ({
-    ...item, included: index < 100, location: "Pantry", expiresOn: "", pantryItemId: "",
+    ...item, included: index < 100 && !item.isCheck && isPositiveIngredientQuantity(item.quantity), location: "Pantry", expiresOn: "", pantryItemId: "",
   })));
   const [targets, setTargets] = useState<PantryTarget[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -158,7 +160,7 @@ export default function GroceryTransferDialog({
           {items.length > 100 ? <p className="text-sm text-[#9b5f34]">Select up to 100 items per transfer.</p> : null}
           {rows.map((row) => {
             const matches = targets.filter((target) =>
-              normalizeGroceryIngredientName(target.name).normalizedName === normalizeGroceryIngredientName(row.name).normalizedName &&
+              identifyIngredient(target.name).normalizedName === identifyIngredient(row.name).normalizedName &&
               combineCompatibleIngredientQuantities(target.quantity, target.unit, row.quantity, row.unit) !== null);
             const merging = Boolean(row.pantryItemId);
             return (

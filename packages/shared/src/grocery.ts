@@ -5,6 +5,16 @@ import { isRecipeImage, type RecipeImage } from "./recipe";
 export const MAX_GROCERY_RECIPES = 200;
 export const MAX_GROCERY_ITEMS = 1000;
 
+/** An amount as a store sells it. */
+export type GroceryStoreAmount = {
+  quantity: string;
+  unit: string;
+  /** The amount in words, such as "2 bags (5 lb each)". */
+  text: string;
+  /** Recipes need so little of this staple that the shopper may already have enough. */
+  isCheck?: true;
+};
+
 export type GroceryItem = {
   lineKey: string;
   name: string;
@@ -17,6 +27,8 @@ export type GroceryItem = {
   pantryItemId: string | null;
   purchaseInstanceId?: string;
   transferred?: boolean;
+  /** What to buy, when it differs from what recipes need. Calculated by the server. */
+  store?: GroceryStoreAmount;
 };
 
 export type GroceryRecipe = { recipeId: string; source: "MANUAL" | "WEEKLY_PLAN"; plannedServings?: number | null };
@@ -102,12 +114,67 @@ export function isManualGroceryItem(item: Pick<GroceryItem, "lineKey">): boolean
   return item.lineKey.startsWith("custom:");
 }
 
+/**
+ * Recipe items saved before each ingredient had a single line. The preview combines them,
+ * so a list that still has any should be saved again.
+ */
+export function isOutdatedGroceryItem(item: Pick<GroceryItem, "lineKey">): boolean {
+  return item.lineKey.startsWith("computed:") || item.lineKey.startsWith("unresolved:");
+}
+
 export function shownGroceryQuantity(item: GroceryItem): string {
   return item.quantityOverride ?? item.baseQuantity;
 }
 
 export function shownGroceryUnit(item: GroceryItem): string {
   return item.unitOverride ?? item.baseUnit;
+}
+
+/** What to buy, unless the user chose their own amount. */
+export function groceryStoreAmount(item: GroceryItem): GroceryStoreAmount | undefined {
+  return item.quantityOverride === null && item.unitOverride === null ? item.store : undefined;
+}
+
+/** The amount to edit or add to the pantry: what was bought, which can be more than recipes need. */
+export function purchasedGroceryAmount(item: GroceryItem): { quantity: string; unit: string } {
+  const { quantity, unit } = groceryStoreAmount(item) ??
+    { quantity: shownGroceryQuantity(item), unit: shownGroceryUnit(item) };
+  return { quantity, unit };
+}
+
+/** Overrides for an amount the user entered, or none if it is the suggested one. */
+export function groceryAmountOverride(item: GroceryItem, quantity: string, unit: string): Pick<GroceryItem, "quantityOverride" | "unitOverride"> {
+  if (item.store) {
+    // The suggestion can use another unit than the recipes, so the two belong together.
+    return quantity === item.store.quantity && unit === item.store.unit
+      ? { quantityOverride: null, unitOverride: null } : { quantityOverride: quantity, unitOverride: unit };
+  }
+  return { quantityOverride: quantity === item.baseQuantity ? null : quantity, unitOverride: unit === item.baseUnit ? null : unit };
+}
+
+/** The amount to show first, such as "1 bag (2 lb)". Empty for staples that only need a check. */
+export function groceryAmountText(item: GroceryItem): string {
+  const store = groceryStoreAmount(item);
+  if (store) return store.isCheck ? "" : store.text;
+  return [shownGroceryQuantity(item), shownGroceryUnit(item)].filter(Boolean).join(" ").trim();
+}
+
+/** The amount recipes use, such as "2 1/6 cups". */
+export function groceryRecipeAmount(item: GroceryItem): string {
+  return [item.baseQuantity, item.baseUnit].filter(Boolean).join(" ");
+}
+
+/** What recipes need, when the amount to buy is a different one. A bare count, such as "1/2", explains nothing. */
+export function groceryNeedText(item: GroceryItem): string | undefined {
+  const store = groceryStoreAmount(item);
+  const need = groceryRecipeAmount(item);
+  if (!store || !/\p{L}/u.test(need)) return undefined;
+  return store.isCheck ? `Check you have ${need}, or buy ${store.text}` : `Need ${need}`;
+}
+
+/** An item as one phrase, such as "Flour: 1 bag (2 lb)" or "Kosher Salt: to taste". */
+export function groceryItemText(item: GroceryItem): string {
+  return [item.name, groceryAmountText(item)].filter(Boolean).join(": ");
 }
 
 /** Pantry items the user added to the list directly. */
@@ -119,8 +186,16 @@ export function selectedPantryItemIds(items: Pick<GroceryItem, "pantryItemId">[]
 export function groceryShareText(name: string, items: GroceryItem[]): string {
   const clean = (value: string) => value.replace(/\s+/g, " ").trim();
   const lines = items.filter((item) => !item.checked && !item.dismissed)
-    .map((item) => clean([shownGroceryQuantity(item), shownGroceryUnit(item), item.name].filter(Boolean).join(" ")));
+    .map((item) => {
+      const isCheck = groceryStoreAmount(item)?.isCheck;
+      return clean(isCheck ? `${item.name}: check you have ${item.baseQuantity} ${item.baseUnit}` : groceryItemText(item));
+    });
   return [clean(name), "", ...lines].join("\n");
+}
+
+function isStoreAmount(value: unknown): value is GroceryStoreAmount {
+  return isObject(value) && typeof value.quantity === "string" && typeof value.unit === "string" &&
+    typeof value.text === "string" && (value.isCheck === undefined || value.isCheck === true);
 }
 
 function isGroceryItem(value: unknown): value is GroceryItem {
@@ -130,7 +205,8 @@ function isGroceryItem(value: unknown): value is GroceryItem {
     typeof value.checked === "boolean" && typeof value.dismissed === "boolean" &&
     isNullableString(value.pantryItemId) &&
     (value.purchaseInstanceId === undefined || typeof value.purchaseInstanceId === "string") &&
-    (value.transferred === undefined || typeof value.transferred === "boolean");
+    (value.transferred === undefined || typeof value.transferred === "boolean") &&
+    (value.store === undefined || isStoreAmount(value.store));
 }
 
 function isGroceryRecipe(value: unknown): value is GroceryRecipe {

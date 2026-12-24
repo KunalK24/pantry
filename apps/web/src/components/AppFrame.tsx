@@ -13,6 +13,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
       ? pathname.slice(0, -1)
       : pathname;
   const hideHeader =
+    // The signed-in home and the landing page share this address, and each has its own header.
     normalizedPathname === "/" ||
     normalizedPathname === "/account" ||
     normalizedPathname === "/recipes" ||

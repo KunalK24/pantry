@@ -15,7 +15,7 @@ describe("groceryShareText", () => {
       item({ lineKey: "lime", name: "Lime", baseQuantity: "3", baseUnit: "" }),
       item({ lineKey: "salt", name: "Salt", baseQuantity: "", baseUnit: "" }),
       item({ lineKey: "milk", name: "Milk", quantityOverride: "1", unitOverride: "liter" }),
-    ])).toBe("Weekly shop\n\n2 cups Flour\n3 Lime\nSalt\n1 liter Milk");
+    ])).toBe("Weekly shop\n\nFlour: 2 cups\nLime: 3\nSalt\nMilk: 1 liter");
   });
 
   it("leaves out items already bought or removed", () => {
@@ -23,6 +23,6 @@ describe("groceryShareText", () => {
       item({ lineKey: "a", name: "Eggs", checked: true }),
       item({ lineKey: "b", name: "Bread", dismissed: true }),
       item({ lineKey: "c", name: "Rice", baseQuantity: "1", baseUnit: "bag" }),
-    ])).toBe("Shop\n\n1 bag Rice");
+    ])).toBe("Shop\n\nRice: 1 bag");
   });
 });

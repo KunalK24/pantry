@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auth, run, rateLimit } = vi.hoisted(() => ({ auth: vi.fn(), run: vi.fn(), rateLimit: vi.fn() }));
+const { auth, run, rateLimit, access } = vi.hoisted(() => ({
+  auth: vi.fn(), run: vi.fn(), rateLimit: vi.fn(), access: vi.fn(),
+}));
 vi.mock("@/lib/auth", () => ({ requireAuth: auth }));
+vi.mock("@/lib/import-access", () => ({ importAccessResponse: access }));
 vi.mock("@/lib/import-rate-limit", () => ({ checkImportRateLimit: rateLimit }));
 vi.mock("@/services/synchronous-import-service", () => ({
   importRecipeSynchronously: run,
@@ -24,9 +27,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.mockResolvedValue({ user: { id: "user-1" }, response: null });
   rateLimit.mockResolvedValue({ status: "allowed" });
+  access.mockResolvedValue(null);
 });
 
 describe("POST /api/recipe-imports", () => {
+  it("refuses an account without Plus before using its import allowance", async () => {
+    access.mockResolvedValue(Response.json({ code: "PLUS_REQUIRED" }, { status: 403 }));
+    expect((await POST(request({ type: "text", text: "Toast" }))).status).toBe(403);
+    expect(access).toHaveBeenCalledWith("user-1");
+    expect(rateLimit).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("returns the recipe draft directly without source input", async () => {
     run.mockResolvedValue({ draft, imageCandidate: null, importJobId: null });
     const importRequest = request({ type: "text", text: "Secret recipe text" });

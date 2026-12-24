@@ -19,6 +19,7 @@
     "test-user:seed": "tsx scripts/seed-test-user.ts",
     "test-user:remove": "tsx scripts/remove-test-user.ts",
     "invite:create": "tsx scripts/create-invitation.ts",
+    "plus:grant": "tsx scripts/grant-plus.ts",
     "compare:providers": "tsx scripts/compare-image-providers.ts"
   },
   "dependencies": {

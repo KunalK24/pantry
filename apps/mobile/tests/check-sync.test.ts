@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createCheckSync, type CheckFailure } from "../src/grocery/check-sync.ts";
+import { createCheckSync, type CheckFailure } from "../../../packages/shared/src/check-sync.ts";
 
 class FakeError extends Error {
   readonly failure: CheckFailure;

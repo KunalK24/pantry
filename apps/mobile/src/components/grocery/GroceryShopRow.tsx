@@ -7,12 +7,11 @@ import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
 /** One checklist line: tick the circle, tap the text to edit, swipe left to delete. */
-export default function GroceryShopRow({ item, amount, note, pantryCheck, warning, disabled, toggleDisabled, first, onToggle, onEdit, onDelete }: {
+export default function GroceryShopRow({ item, amount, note, warning, disabled, toggleDisabled, first, onToggle, onEdit, onDelete }: {
   item: GroceryItem;
   amount: string;
   /** A short second line, such as where the item came from or what the pantry holds. */
   note?: string;
-  pantryCheck?: string;
   warning?: string;
   disabled: boolean;
   toggleDisabled: boolean;
@@ -41,14 +40,9 @@ export default function GroceryShopRow({ item, amount, note, pantryCheck, warnin
           <Text numberOfLines={2} style={[styles.name, checked && styles.done]}>{item.name}</Text>
           {amount ? <Text style={[styles.amount, checked && styles.doneMuted]}>{amount}</Text> : null}
         </View>
-        {pantryCheck ? <Text style={styles.pantryCheck}>You have {pantryCheck}. Enough?</Text>
-          : note ? <Text numberOfLines={1} style={[styles.note, checked && styles.doneMuted]}>{note}</Text> : null}
-        {warning && !pantryCheck && !checked ? <Text style={styles.warning}>{warning}</Text> : null}
+        {note ? <Text numberOfLines={1} style={[styles.note, checked && styles.doneMuted]}>{note}</Text> : null}
+        {warning && !checked ? <Text style={styles.warning}>{warning}</Text> : null}
       </Pressable>
-      {pantryCheck ? <Pressable accessibilityRole="button" accessibilityLabel={`I have enough ${item.name}`}
-        disabled={disabled} onPress={() => { void onDelete(); }} style={styles.haveIt}>
-        <Text style={styles.haveItText}>Have it</Text>
-      </Pressable> : null}
     </View>
   </SwipeRow>;
 }
@@ -66,10 +60,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, lineHeight: 21 },
   amount: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, fontVariant: ["tabular-nums"] },
   note: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13 },
-  pantryCheck: { color: colors.warning, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
   warning: { color: colors.warning, fontFamily: sansFont, fontSize: 12 },
   done: { color: colors.textMuted, textDecorationLine: "line-through" },
   doneMuted: { color: colors.textMuted },
-  haveIt: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 14, justifyContent: "center", marginLeft: 8, minHeight: 28, paddingHorizontal: 11 },
-  haveItText: { color: colors.primary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
 });

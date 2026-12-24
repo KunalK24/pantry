@@ -4,15 +4,24 @@ import { useEffect } from "react";
 
 const CONFIRMATION_MESSAGE = "Discard your unsaved changes?";
 
-export function useUnsavedChangesWarning(dirty: boolean) {
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = "";
+}
+
+/** `saving` only guards closing the tab, since saves carry on while moving around the app. */
+export function useUnsavedChangesWarning(dirty: boolean, saving = false) {
+  useEffect(() => {
+    if (!saving) {
+      return;
+    }
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [saving]);
+
   useEffect(() => {
     if (!dirty) {
       return;
-    }
-
-    function warnBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
     }
 
     function confirmAnchorNavigation(event: MouseEvent) {

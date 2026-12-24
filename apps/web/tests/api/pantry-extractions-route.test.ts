@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auth, run, rateLimit } = vi.hoisted(() => ({ auth: vi.fn(), run: vi.fn(), rateLimit: vi.fn() }));
+const { auth, run, rateLimit, access } = vi.hoisted(() => ({
+  auth: vi.fn(), run: vi.fn(), rateLimit: vi.fn(), access: vi.fn(),
+}));
 vi.mock("@/lib/auth", () => ({ requireAuth: auth }));
+vi.mock("@/lib/import-access", () => ({ importAccessResponse: access }));
 vi.mock("@/lib/import-rate-limit", () => ({ checkImportRateLimit: rateLimit }));
 vi.mock("@/services/synchronous-import-service", () => ({
   extractPantrySynchronously: run,
@@ -19,9 +22,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.mockResolvedValue({ user: { id: "user-1" }, response: null });
   rateLimit.mockResolvedValue({ status: "allowed" });
+  access.mockResolvedValue(null);
 });
 
 describe("POST /api/pantry-extractions", () => {
+  it("refuses an account without Plus before using its import allowance", async () => {
+    access.mockResolvedValue(Response.json({ code: "PLUS_REQUIRED" }, { status: 403 }));
+    expect((await POST(request(image))).status).toBe(403);
+    expect(access).toHaveBeenCalledWith("user-1");
+    expect(rateLimit).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("returns the editable draft directly without image data", async () => {
     const draft = { items: [{ name: "Carrots", quantity: "1", unit: "bag" }] };
     run.mockResolvedValue(draft);

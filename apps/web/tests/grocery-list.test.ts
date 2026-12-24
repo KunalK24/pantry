@@ -102,9 +102,14 @@ describe("calculateGroceryLines quantity arithmetic", () => {
     }
   });
 
+  it("asks for nothing when a recipe gives no amount", () => {
+    const [line] = calculateGroceryLines(
+      [recipe("recipe-a", [{ name: "Flour", quantity: "  ", unit: null }])], [], new Set());
+    expect(line).toMatchObject({ quantity: "", unit: "", calculation: "unresolved" });
+    expect(line).not.toHaveProperty("warning");
+  });
+
   it.each([
-    "",
-    "   ",
     "-1",
     "-1/2",
     "1/0",
@@ -322,7 +327,7 @@ describe("calculateGroceryLines quantity arithmetic", () => {
     },
   );
 
-  it("keeps one unresolved line and warns when a recipe is repeated", () => {
+  it("keeps one unresolved line, with nothing to verify, when a recipe is repeated", () => {
     const lines = calculateGroceryLines(
       [
         recipe("recipe-a", [
@@ -340,14 +345,22 @@ describe("calculateGroceryLines quantity arithmetic", () => {
         quantity: "to taste",
         recipeIds: ["recipe-a"],
         calculation: "unresolved",
-        warning: "3 preparations require manual quantity verification.",
       }),
     ]);
+    expect(lines[0]).not.toHaveProperty("warning");
+  });
+
+  it("asks to verify an unclear amount when a recipe is repeated", () => {
+    const [line] = calculateGroceryLines(
+      [recipe("recipe-a", [{ name: "Salt", quantity: "a little", unit: null }])], [], new Set(), new Map([["recipe-a", 3]]));
+    expect(line).toMatchObject({
+      quantity: "a little", warning: "3 preparations require manual quantity verification.",
+    });
   });
 });
 
 describe("calculateGroceryLines matching and fallback behavior", () => {
-  it("keeps missing and incompatible units in separate computed lines", () => {
+  it("adds amounts that cannot be converted to the same line", () => {
     const lines = calculateGroceryLines(
       [
         recipe("recipe-a", [
@@ -361,8 +374,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(lines.map(({ quantity, unit }) => ({ quantity, unit }))).toEqual([
-      { quantity: "3", unit: "" },
-      { quantity: "2", unit: "tbsp" },
+      { quantity: "3 + 1/8 cup", unit: "" },
     ]);
   });
 
@@ -383,7 +395,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
       new Set(),
     );
 
-    expect(line).toMatchObject({ name: "Scallion", quantity: "1" });
+    expect(line).toMatchObject({ name: "Green Onion", quantity: "1" });
   });
 
   it("uses grocery-friendly display names for recipe prep descriptors", () => {
@@ -398,7 +410,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "5",
       unit: "cloves",
       calculation: "computed",
@@ -443,7 +455,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "5",
       unit: "cloves",
       recipeIds: ["recipe-a", "recipe-b"],
@@ -463,7 +475,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "3",
       unit: "cloves",
       calculation: "computed",
@@ -482,7 +494,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "3",
       unit: "cloves",
       calculation: "computed",
@@ -501,7 +513,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Scallion",
+      name: "Green Onion",
       quantity: "1",
       unit: "bunches",
     });
@@ -527,7 +539,7 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     });
   });
 
-  it("keeps descriptive and hyphenated ingredient names distinct", () => {
+  it("combines descriptive and hyphenated wordings of one ingredient", () => {
     const lines = calculateGroceryLines(
       [
         recipe("recipe-a", [
@@ -541,13 +553,11 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
     );
 
     expect(lines.map(({ name, quantity }) => ({ name, quantity }))).toEqual([
-      { name: "Fresh Scallions", quantity: "2" },
-      { name: "Scallion", quantity: "1" },
-      { name: "Green-Onion", quantity: "3" },
+      { name: "Green Onion", quantity: "6" },
     ]);
   });
 
-  it("keeps every unresolved occurrence separate and never subtracts pantry stock", () => {
+  it("combines unresolved amounts and never subtracts pantry stock", () => {
     const lines = calculateGroceryLines(
       [
         recipe("recipe-a", [
@@ -561,15 +571,13 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
       new Set(),
     );
 
-    expect(lines).toHaveLength(2);
     expect(lines.map((line) => [line.quantity, line.recipeIds])).toEqual([
-      ["to taste", ["recipe-a"]],
-      ["one pinch", ["recipe-b"]],
+      ["one pinch", ["recipe-a", "recipe-b"]],
     ]);
     expect(lines.every((line) => line.calculation === "unresolved")).toBe(true);
   });
 
-  it("keeps numeric and unresolved requirements for one ingredient separate", () => {
+  it("lets a measured amount also cover what is only to taste", () => {
     const lines = calculateGroceryLines(
       [
         recipe("recipe-a", [
@@ -583,7 +591,6 @@ describe("calculateGroceryLines matching and fallback behavior", () => {
 
     expect(lines.map((line) => [line.calculation, line.quantity])).toEqual([
       ["computed", "1"],
-      ["unresolved", "to taste"],
     ]);
   });
 });
@@ -615,7 +622,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "3",
       unit: "cloves",
       pantryItemId: "pantry-garlic",
@@ -650,7 +657,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
 
     expect(line).toEqual({
       id: expect.any(String),
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "",
       unit: "cloves",
       recipeIds: [],
@@ -667,7 +674,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
     );
 
     expect(line).toMatchObject({
-      name: "Garlic Cloves",
+      name: "Garlic",
       quantity: "",
       unit: "cloves",
       pantryItemId: "pantry-garlic",
@@ -690,7 +697,7 @@ describe("calculateGroceryLines pinned pantry sources", () => {
     });
   });
 
-  it("keeps a pinned item separate when it aligns only with an unresolved requirement", () => {
+  it("merges a pinned item into an unresolved requirement", () => {
     const lines = calculateGroceryLines(
       [
         recipe("recipe-a", [
@@ -703,17 +710,11 @@ describe("calculateGroceryLines pinned pantry sources", () => {
 
     expect(lines.map((line) => line.calculation)).toEqual([
       "unresolved",
-      "manual",
     ]);
-    expect(lines[0]).toMatchObject({ quantity: "to taste" });
-    expect(lines[0]).not.toHaveProperty("pantryItemId");
-    expect(lines[1]).toMatchObject({
-      quantity: "",
-      pantryItemId: "pantry-salt",
-    });
+    expect(lines[0]).toMatchObject({ quantity: "to taste", pantryItemId: "pantry-salt" });
   });
 
-  it("keeps an incompatible pinned pantry item as a separate manual line", () => {
+  it("merges a pinned pantry item whose unit cannot be compared", () => {
     const lines = calculateGroceryLines(
       [recipe("recipe-a", [{ name: "Milk", quantity: "2", unit: "cup" }])],
       [pantryItem("pantry-milk", "Milk", "1", "carton")],
@@ -721,9 +722,9 @@ describe("calculateGroceryLines pinned pantry sources", () => {
     );
 
     expect(lines.map((line) => [line.calculation, line.unit])).toEqual([
-      ["manual", "carton"],
       ["computed", "cup"],
     ]);
+    expect(lines[0]).toMatchObject({ pantryItemId: "pantry-milk", pantryCheck: "1 carton" });
   });
 });
 
@@ -747,7 +748,6 @@ describe("calculateGroceryLines stability", () => {
     expect(new Set(first.map((line) => line.id)).size).toBe(first.length);
     expect(first.map((line) => [line.name, line.calculation])).toEqual([
       ["Apple", "computed"],
-      ["Apple", "unresolved"],
       ["Beans", "computed"],
       ["Carrot", "manual"],
       ["Zucchini", "computed"],
@@ -831,7 +831,7 @@ describe("calculateRecipeAvailability", () => {
     ).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["Green Onions"],
+      availableNames: ["Green Onion"],
     });
   });
 
@@ -860,7 +860,7 @@ describe("calculateRecipeAvailability", () => {
     ).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["Garlic Cloves"],
+      availableNames: ["Garlic"],
     });
   });
 
@@ -876,7 +876,7 @@ describe("calculateRecipeAvailability", () => {
     ).toEqual({
       available: 1,
       total: 1,
-      availableNames: ["Garlic Cloves"],
+      availableNames: ["Garlic"],
     });
   });
 });
@@ -1014,7 +1014,7 @@ describe("calculateRecipeRecommendations", () => {
     );
 
     expect(recommendation).toMatchObject({
-      pantryCoveredNames: ["Scallions"],
+      pantryCoveredNames: ["Green Onion"],
       groceryOverlapNames: ["Rice"],
       missingNames: ["Lime"],
       total: 3,
@@ -1040,7 +1040,7 @@ describe("calculateRecipeRecommendations", () => {
     );
 
     expect(recommendation).toMatchObject({
-      groceryOverlapNames: ["Garlic Cloves"],
+      groceryOverlapNames: ["Garlic"],
       missingNames: ["Pasta"],
       total: 2,
     });
@@ -1318,10 +1318,9 @@ describe("pantry stock in units that cannot be compared", () => {
   }
 
   it.each([
-    ["Rice", "1", "cup", "1", "kg", "1 kg"],
-    ["Oats", "1/2", "cup", "500", "g", "500 g"],
+    ["Farro", "1", "cup", "1", "kg", "1 kg"],
+    ["Bulgur", "1/2", "cup", "500", "g", "500 g"],
     ["Cinnamon", "1", "tsp", "1", "jar", "1 jar"],
-    ["Garlic", "8", "cloves", "1", "bulb", "1 bulb"],
   ])("asks about %s instead of only saying to buy it", (name, quantity, unit, stockQuantity, stockUnit, expected) => {
     const lines = linesFor({ name, quantity, unit }, [{ name, quantity: stockQuantity, unit: stockUnit }]);
     expect(lines).toHaveLength(1);
@@ -1329,11 +1328,32 @@ describe("pantry stock in units that cannot be compared", () => {
   });
 
   it("subtracts comparable stock first and asks only about the rest", () => {
-    const lines = linesFor({ name: "Rice", quantity: "1", unit: "cup" }, [
-      { name: "Rice", quantity: "1/2", unit: "cup" },
-      { name: "Rice", quantity: "1", unit: "kg" },
+    const lines = linesFor({ name: "Farro", quantity: "1", unit: "cup" }, [
+      { name: "Farro", quantity: "1/2", unit: "cup" },
+      { name: "Farro", quantity: "1", unit: "kg" },
     ]);
     expect(lines[0]).toMatchObject({ quantity: "1/2", pantryCheck: "1 kg" });
+  });
+
+  it("compares weights with volumes, and heads with cloves, for known products", () => {
+    expect(linesFor({ name: "Rice", quantity: "1", unit: "cup" }, [{ name: "Rice", quantity: "1", unit: "kg" }])).toEqual([]);
+    expect(linesFor({ name: "Garlic", quantity: "8", unit: "cloves" }, [{ name: "Garlic", quantity: "1", unit: "bulb" }])).toEqual([]);
+  });
+
+  it.each([
+    ["Red Cabbage", "1/2", null, "1", "head"],
+    ["Red Cabbage", "4", "cups", "1", "head"],
+    ["Napa Cabbage", "1", "head", "1", null],
+    ["Fennel", "1/2", null, "1", "bulb"],
+    ["Corn On The Cob", "4", null, "4", "ears"],
+  ])("covers %s, %s %s, with %s %s", (name, quantity, unit, stockQuantity, stockUnit) => {
+    expect(linesFor({ name, quantity, unit }, [{ name, quantity: stockQuantity, unit: stockUnit }])).toEqual([]);
+  });
+
+  it("still writes heads and ears the way recipes do", () => {
+    expect(linesFor({ name: "Endive", quantity: "2", unit: "heads" }, [])[0]).toMatchObject({ quantity: "2", unit: "heads" });
+    expect(linesFor({ name: "Corn", quantity: "4", unit: "ears" }, [{ name: "Corn", quantity: "1", unit: null }])[0])
+      .toMatchObject({ quantity: "3", unit: "ears" });
   });
 
   it("asks when stock has no quantity or the recipe has no comparable amount", () => {

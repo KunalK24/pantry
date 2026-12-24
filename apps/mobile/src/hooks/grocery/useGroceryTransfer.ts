@@ -1,4 +1,4 @@
-import { isGroceryListResponse, isGroceryTransferResponse, shownGroceryQuantity, shownGroceryUnit } from "@pantry/shared/grocery";
+import { isGroceryListResponse, isGroceryTransferResponse, groceryStoreAmount, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
 import { isPantryResponse, type PantryItem } from "@pantry/shared/pantry";
 import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
@@ -30,7 +30,14 @@ export type TransferDraft = {
   expiresOn: string;
   action: "create" | "merge";
   pantryItemId: string | null;
+  /** Left out of the pantry. */
+  skipped: boolean;
 };
+
+/** Staples were most likely at home already, and amounts such as "to taste" cannot be stored. */
+function startsSkipped(item: GroceryItem): boolean {
+  return Boolean(groceryStoreAmount(item)?.isCheck) || !/^\d[\d\s./]*$/u.test(purchasedGroceryAmount(item).quantity);
+}
 
 /** The end of a shopping trip: moving purchases to the pantry, then starting again. */
 export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnauthorized }: { token: string; onUnauthorized: () => void }) {
@@ -65,7 +72,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
       setPantryItems((await pantryRequest).items);
       setDrafts(eligible.map((item) => ({
         lineKey: item.lineKey, purchaseInstanceId: item.purchaseInstanceId!, name: item.name,
-        quantity: shownGroceryQuantity(item), unit: shownGroceryUnit(item), location: null, expiresOn: "",
+        ...purchasedGroceryAmount(item), skipped: startsSkipped(item), location: null, expiresOn: "",
         action: "create", pantryItemId: null,
       })));
       return true;
@@ -130,8 +137,9 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
 
   async function confirm() {
     const { list } = groceries;
-    if (!list || !drafts.length) return;
-    const invalid = drafts.find((draft) => !draft.quantity.trim() ||
+    const included = drafts.filter((draft) => !draft.skipped);
+    if (!list || !included.length) return;
+    const invalid = included.find((draft) => !draft.quantity.trim() ||
       (draft.expiresOn.trim() && !isValidPantryDate(draft.expiresOn.trim())) ||
       (draft.action === "merge" && !draft.pantryItemId));
     if (invalid) { setError(`Review quantity, expiration date, and matching pantry item for ${invalid.name}.`); return; }
@@ -140,7 +148,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
       const result = await postJson(`${listPath(list.id)}/transfer-to-pantry`, {
         expectedRevision: list.revision,
         shoppingCycle: list.shoppingCycle ?? 1,
-        items: drafts.map((draft) => ({
+        items: included.map((draft) => ({
           lineKey: draft.lineKey, purchaseInstanceId: draft.purchaseInstanceId,
           quantity: draft.quantity.trim(), unit: draft.unit.trim(), location: draft.location,
           expiresOn: draft.expiresOn.trim() || null, action: draft.action,

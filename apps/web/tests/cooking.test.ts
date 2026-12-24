@@ -76,7 +76,7 @@ describe("calculateCookingPreview", () => {
       { name: "Salt", quantity: null, unit: null },
       { name: "Cinnamon", quantity: "1", unit: "tsp" },
     ], [
-      pantry("garlic", "Garlic", "1", "bulb"),
+      pantry("garlic", "Garlic", "1", "jar"),
       pantry("salt", "Salt", "1", "box"),
       pantry("cinnamon", "Cinnamon", null, null),
     ]).left).toEqual({ garlic: null, salt: null, cinnamon: null });
@@ -92,6 +92,12 @@ describe("calculateCookingPreview", () => {
       .toEqual({ left: {}, missingNames: ["Basil"] });
   });
 
+  it("takes cups out of a bag in pounds, and cloves out of heads", () => {
+    expect(cook([{ name: "All-Purpose Flour", quantity: "3", unit: "cups" }, { name: "Garlic", quantity: "11", unit: "cloves" }],
+      [pantry("flour", "Flour", "2", "lb"), pantry("garlic", "Garlic", "3", "heads")]).left)
+      .toEqual({ flour: ["1 1/4", "lb"], garlic: ["2", "heads"] });
+  });
+
   it("adds up an ingredient listed twice", () => {
     expect(cook([{ name: "Butter", quantity: "50", unit: "g" }, { name: "Butter", quantity: "25", unit: "g" }],
       [pantry("butter", "Butter", "250", "g")]).left).toEqual({ butter: ["175", "g"] });
@@ -105,7 +111,9 @@ describe("isValidRemainingAmount", () => {
     expect(isValidRemainingAmount(rice, { quantity: "1", unit: "kg" })).toBe(true);
     expect(isValidRemainingAmount(rice, { quantity: "0", unit: null })).toBe(true);
     expect(isValidRemainingAmount(rice, { quantity: "2", unit: "kg" })).toBe(false);
-    expect(isValidRemainingAmount(rice, { quantity: "1", unit: "cup" })).toBe(false);
+    expect(isValidRemainingAmount(rice, { quantity: "1", unit: "cup" })).toBe(true);
+    expect(isValidRemainingAmount(rice, { quantity: "6", unit: "cups" })).toBe(false);
+    expect(isValidRemainingAmount(rice, { quantity: "1", unit: "bunch" })).toBe(false);
     expect(isValidRemainingAmount(rice, { quantity: "a bit", unit: "g" })).toBe(false);
   });
 });

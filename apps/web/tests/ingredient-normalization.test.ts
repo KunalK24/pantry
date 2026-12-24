@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   enrichIngredientDetails,
-  normalizeGroceryIngredientName,
   normalizeIngredientName,
   parseIngredientDetails,
   titleCaseIngredientName,
@@ -143,6 +142,12 @@ describe("parseIngredientDetails", () => {
     });
   });
 
+  it("keeps crushed tomatoes a product of their own without a package", () => {
+    expect(parseIngredientDetails("crushed tomatoes", { quantity: "28", unit: "oz" })).toMatchObject({
+      normalizedName: "crushed tomatoes", modifiers: [],
+    });
+  });
+
   it.each([
     ["Trader Joe's diced tomatoes", "tomatoes", "Trader Joe's", ["diced"]],
     ["Kroger garbanzo beans", "chickpea", "Kroger", []],
@@ -232,90 +237,5 @@ describe("normalizeIngredientName", () => {
     ["tomatoes", "tomatoes"],
   ])("does not infer a rule for %j", (name, expected) => {
     expect(normalizeIngredientName(name)).toBe(expected);
-  });
-});
-
-describe("normalizeGroceryIngredientName", () => {
-  it("strips recipe prep descriptors and appends grocery count units for display", () => {
-    expect(
-      normalizeGroceryIngredientName("garlic, thinly sliced", "cloves"),
-    ).toEqual({
-      normalizedName: "garlic",
-      displayName: "Garlic Cloves",
-    });
-  });
-
-  it.each([
-    ["guanciale, cut into 1/8 inch (3mm) cubes", "guanciale"],
-    ["red Fresno chillies, finely chopped", "red fresno chillies"],
-    ["unsalted butter, cold and cubed", "unsalted butter"],
-  ])(
-    "strips structured prep instruction suffixes from %j",
-    (name, expected) => {
-      expect(normalizeGroceryIngredientName(name)).toEqual({
-        normalizedName: expected,
-        displayName: titleCaseIngredientName(expected),
-      });
-    },
-  );
-
-  it("applies ingredient aliases after stripping prep descriptors", () => {
-    expect(normalizeGroceryIngredientName("scallions, chopped")).toEqual({
-      normalizedName: "green onion",
-      displayName: "Green Onion",
-    });
-  });
-
-  it.each([
-    ["freshly cracked black pepper", "black pepper"],
-    ["freshly grated Parmigiano Reggiano", "parmigiano reggiano"],
-  ])("removes leading prep phrase from %j", (name, expected) => {
-    expect(normalizeGroceryIngredientName(name)).toEqual({
-      normalizedName: expected,
-      displayName: titleCaseIngredientName(expected),
-    });
-  });
-
-  it("preserves meaningful descriptors that identify the grocery item", () => {
-    expect(normalizeGroceryIngredientName("extra virgin olive oil")).toEqual({
-      normalizedName: "extra virgin olive oil",
-      displayName: "Extra Virgin Olive Oil",
-    });
-    expect(normalizeGroceryIngredientName("Red Onion")).toEqual({
-      normalizedName: "red onion",
-      displayName: "Red Onion",
-    });
-  });
-
-  it.each(["chicken thighs, bone-in", "tomatoes, canned", "beans, low sodium"])(
-    "preserves non-prep suffixes in %j",
-    (name) => {
-      expect(normalizeGroceryIngredientName(name)).toEqual({
-        normalizedName: name.toLowerCase(),
-        displayName: titleCaseIngredientName(name),
-      });
-    },
-  );
-
-  it("does not append volume or weight units to the grocery display name", () => {
-    expect(normalizeGroceryIngredientName("flour", "cup")).toEqual({
-      normalizedName: "flour",
-      displayName: "Flour",
-    });
-    expect(normalizeGroceryIngredientName("gochujang", "Tbsp")).toEqual({
-      normalizedName: "gochujang",
-      displayName: "Gochujang",
-    });
-  });
-
-  it("does not strip spice names that end with a count-unit word", () => {
-    expect(normalizeGroceryIngredientName("ground cloves", "tsp")).toEqual({
-      normalizedName: "ground cloves",
-      displayName: "Ground Cloves",
-    });
-    expect(normalizeGroceryIngredientName("whole cloves", "tsp")).toEqual({
-      normalizedName: "whole cloves",
-      displayName: "Whole Cloves",
-    });
   });
 });

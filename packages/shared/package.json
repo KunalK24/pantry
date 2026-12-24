@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./aisle": "./src/aisle.ts",
+    "./check-sync": "./src/check-sync.ts",
     "./grocery": "./src/grocery.ts",
     "./home": "./src/home.ts",
     "./pantry": "./src/pantry.ts",

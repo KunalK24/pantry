@@ -67,7 +67,7 @@ function PhotoFill({ busy, working, onPick }: { busy: boolean; working: boolean;
 /** Review purchases before they are added to the pantry. */
 export default function GroceryTransferSheet({ transfer, busy }: { transfer: GroceryTransferApi; busy: boolean }) {
   const { drafts, updateDraft } = transfer;
-  const count = drafts.length;
+  const count = drafts.filter((draft) => !draft.skipped).length;
   const working = busy || transfer.photoBusy;
   // Loading can be left at any time; saving and photo reading finish first.
   const canClose = transfer.loading || !working;
@@ -84,7 +84,7 @@ export default function GroceryTransferSheet({ transfer, busy }: { transfer: Gro
         <Text style={styles.photoWorkingText}>Getting your items ready…</Text>
       </View> : <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>
-          {count} {count === 1 ? "item" : "items"} from your trip. Check the amounts and where each one goes.
+          {drafts.length} {drafts.length === 1 ? "item" : "items"} from your trip. Check the amounts and where each one goes. Staples you may already have and items without an amount are skipped.
         </Text>
         <PhotoFill busy={working} working={transfer.photoBusy} onPick={(source) => void transfer.fillFromPhoto(source)} />
         {transfer.photoNote ? <Banner tone="info">{transfer.photoNote}</Banner> : null}
@@ -94,7 +94,15 @@ export default function GroceryTransferSheet({ transfer, busy }: { transfer: Gro
           // Changing the unit, place or date makes it a different lot, so it goes back to a new item.
           const asNew = { action: "create" as const, pantryItemId: null };
           return <View key={draft.lineKey} style={styles.card}>
-            <Text accessibilityRole="header" numberOfLines={2} style={styles.name}>{draft.name}</Text>
+            <View style={styles.cardTitle}>
+              <Text accessibilityRole="header" numberOfLines={2} style={styles.name}>{draft.name}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={draft.skipped ? `Add ${draft.name} to pantry` : `Skip ${draft.name}`}
+                disabled={working} hitSlop={8} onPress={() => updateDraft(draft.lineKey, { skipped: !draft.skipped })}
+                style={({ pressed }) => pressed && styles.pressed}>
+                <Text style={styles.skipText}>{draft.skipped ? "Add" : "Skip"}</Text>
+              </Pressable>
+            </View>
+            {draft.skipped ? null : <>
             <View style={formStyles.row}>
               <Field label="Quantity" style={formStyles.grow}>
                 <TextInput accessibilityLabel={`${draft.name} quantity`} editable={!working} keyboardType="decimal-pad" maxLength={100}
@@ -124,6 +132,7 @@ export default function GroceryTransferSheet({ transfer, busy }: { transfer: Gro
                 selected={draft.pantryItemId === item.id} disabled={working}
                 onPress={() => updateDraft(draft.lineKey, { action: "merge", pantryItemId: item.id })} />)}
             </View> : null}
+            </>}
           </View>;
         })}
       </ScrollView>}
@@ -137,7 +146,9 @@ const styles = StyleSheet.create({
   content: { gap: 12, padding: 16, paddingBottom: 32 },
   intro: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
   card: { backgroundColor: colors.surface, borderRadius: 16, gap: 14, padding: 14 },
-  name: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", lineHeight: 24 },
+  cardTitle: { alignItems: "center", flexDirection: "row", gap: 12 },
+  skipText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  name: { color: colors.text, flex: 1, fontFamily: serifFont, fontSize: 19, fontWeight: "700", lineHeight: 24 },
   grow: { flex: 1 },
   matches: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, gap: 2, paddingTop: 12 },
   matchesTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600", marginBottom: 4 },

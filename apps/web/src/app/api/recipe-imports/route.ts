@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { importAccessResponse } from "@/lib/import-access";
 import { checkImportRateLimit } from "@/lib/import-rate-limit";
 import { imageDataError, MAX_IMAGE_REQUEST_BYTES } from "@/lib/image-upload";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
@@ -13,6 +14,10 @@ export async function POST(request: Request) {
   const auth = await requireAuth(request);
   if (auth.response) {
     return auth.response;
+  }
+  const accessResponse = await importAccessResponse(auth.user.id);
+  if (accessResponse) {
+    return accessResponse;
   }
 
   let body: unknown;

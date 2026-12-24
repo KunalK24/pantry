@@ -1,7 +1,8 @@
 import type { GroceryPreviewLine } from "@pantry/shared/grocery";
 import type { IngredientAvailability, RecipeAvailabilitySummary } from "@pantry/shared/recipe";
 
-import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
+import { identifyIngredient } from "@/lib/ingredient-identity";
+import { storeProduct } from "@/lib/store-catalog";
 
 export type RecipeForGroceryList = {
   id: string;
@@ -57,19 +58,33 @@ export type RationalMultiplier = {
 type Rational = RationalMultiplier;
 
 type ComputedRequirement = {
-  name: string;
   normalizedName: string;
-  unit: string;
   normalizedUnit: string;
   quantity: Rational;
-  displayFactor: Rational;
-  recipeIds: Set<string>;
+  /** The units recipes used, which decide how the total is written. */
+  writtenUnits: WrittenUnit[];
   tentativePackages: NonNullable<IngredientAmount["package"]>[];
 };
 
+type WrittenUnit = { label: string; factor: Rational };
+
+/** Everything the recipes need of one ingredient. */
+type IngredientDemand = {
+  name: string;
+  normalizedName: string;
+  recipeIds: Set<string>;
+  requirements: Map<string, ComputedRequirement>;
+  /** Amounts without a number that still say something, such as "one handful". */
+  unclearAmounts: Map<string, { quantity: string; unit: string }>;
+  /** Shown only when nothing else says how much to buy, such as "to taste". */
+  looseAmounts: Set<string>;
+  unclearWarning?: string;
+};
+
+type AmountPart = { quantity: string; unit: string; normalizedUnit: string };
+
 type SortableGroceryLine = GroceryLineCalculation & {
   normalizedName: string;
-  normalizedUnit: string;
   sourceOrder: string;
 };
 
@@ -80,6 +95,9 @@ const unresolvedQuantityWarning =
 const unverifiedPackageWarning =
   "Pantry package size is unknown; confirm this amount before shopping.";
 export const ordinaryRecipeWater = /^(?:(?:tap|filtered|cold|hot|warm|boiling|ice|lukewarm|room[- ]temperature)\s+)*water(?:$|\s*[,()]|\s+(?:for|to|as|plus)\b)/u;
+
+/** Amounts that leave it to the cook, so there is nothing to add up or compare. */
+const looseAmount = /^(?:|(?:to|for) (?:taste|garnish|serving|serve|greasing|frying|dusting|drizzling)|as (?:needed|desired|required)|optional)$/iu;
 
 type IngredientAmount = {
   quantity: Rational;
@@ -110,12 +128,34 @@ export const packageUnits = new Map([
   ["tins", "tin"], ["tin", "tin"],
 ]);
 
-const countUnits = new Map([
+export const countUnits = new Map([
+  ["bulbs", "bulb"], ["bulb", "bulb"],
   ["bunches", "bunch"], ["bunch", "bunch"],
   ["cloves", "clove"], ["clove", "clove"],
+  ["ears", "ear"], ["ear", "ear"],
+  ["handfuls", "handful"], ["handful", "handful"],
+  ["heads", "head"], ["head", "head"],
+  ["leaves", "leaf"], ["leaf", "leaf"],
   ["pieces", "piece"], ["piece", "piece"],
   ["slices", "slice"], ["slice", "slice"],
+  ["sprigs", "sprig"], ["sprig", "sprig"],
+  ["stalks", "stalk"], ["stalk", "stalk"],
+  ["sticks", "stick"], ["stick", "stick"],
 ]);
+
+const pluralCountUnits = new Map([...packageUnits, ...countUnits].flatMap(([word, unit]) =>
+  word === unit ? [] : [[unit, word] as const]));
+
+/** A counted unit or package in the form that goes with an amount, such as "1 bag" or "2 bags". */
+export function unitFor(unit: string, isPlural: boolean): string {
+  return isPlural ? pluralCountUnits.get(unit) ?? `${unit}s` : unit;
+}
+
+/** Words that count whole items, so "1/2 medium" red cabbage is half a cabbage. */
+const wholeItemUnits = new Set(["small", "medium", "large", "whole", "each", "ea", "ct", "count"]);
+
+/** Units for one whole item, so a recipe's "1/2" cabbage comes out of a pantry's "1 head". */
+const wholeCountUnits = new Set(["head", "ear", "bulb"]);
 
 // Conversion factors are exact decimal definitions in grams or milliliters.
 export const measurementUnits = new Map<string, { dimension: string; factor: string }>([
@@ -141,14 +181,38 @@ export const measurementUnits = new Map<string, { dimension: string; factor: str
   ["fl oz", { dimension: "ml", factor: "29.5735295625" }],
   ["fluid ounce", { dimension: "ml", factor: "29.5735295625" }],
   ["fluid ounces", { dimension: "ml", factor: "29.5735295625" }],
+  ["litre", { dimension: "ml", factor: "1000" }],
+  ["litres", { dimension: "ml", factor: "1000" }],
+  ["millilitre", { dimension: "ml", factor: "1" }],
+  ["millilitres", { dimension: "ml", factor: "1" }],
+  ["pint", { dimension: "ml", factor: "473.176473" }],
+  ["pints", { dimension: "ml", factor: "473.176473" }],
+  ["quart", { dimension: "ml", factor: "946.352946" }],
+  ["quarts", { dimension: "ml", factor: "946.352946" }],
   ["cup", { dimension: "ml", factor: "236.5882365" }],
   ["cups", { dimension: "ml", factor: "236.5882365" }],
   ["tbsp", { dimension: "ml", factor: "14.78676478125" }],
+  ["tbsps", { dimension: "ml", factor: "14.78676478125" }],
+  ["tbs", { dimension: "ml", factor: "14.78676478125" }],
   ["tablespoon", { dimension: "ml", factor: "14.78676478125" }],
   ["tablespoons", { dimension: "ml", factor: "14.78676478125" }],
   ["tsp", { dimension: "ml", factor: "4.92892159375" }],
+  ["tsps", { dimension: "ml", factor: "4.92892159375" }],
   ["teaspoon", { dimension: "ml", factor: "4.92892159375" }],
   ["teaspoons", { dimension: "ml", factor: "4.92892159375" }],
+]);
+
+const CUP_MILLILITERS = "236.5882365";
+const POUND_GRAMS = "453.59237";
+
+/** Milliliters in a stick of butter, which is half a cup. */
+const BUTTER_STICK = "118.29411825";
+
+/** Milliliters in each unit that a total in cups and spoons can be written from. */
+const kitchenMeasures = new Map([
+  ["cup", CUP_MILLILITERS], ["cups", CUP_MILLILITERS], ["stick", BUTTER_STICK],
+  ...["tbsp", "tbsps", "tbs", "tablespoon", "tablespoons", "tsp", "tsps", "teaspoon", "teaspoons"]
+    .map((unit) => [unit, measurementUnits.get(unit)!.factor] as const),
 ]);
 
 export function normalizeGroceryText(value: string): string {
@@ -181,7 +245,25 @@ export function rational(numerator: bigint, denominator: bigint): Rational | nul
   };
 }
 
-function parseQuantity(value: string | null): Rational | null {
+/** Read rounded thirds and sixths, such as 0.333 or a saved 333/1000, as the fraction they stand for. */
+function restoreRoundedFraction(value: Rational): Rational {
+  const whole = value.numerator / value.denominator;
+  const part = Number(value.numerator % value.denominator) / Number(value.denominator);
+  // Recipes round these amounts to two or more decimals, which leaves a power of ten below the line.
+  if (value.denominator < BigInt(50) || BigInt(10) ** BigInt(12) % value.denominator !== ZERO) {
+    return value;
+  }
+  const match = [[1, 3], [2, 3], [1, 6], [5, 6]].find(([top, bottom]) => Math.abs(part - top / bottom) < 0.0034) ??
+    (value.denominator === BigInt(50) && part === 0.66 ? [2, 3] : undefined);
+  return match ? rational(whole * BigInt(match[1]) + BigInt(match[0]), BigInt(match[1]))! : value;
+}
+
+export function parseQuantity(value: string | null): Rational | null {
+  const exact = parseExactQuantity(value);
+  return exact && restoreRoundedFraction(exact);
+}
+
+function parseExactQuantity(value: string | null): Rational | null {
   if (value === null) {
     return null;
   }
@@ -269,17 +351,51 @@ export function divide(left: Rational, right: Rational): Rational {
 
 export function normalizeUnit(unit: string | null): string {
   const normalized = normalizeGroceryText(unit ?? "").replace(/\.$/u, "");
-  return packageUnits.get(normalized) ?? countUnits.get(normalized) ?? normalized;
+  return wholeItemUnits.has(normalized) ? "" : packageUnits.get(normalized) ?? countUnits.get(normalized) ?? normalized;
+}
+
+/** The unit of an ingredient, which may be part of its name, as in "4 garlic cloves". */
+function writtenUnit(ingredient: GroceryIngredient | StockIngredient): string {
+  const unit = ingredient.unit?.trim().replace(/\s+/gu, " ").replace(/\.$/u, "") ?? "";
+  if (normalizeUnit(unit)) {
+    return unit;
+  }
+  return identifyIngredient(ingredient.name).unitInName ?? "";
 }
 
 export function ingredientName(
   ingredient: GroceryIngredient | StockIngredient,
 ): { normalizedName: string; displayName: string } {
-  if (ingredient.normalizedName) {
-    return normalizeGroceryIngredientName(ingredient.normalizedName, ingredient.unit);
-  }
+  return identifyIngredient(ingredient.normalizedName || ingredient.name, ingredient.unit);
+}
 
-  return normalizeGroceryIngredientName(ingredient.name, ingredient.unit);
+/**
+ * What one of a unit measures for this ingredient. Known products compare across kinds of units,
+ * so cups of flour come out of a bag in pounds, and garlic cloves out of a head.
+ */
+function unitMeasure(normalizedName: string, unit: string): { dimension: string; factor: Rational } | null {
+  const product = storeProduct(normalizedName);
+  const measurement = measurementUnits.get(unit);
+  if (product) {
+    const known = product.units[unit] ?? product.units[unit.replace(/s$/u, "")];
+    if (known) {
+      return { dimension: product.base, factor: parseExactQuantity(known)! };
+    }
+    const reference = measurement?.dimension === "ml"
+      ? { size: product.units.cup, measure: CUP_MILLILITERS }
+      : { size: product.units.lb, measure: POUND_GRAMS };
+    if (measurement && measurement.dimension !== product.base && reference.size) {
+      const share = divide(parseExactQuantity(measurement.factor)!, parseExactQuantity(reference.measure)!);
+      return { dimension: product.base, factor: multiplyRational(share, parseExactQuantity(reference.size)!) };
+    }
+  }
+  if (unit === "stick" && /\bbutter$/u.test(normalizedName)) {
+    return { dimension: "ml", factor: parseExactQuantity(BUTTER_STICK)! };
+  }
+  if (wholeCountUnits.has(unit)) {
+    return { dimension: "", factor: { numerator: ONE, denominator: ONE } };
+  }
+  return measurement ? { dimension: measurement.dimension, factor: parseExactQuantity(measurement.factor)! } : null;
 }
 
 export function ingredientAmount(
@@ -293,26 +409,28 @@ export function ingredientAmount(
     return null;
   }
 
-  const unit = normalizeUnit(ingredient.unit);
-  const measurement = measurementUnits.get(unit);
+  const displayUnit = writtenUnit(ingredient);
+  const unit = normalizeUnit(displayUnit);
+  const { normalizedName } = ingredientName(ingredient);
+  const measurement = unitMeasure(normalizedName, unit);
   if (measurement) {
-    const factor = parseQuantity(measurement.factor)!;
+    const { factor } = measurement;
     return {
       quantity: multiplyRational(count, factor),
       normalizedUnit: measurement.dimension,
-      displayUnit: ingredient.unit?.trim() ?? "",
+      displayUnit,
       displayFactor: factor,
     };
   }
 
   const packageUnit = packageUnits.get(unit);
   const packageSize = parseQuantity(ingredient.packageQuantity ?? null);
-  const packageMeasurement = measurementUnits.get(
-    normalizeUnit(ingredient.packageUnit ?? null),
-  );
+  const packageMeasurement = packageSize
+    ? unitMeasure(normalizedName, normalizeUnit(ingredient.packageUnit ?? null))
+    : null;
 
   if (packageUnit && packageSize && packageMeasurement) {
-    const factor = parseQuantity(packageMeasurement.factor)!;
+    const { factor } = packageMeasurement;
     const size = multiplyRational(packageSize, factor);
     return {
       quantity: multiplyRational(count, size),
@@ -331,7 +449,7 @@ export function ingredientAmount(
   return {
     quantity: count,
     normalizedUnit: unit,
-    displayUnit: ingredient.unit?.trim() ?? "",
+    displayUnit,
     displayFactor: { numerator: ONE, denominator: ONE },
   };
 }
@@ -366,8 +484,8 @@ export function formatExactQuantity(value: Rational): string {
   return `${whole} ${remainder}/${value.denominator}`;
 }
 
-function formatQuantity(value: Rational): string {
-  if (value.denominator > BigInt(1000)) {
+export function formatQuantity(value: Rational): string {
+  if (value.denominator > BigInt(100)) {
     const scaled = value.numerator * BigInt(16);
     const rounded = (scaled + value.denominator - ONE) / value.denominator;
     return formatExactQuantity(rational(rounded, BigInt(16))!);
@@ -431,13 +549,6 @@ function preferredDisplayText(left: string, right: string): string {
 
 function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort(compareText);
-}
-
-function lineId(
-  kind: "computed" | "manual" | "unresolved",
-  parts: unknown[],
-): string {
-  return `${kind}:${JSON.stringify(parts)}`;
 }
 
 function stripSortFields(line: SortableGroceryLine): GroceryLineCalculation {
@@ -565,6 +676,8 @@ type RecipeRequirement = {
   quantities: Map<string, Rational>;
   tentativePackages: NonNullable<IngredientAmount["package"]>[];
   unresolved: boolean;
+  /** Some of the need is only "to taste". A measured amount of the same ingredient decides for it. */
+  isLoose?: boolean;
 };
 
 function recipeRequirementsByName(recipe: RecipeForGroceryList) {
@@ -586,7 +699,11 @@ function recipeRequirementsByName(recipe: RecipeForGroceryList) {
     );
 
     if (!amount) {
-      current.unresolved = true;
+      if (looseAmount.test(ingredient.quantity?.trim() ?? "") && ingredient.quantity?.trim()) {
+        current.isLoose = true;
+      } else {
+        current.unresolved = true;
+      }
     } else {
       const existing = current.quantities.get(amount.normalizedUnit);
       current.quantities.set(
@@ -626,7 +743,7 @@ function requirementCoverage(
   requirement: RecipeRequirement,
   stock: PantryStock,
 ): "exact" | "tentative" | "missing" {
-  if (requirement.unresolved) {
+  if (requirement.unresolved || (requirement.isLoose && requirement.quantities.size === 0)) {
     return "missing";
   }
 
@@ -722,8 +839,8 @@ export function calculateRecipeAvailability(
     total: requirements.size,
     availableNames: availableNames.sort((left, right) =>
       compareText(
-        normalizeGroceryIngredientName(left).normalizedName,
-        normalizeGroceryIngredientName(right).normalizedName,
+        identifyIngredient(left).normalizedName,
+        identifyIngredient(right).normalizedName,
       ),
     ),
     ...(tentativeNames.length > 0
@@ -846,7 +963,7 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
   const groceryNames = new Set(
     visibleGroceryLines.map(
       (line) =>
-        normalizeGroceryIngredientName(line.name, line.unit).normalizedName,
+        identifyIngredient(line.name, line.unit).normalizedName,
     ),
   );
 
@@ -880,8 +997,8 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
       const sortNames = (names: string[]) =>
         names.sort((left, right) =>
           compareText(
-            normalizeGroceryIngredientName(left).normalizedName,
-            normalizeGroceryIngredientName(right).normalizedName,
+            identifyIngredient(left).normalizedName,
+            identifyIngredient(right).normalizedName,
           ),
         );
 
@@ -922,281 +1039,254 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
     });
 }
 
+function recipeMultiplier(requested: number | RationalMultiplier): Rational {
+  const whole = { numerator: ONE, denominator: ONE };
+  if (typeof requested === "number") {
+    return Number.isSafeInteger(requested) && requested > 0 ? { numerator: BigInt(requested), denominator: ONE } : whole;
+  }
+  return requested.denominator > ZERO && requested.numerator > ZERO
+    ? rational(requested.numerator, requested.denominator)!
+    : whole;
+}
+
+function unclearAmountWarning(multiplier: Rational): string {
+  if (compare(multiplier, { numerator: ONE, denominator: ONE }) === 0) {
+    return unresolvedQuantityWarning;
+  }
+  return multiplier.denominator === ONE
+    ? `${formatQuantity(multiplier)} preparations require manual quantity verification.`
+    : "Scaled serving amount requires manual quantity verification.";
+}
+
+/** Add up what every recipe needs, keeping amounts apart only where their units cannot be compared. */
+function collectDemand(
+  recipes: RecipeForGroceryList[],
+  recipeMultipliers?: ReadonlyMap<string, number | RationalMultiplier>,
+): Map<string, IngredientDemand> {
+  const demandByName = new Map<string, IngredientDemand>();
+
+  for (const recipe of recipes) {
+    const multiplier = recipeMultiplier(recipeMultipliers?.get(recipe.id) ?? 1);
+
+    for (const ingredient of recipe.ingredients) {
+      const { normalizedName, displayName } = ingredientName(ingredient);
+      if (ordinaryRecipeWater.test(normalizedName)) {
+        continue;
+      }
+      const demand: IngredientDemand = demandByName.get(normalizedName) ?? {
+        name: displayName,
+        normalizedName,
+        recipeIds: new Set(),
+        requirements: new Map(),
+        unclearAmounts: new Map(),
+        looseAmounts: new Set(),
+      };
+      demandByName.set(normalizedName, demand);
+      demand.name = preferredDisplayText(demand.name, displayName);
+      demand.recipeIds.add(recipe.id);
+
+      const amount = ingredientAmount(ingredient, true);
+      if (!amount) {
+        const text = ingredient.quantity?.trim() ?? "";
+        if (looseAmount.test(text)) {
+          demand.looseAmounts.add(text);
+        } else {
+          const unclear = { quantity: text, unit: writtenUnit(ingredient) };
+          demand.unclearAmounts.set(amountText(unclear), unclear);
+          demand.unclearWarning = unclearAmountWarning(multiplier);
+        }
+        continue;
+      }
+
+      const requirement: ComputedRequirement = demand.requirements.get(amount.normalizedUnit) ?? {
+        normalizedName,
+        normalizedUnit: amount.normalizedUnit,
+        quantity: { numerator: ZERO, denominator: ONE },
+        writtenUnits: [],
+        tentativePackages: [],
+      };
+      demand.requirements.set(amount.normalizedUnit, requirement);
+      requirement.quantity = add(requirement.quantity, multiplyRational(amount.quantity, multiplier));
+      requirement.writtenUnits.push({ label: amount.displayUnit, factor: amount.displayFactor });
+      if (amount.package) {
+        requirement.tentativePackages.push({
+          ...amount.package,
+          count: multiplyRational(amount.package.count, multiplier),
+        });
+      }
+    }
+  }
+
+  return demandByName;
+}
+
+function amountText({ quantity, unit }: { quantity: string; unit: string }): string {
+  return [quantity, unit].filter(Boolean).join(" ");
+}
+
+/** The longest amount a saved list accepts. */
+const MAX_AMOUNT_LENGTH = 100;
+
+function joinAmounts(texts: string[]): string {
+  const joined = texts.join(" + ");
+  if (joined.length <= MAX_AMOUNT_LENGTH) {
+    return joined;
+  }
+  const more = " + more";
+  let kept = texts;
+  while (kept.length > 1 && kept.join(" + ").length + more.length > MAX_AMOUNT_LENGTH) {
+    kept = kept.slice(0, -1);
+  }
+  return `${kept.join(" + ").slice(0, MAX_AMOUNT_LENGTH - more.length)}${more}`;
+}
+
+const isEasyFraction = (value: Rational) => value.denominator <= BigInt(4);
+
+/** The unit to write a total in. It depends on the whole need, so covering part of it keeps the unit. */
+function totalUnit({ normalizedUnit, quantity, writtenUnits }: ComputedRequirement): WrittenUnit {
+  const bySize = writtenUnits.toSorted((left, right) =>
+    compare(left.factor, right.factor) || compareText(left.label, right.label));
+  const smallest = bySize[0];
+  const countUnit = countUnits.get(normalizedUnit);
+  if (countUnit && new Set(writtenUnits.map(({ label }) => label)).size > 1) {
+    const isOne = compare(quantity, { numerator: ONE, denominator: ONE }) <= 0;
+    return { ...smallest, label: unitFor(countUnit, !isOne) };
+  }
+  const labels = new Set(writtenUnits.map(({ label }) => normalizeUnit(label)));
+  const measure = kitchenMeasures.get(normalizeUnit(smallest.label));
+  if (writtenUnits.length === 1 || !measure || (labels.size === 1 && labels.has("stick")) ||
+    ![...labels].every((label) => kitchenMeasures.has(label))) {
+    return smallest;
+  }
+
+  // A cup can stand for a weight, such as 120 g of flour, so work from the unit that was written.
+  const [cup, tablespoon, teaspoon] = ["cup", "tbsp", "tsp"].map((unit) => multiplyRational(
+    smallest.factor, divide(parseExactQuantity(kitchenMeasures.get(unit)!)!, parseExactQuantity(measure)!)));
+  const amountIn = (factor: Rational) => divide(quantity, factor);
+  const quarter = { numerator: ONE, denominator: BigInt(4) };
+  const whole = { numerator: ONE, denominator: ONE };
+  const cups = amountIn(cup);
+  const isCups = isEasyFraction(cups) ? compare(cups, quarter) >= 0 : compare(cups, whole) >= 0 && cups.denominator <= BigInt(8);
+  const best = isCups ? cup
+    : isEasyFraction(amountIn(tablespoon)) && compare(amountIn(tablespoon), whole) >= 0 ? tablespoon
+      : isEasyFraction(amountIn(teaspoon)) ? teaspoon
+        : smallest.factor;
+  const label = bySize.find(({ factor }) => compare(factor, best) === 0)?.label ??
+    (best === cup ? "cup" : best === tablespoon ? "Tbsp" : "tsp");
+  return { label, factor: best };
+}
+
+/** Weights and volumes read best after counts, as in "1/2 bunch + 5 Tbsp". */
+function comparePartOrder(left: AmountPart, right: AmountPart): number {
+  const rank = ({ normalizedUnit }: AmountPart) =>
+    normalizedUnit === "ml" ? 3 : normalizedUnit === "g" ? 2 : normalizedUnit === "" ? 1 : 0;
+  return rank(left) - rank(right) || compareText(left.normalizedUnit, right.normalizedUnit);
+}
+
 export function calculateGroceryLines(
   recipes: RecipeForGroceryList[],
   pantryItems: PantryItemForGroceryList[],
   selectedPantryItemIds: ReadonlySet<string>,
   recipeMultipliers?: ReadonlyMap<string, number | RationalMultiplier>,
 ): GroceryLineCalculation[] {
-  const computedRequirements = new Map<string, ComputedRequirement>();
-  const unresolvedLines: SortableGroceryLine[] = [];
-  const pantryByName = groupPantryByName(pantryItems);
-
-  for (const recipe of recipes) {
-    const requestedMultiplier = recipeMultipliers?.get(recipe.id) ?? 1;
-    const multiplier = typeof requestedMultiplier === "number"
-      ? Number.isSafeInteger(requestedMultiplier) && requestedMultiplier > 0
-        ? rational(BigInt(requestedMultiplier), ONE)!
-        : rational(ONE, ONE)!
-      : requestedMultiplier.denominator > ZERO && requestedMultiplier.numerator > ZERO
-        ? rational(requestedMultiplier.numerator, requestedMultiplier.denominator)!
-        : rational(ONE, ONE)!;
-
-    recipe.ingredients.forEach((ingredient, ingredientIndex) => {
-      const { normalizedName, displayName: name } = ingredientName(ingredient);
-      if (ordinaryRecipeWater.test(normalizedName)) {
-        return;
-      }
-      const amount = ingredientAmount(ingredient, true);
-      const unit = amount?.displayUnit ?? ingredient.unit?.trim() ?? "";
-      const normalizedUnit = amount?.normalizedUnit ?? normalizeUnit(ingredient.unit);
-
-      if (!amount) {
-        // Without a required amount, any stock of this ingredient may be enough.
-        const pantryCheck = describePantryStock(pantryByName.get(normalizedName) ?? []);
-        unresolvedLines.push({
-          id: lineId("unresolved", [
-            recipe.id,
-            ingredientIndex,
-            normalizedName,
-            normalizedUnit,
-            ingredient.quantity?.trim() ?? "",
-          ]),
-          name,
-          quantity: ingredient.quantity?.trim() ?? "",
-          unit,
-          recipeIds: [recipe.id],
-          calculation: "unresolved",
-          warning:
-            compare(multiplier, rational(ONE, ONE)!) !== 0
-              ? multiplier.denominator === ONE
-                ? `${formatQuantity(multiplier)} preparations require manual quantity verification.`
-                : "Scaled serving amount requires manual quantity verification."
-              : unresolvedQuantityWarning,
-          ...(pantryCheck ? { pantryCheck } : {}),
-          normalizedName,
-          normalizedUnit,
-          sourceOrder: `${recipe.id}:${ingredientIndex.toString().padStart(8, "0")}`,
-        });
-        return;
-      }
-
-      const key = normalizedKey(normalizedName, normalizedUnit);
-      const existing = computedRequirements.get(key);
-
-      if (existing) {
-        existing.quantity = add(
-          existing.quantity,
-          multiplyRational(amount.quantity, multiplier),
-        );
-        existing.recipeIds.add(recipe.id);
-        existing.name = preferredDisplayText(existing.name, name);
-        if (
-          compare(amount.displayFactor, existing.displayFactor) < 0 ||
-          (compare(amount.displayFactor, existing.displayFactor) === 0 &&
-            compareText(unit, existing.unit) < 0)
-        ) {
-          existing.unit = unit;
-          existing.displayFactor = amount.displayFactor;
-        }
-        if (amount.package) {
-          existing.tentativePackages.push({
-            ...amount.package,
-            count: multiplyRational(amount.package.count, multiplier),
-          });
-        }
-        return;
-      }
-
-      computedRequirements.set(key, {
-        name,
-        normalizedName,
-        unit,
-        normalizedUnit,
-        quantity: multiplyRational(amount.quantity, multiplier),
-        displayFactor: amount.displayFactor,
-        recipeIds: new Set([recipe.id]),
-        tentativePackages: amount.package
-          ? [{ ...amount.package, count: multiplyRational(amount.package.count, multiplier) }]
-          : [],
-      });
-    });
-  }
-
   const pantryStock = buildPantryStock(pantryItems);
-  const physicalDemandNames = new Set(
-    [...computedRequirements.values()]
-      .filter((requirement) =>
-        requirement.normalizedUnit === "g" || requirement.normalizedUnit === "ml",
-      )
-      .map((requirement) => requirement.normalizedName),
-  );
-
-  const selectedPantryByKey = new Map<string, PantryItemForGroceryList[]>();
-
-  for (const pantryItem of pantryItems) {
-    if (!selectedPantryItemIds.has(pantryItem.id)) {
-      continue;
-    }
-
-    const amount = ingredientAmount(pantryItem);
-    const key = normalizedKey(
-      ingredientName(pantryItem).normalizedName,
-      amount?.normalizedUnit ?? normalizeUnit(pantryItem.unit),
-    );
-    const existing = selectedPantryByKey.get(key) ?? [];
-    existing.push(pantryItem);
-    selectedPantryByKey.set(key, existing);
-  }
-
-  const lines: SortableGroceryLine[] = [...unresolvedLines];
+  const pantryByName = groupPantryByName(pantryItems);
+  const lines: SortableGroceryLine[] = [];
   const mergedPantryItemIds = new Set<string>();
 
-  for (const [key, requirement] of computedRequirements) {
-    const amountRequirement: RecipeRequirement = {
-      displayName: requirement.name,
-      quantities: new Map([[requirement.normalizedUnit, requirement.quantity]]),
-      tentativePackages: requirement.tentativePackages,
-      unresolved: false,
-    };
-    const coverage = requirementCoverage(
-      requirement.normalizedName,
-      amountRequirement,
-      pantryStock,
-    );
-    if (coverage === "tentative") {
-      const referencePackage = requirement.tentativePackages[0];
-      const packageUnit = referencePackage.unit;
-      const knownAmount = pantryStock.quantities.get(key) ?? {
-        numerator: ZERO,
-        denominator: ONE,
-      };
-      const uncoveredCount = divide(
-        subtract(requirement.quantity, knownAmount),
-        referencePackage.size,
-      );
-      const selectedPackage = pantryItems
-        .filter(
-          (item) =>
-            selectedPantryItemIds.has(item.id) &&
-            ingredientName(item).normalizedName === requirement.normalizedName &&
-            normalizeUnit(item.unit) === packageUnit &&
-            !ingredientAmount(item)?.package,
-        )
-        .sort((left, right) => compareText(left.id, right.id))[0];
-      if (selectedPackage) {
-        mergedPantryItemIds.add(selectedPackage.id);
+  for (const demand of collectDemand(recipes, recipeMultipliers).values()) {
+    const { normalizedName } = demand;
+    const stockItems = pantryByName.get(normalizedName) ?? [];
+    const hasPhysicalDemand = demand.requirements.has("g") || demand.requirements.has("ml");
+    const parts: AmountPart[] = [];
+    let isTentative = false;
+
+    for (const requirement of demand.requirements.values()) {
+      const { normalizedUnit, quantity, tentativePackages } = requirement;
+      const coverage = requirementCoverage(normalizedName, {
+        displayName: demand.name,
+        quantities: new Map([[normalizedUnit, quantity]]),
+        tentativePackages,
+        unresolved: false,
+      }, pantryStock);
+
+      if (coverage === "tentative") {
+        const [referencePackage] = tentativePackages;
+        const known = pantryStock.quantities.get(normalizedKey(normalizedName, normalizedUnit)) ??
+          { numerator: ZERO, denominator: ONE };
+        isTentative = true;
+        parts.push({
+          quantity: formatQuantity(divide(subtract(quantity, known), referencePackage.size)),
+          unit: referencePackage.unit,
+          normalizedUnit: referencePackage.unit,
+        });
+        continue;
       }
-      lines.push({
-        id: lineId("unresolved", [
-          requirement.normalizedName,
-          requirement.normalizedUnit,
-          "tentative",
-        ]),
-        name: requirement.name,
-        quantity: formatQuantity(uncoveredCount),
-        unit: packageUnit,
-        recipeIds: sortedUnique(requirement.recipeIds),
-        ...(selectedPackage ? { pantryItemId: selectedPackage.id } : {}),
-        calculation: "unresolved",
-        warning: unverifiedPackageWarning,
-        coverage: "tentative",
-        normalizedName: requirement.normalizedName,
-        normalizedUnit: requirement.normalizedUnit,
-        sourceOrder: "",
-      });
+
+      const available = stockForRequirement(pantryStock, normalizedName, normalizedUnit, hasPhysicalDemand) ??
+        { numerator: ZERO, denominator: ONE };
+      const shortage = subtract(quantity, available);
+      if (compare(shortage, { numerator: ZERO, denominator: ONE }) > 0) {
+        const { label, factor } = totalUnit(requirement);
+        parts.push({ quantity: formatQuantity(divide(shortage, factor)), unit: label, normalizedUnit });
+      }
+    }
+
+    const unclearAmounts = [...demand.unclearAmounts.values()].sort((left, right) =>
+      compareText(amountText(left), amountText(right)));
+    if (parts.length === 0 && unclearAmounts.length === 0 && demand.requirements.size > 0) {
+      // The pantry covers every measured amount, which leaves enough for "to taste" as well.
       continue;
     }
 
-    const available = stockForRequirement(
-      pantryStock,
-      requirement.normalizedName,
-      requirement.normalizedUnit,
-      physicalDemandNames.has(requirement.normalizedName),
-    ) ?? { numerator: ZERO, denominator: ONE };
-    const shortage = subtract(requirement.quantity, available);
-
-    if (compare(shortage, { numerator: ZERO, denominator: ONE }) <= 0) {
-      continue;
-    }
-
-    const selectedMatches = (selectedPantryByKey.get(key) ?? [])
-      .slice()
+    parts.sort(comparePartOrder);
+    const amounts = [...parts, ...unclearAmounts];
+    const looseText = [...demand.looseAmounts].sort(compareText).at(-1) ?? "";
+    const pantryCheck = describePantryStock(stockItems.filter((item) =>
+      parts.every(({ normalizedUnit }) => isUncomparableStock(item, normalizedUnit, hasPhysicalDemand))));
+    const selectedItems = stockItems.filter((item) => selectedPantryItemIds.has(item.id))
       .sort((left, right) => compareText(left.id, right.id));
-    const pantryItemId = selectedMatches[0]?.id;
-
-    if (pantryItemId) {
-      mergedPantryItemIds.add(pantryItemId);
-    }
-    const pantryCheck = describePantryStock(
-      (pantryByName.get(requirement.normalizedName) ?? []).filter((item) =>
-        isUncomparableStock(
-          item,
-          requirement.normalizedUnit,
-          physicalDemandNames.has(requirement.normalizedName),
-        ),
-      ),
-    );
+    selectedItems.forEach((item) => mergedPantryItemIds.add(item.id));
+    const warning = isTentative ? unverifiedPackageWarning : demand.unclearWarning;
 
     lines.push({
-      id: lineId("computed", [
-        requirement.normalizedName,
-        requirement.normalizedUnit,
-      ]),
-      name: requirement.name,
-      quantity: formatQuantity(divide(shortage, requirement.displayFactor)),
-      unit: requirement.unit,
-      recipeIds: sortedUnique(requirement.recipeIds),
-      ...(pantryItemId ? { pantryItemId } : {}),
-      ...(pantryCheck ? { pantryCheck } : {}),
-      calculation: "computed",
-      normalizedName: requirement.normalizedName,
-      normalizedUnit: requirement.normalizedUnit,
+      // One line per ingredient, so its name is an ID that survives a change in amounts.
+      id: `recipe:${JSON.stringify([normalizedName])}`,
+      name: demand.name,
+      quantity: amounts.length === 1 ? amounts[0].quantity : joinAmounts(amounts.map(amountText)) || looseText,
+      unit: amounts.length === 1 ? amounts[0].unit : "",
+      recipeIds: sortedUnique(demand.recipeIds),
+      ...(selectedItems.length ? { pantryItemId: selectedItems[0].id } : {}),
+      ...(pantryCheck && !isTentative ? { pantryCheck } : {}),
+      calculation: isTentative || parts.length === 0 ? "unresolved" : "computed",
+      ...(warning ? { warning } : {}),
+      ...(isTentative ? { coverage: "tentative" as const } : {}),
+      normalizedName,
       sourceOrder: "",
     });
   }
 
   for (const pantryItem of pantryItems) {
-    if (
-      !selectedPantryItemIds.has(pantryItem.id) ||
-      mergedPantryItemIds.has(pantryItem.id)
-    ) {
+    if (!selectedPantryItemIds.has(pantryItem.id) || mergedPantryItemIds.has(pantryItem.id)) {
       continue;
     }
-
     const { normalizedName, displayName: name } = ingredientName(pantryItem);
-    const unit = pantryItem.unit?.trim().replace(/\s+/g, " ") ?? "";
-    const normalizedUnit = normalizeGroceryText(pantryItem.unit ?? "");
-
     lines.push({
-      id: lineId("manual", [pantryItem.id]),
+      id: `manual:${JSON.stringify([pantryItem.id])}`,
       name,
       quantity: "",
-      unit,
+      unit: pantryItem.unit?.trim().replace(/\s+/g, " ") ?? "",
       recipeIds: [],
       pantryItemId: pantryItem.id,
       calculation: "manual",
       normalizedName,
-      normalizedUnit,
       sourceOrder: pantryItem.id,
     });
   }
 
-  const calculationOrder = {
-    computed: 0,
-    unresolved: 1,
-    manual: 2,
-  } as const;
-
   return lines
-    .sort(
-      (left, right) =>
-        compareText(left.normalizedName, right.normalizedName) ||
-        compareText(left.normalizedUnit, right.normalizedUnit) ||
-        calculationOrder[left.calculation] -
-          calculationOrder[right.calculation] ||
-        compareText(left.sourceOrder, right.sourceOrder) ||
-        compareText(left.id, right.id),
-    )
+    .sort((left, right) =>
+      compareText(left.name.toLowerCase(), right.name.toLowerCase()) ||
+      compareText(left.normalizedName, right.normalizedName) || compareText(left.sourceOrder, right.sourceOrder))
     .map(stripSortFields);
 }

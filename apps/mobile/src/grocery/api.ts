@@ -1,7 +1,7 @@
+import type { CheckFailure } from "@pantry/shared/check-sync";
 import { isGroceryPreviewResponse, selectedPantryItemIds, type GroceryList, type GroceryPreview, type GroceryRecipe } from "@pantry/shared/grocery";
 
 import { ApiError, postJson } from "@/api/client";
-import type { CheckFailure } from "@/grocery/check-sync";
 
 export const LISTS_PATH = "/api/grocery-lists";
 export const listPath = (id: string): `/${string}` => `${LISTS_PATH}/${encodeURIComponent(id)}`;

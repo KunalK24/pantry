@@ -1,5 +1,6 @@
+import { createCheckSync, type CheckSyncResult } from "@pantry/shared/check-sync";
 import {
-  isGroceryItemCheck, isGroceryListResponse, isGroceryListsResponse, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES,
+  isGroceryItemCheck, isGroceryListResponse, isGroceryListsResponse, isOutdatedGroceryItem, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES,
   type GroceryItem, type GroceryList, type GroceryListSummary, type GroceryPreview, type GroceryRecipe, type GrocerySnapshot,
 } from "@pantry/shared/grocery";
 import { useFocusEffect } from "expo-router";
@@ -7,7 +8,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { classifyCheckError, getActiveGroceryListId, listPath, LISTS_PATH, previewList, setActiveGroceryListId } from "@/grocery/api";
-import { createCheckSync, type CheckSyncResult } from "@/grocery/check-sync";
 
 const NO_PENDING_CHECKS: ReadonlyMap<string, boolean> = new Map();
 const OFFLINE_RETRY_MS = 5000;
@@ -52,6 +52,7 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
   const [pendingSourceKey, setPendingSourceKey] = useState<string | null>(null);
   const [recentlyAddedKeys, setRecentlyAddedKeys] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
+  const [combinedListId, setCombinedListId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const previewRequest = useRef(0);
@@ -93,7 +94,6 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
   }, [onUnauthorized, token]);
 
   // These callbacks read the list ref only while saving, never during render.
-  // eslint-disable-next-line react-hooks/refs
   const checkSync = useMemo(() => createCheckSync({
     saveCheck: async (lineKey, checked) => {
       const current = currentListRef.current;
@@ -255,6 +255,36 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
     const timer = setTimeout(() => {
       if (!busyRef.current && !checkSync.isSaving()) void syncChecks();
     }, checksOffline ? OFFLINE_RETRY_MS : 0);
+    return () => clearTimeout(timer);
+  });
+
+  /** Save the list again with one row per ingredient. Ticks, edits, and removals carry over. */
+  function combineRows(current: GroceryList): Promise<boolean> {
+    return runChange(async () => {
+      const next = await previewList(current, token);
+      const latest = currentListRef.current;
+      if (latest?.id !== current.id || latest.revision !== current.revision) return false;
+      await saveSnapshot(current, next.snapshot);
+      setRecentlyAddedKeys([]);
+      setPreview(next);
+      return true;
+    }, (caught) => {
+      // The old rows still work, so other failures wait for the next change to the list.
+      if (caught instanceof ApiError && (caught.status === 401 || caught.status === 409)) handleError(caught, "Unable to update this list.");
+    });
+  }
+
+  // Lists saved before each ingredient had one row are combined once. Items already moved to the
+  // pantry must keep their rows, so those lists wait for the next trip.
+  const canCombine = Boolean(savedList && preview) && !busy && !conflict && !loadingDetail && !previewLoading &&
+    pendingChecks.size === 0 && combinedListId !== savedList?.id;
+  useEffect(() => {
+    if (!savedList || !canCombine || !savedList.items.some(isOutdatedGroceryItem) ||
+      savedList.items.some((item) => item.transferred)) return;
+    const timer = setTimeout(() => {
+      setCombinedListId(savedList.id);
+      void combineRows(savedList);
+    }, 0);
     return () => clearTimeout(timer);
   });
 

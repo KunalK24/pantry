@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 
+import { isManualGroceryItem, isOutdatedGroceryItem } from "@pantry/shared/grocery";
+
 import { Prisma } from "@/generated/prisma/client";
 import { formatIngredientQuantity } from "@/lib/grocery-list";
+import { identifyIngredient } from "@/lib/ingredient-identity";
 import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
+import { storeAmount } from "@/lib/store-amount";
 import type { NamedGroceryListSaveInput } from "@/schemas/grocery-list";
 import type { GroceryItemCheckedInput } from "@/schemas/named-grocery-list";
 
@@ -47,13 +51,17 @@ function serializeGroceryList(list: SelectedGroceryList) {
     .map((entry) => entry.purchaseInstanceId));
   return {
     ...rest,
-    items: list.items.map((item) => ({
-      ...item,
-      transferred: transferred.has(item.purchaseInstanceId),
-      name: titleCaseIngredientName(item.name),
-      baseQuantity: formatIngredientQuantity(item.baseQuantity) ?? "",
-      quantityOverride: formatIngredientQuantity(item.quantityOverride),
-    })),
+    items: list.items.map((item) => {
+      const store = storeAmount(item);
+      return {
+        ...item,
+        transferred: transferred.has(item.purchaseInstanceId),
+        name: titleCaseIngredientName(item.name),
+        baseQuantity: formatIngredientQuantity(item.baseQuantity) ?? "",
+        quantityOverride: formatIngredientQuantity(item.quantityOverride),
+        ...(store ? { store } : {}),
+      };
+    }),
   };
 }
 
@@ -213,9 +221,13 @@ export async function saveGroceryList(
       }
       if (input.items.length > 0) {
         const previous = new Map(list.items.map((item) => [item.lineKey, item]));
+        const outdated = list.items.filter(isOutdatedGroceryItem);
         await transaction.groceryItem.createMany({
           data: input.items.map((item) => {
-            const prior = previous.get(item.lineKey);
+            // A row saved under its old key is still the same purchase, unless several became one.
+            const renamed = previous.has(item.lineKey) || isManualGroceryItem(item) ? [] : outdated.filter((old) =>
+              identifyIngredient(old.name, old.baseUnit).normalizedName === identifyIngredient(item.name, item.baseUnit).normalizedName);
+            const prior = previous.get(item.lineKey) ?? (renamed.length === 1 ? renamed[0] : undefined);
             return {
               groceryListId: id,
               ...item,

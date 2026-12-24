@@ -1,4 +1,4 @@
-import { isManualGroceryItem, shownGroceryQuantity, shownGroceryUnit, type GroceryItem } from "@pantry/shared/grocery";
+import { isManualGroceryItem, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -20,8 +20,8 @@ export default function GroceryItemForm({ item, busy, disabled, error, onSubmit,
   onClose: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
-  const [quantity, setQuantity] = useState(item ? shownGroceryQuantity(item) : "");
-  const [unit, setUnit] = useState(item ? shownGroceryUnit(item) : "");
+  const [quantity, setQuantity] = useState(item ? purchasedGroceryAmount(item).quantity : "");
+  const [unit, setUnit] = useState(item ? purchasedGroceryAmount(item).unit : "");
   const nameEditable = !item || isManualGroceryItem(item);
   const submit = () => onSubmit({ name: name.trim(), quantity: quantity.trim(), unit: unit.trim() });
 

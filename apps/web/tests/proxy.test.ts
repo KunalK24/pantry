@@ -24,6 +24,12 @@ function locationPath(response: Response) {
   return location ? new URL(location).pathname : null;
 }
 
+function rewritePath(response: Response) {
+  const rewrite = response.headers.get("x-middleware-rewrite");
+
+  return rewrite ? new URL(rewrite).pathname : null;
+}
+
 describe("proxy page auth redirects", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -36,6 +42,60 @@ describe("proxy page auth redirects", () => {
     expect(locationPath(response)).toBe("/sign-in");
     expect(getSessionUserMock).not.toHaveBeenCalled();
   });
+
+  it("shows the landing page at / to signed-out visitors", async () => {
+    const response = await proxy(request("/"));
+
+    expect(response.headers.get("location")).toBeNull();
+    expect(rewritePath(response)).toBe("/welcome");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(getSessionUserMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the landing page and clears the cookie when a session has ended", async () => {
+    getSessionUserMock.mockResolvedValue(null);
+
+    const response = await proxy(request("/", "pantry_session=expired-token"));
+
+    expect(rewritePath(response)).toBe("/welcome");
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
+  it("keeps the signed-in home at /", async () => {
+    getSessionUserMock.mockResolvedValue({ id: "user-1", email: "cook@example.com" });
+
+    const response = await proxy(request("/", "pantry_session=valid-token"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(rewritePath(response)).toBeNull();
+  });
+
+  it("does not show the landing page to a signed-in user when the session lookup fails", async () => {
+    getSessionUserMock.mockRejectedValue(new Error("Database unavailable"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await proxy(request("/", "pantry_session=valid-token"));
+
+      expect(response.status).toBe(503);
+      expect(rewritePath(response)).toBeNull();
+      expect(response.headers.get("set-cookie")).toBeNull();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("sends the landing page's own address to /", async () => {
+    expect(locationPath(await proxy(request("/welcome")))).toBe("/");
+  });
+
+  it.each(["/recipes", "/pantry", "/meal-planner", "/grocery-list", "/account"])(
+    "keeps %s behind sign-in",
+    async (path) => {
+      expect(locationPath(await proxy(request(path)))).toBe("/sign-in");
+    },
+  );
 
   it("allows public auth pages when signed out", async () => {
     const response = await proxy(request("/sign-in"));

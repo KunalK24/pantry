@@ -143,6 +143,28 @@ describe("saveGroceryList", () => {
     expect(saved.items[0].transferred).toBe(true);
   });
 
+  it("keeps a purchase's identity when its old row gets the new kind of key", async () => {
+    const old = {
+      ...input.items[0], lineKey: 'computed:["kosher salt for chicken","ml"]', name: "Kosher Salt For Chicken",
+      pantryItemId: null, purchaseInstanceId: "purchase-1",
+    };
+    const combined = { ...input.items[0], lineKey: 'recipe:["kosher salt"]', name: "Kosher Salt", pantryItemId: null };
+    const savedIdentity = async (items: object[]) => {
+      mocks.createItems.mockClear();
+      mocks.findList.mockResolvedValue({ id, items });
+      mocks.updateList.mockResolvedValue({ count: 1 });
+      mocks.findSavedList.mockResolvedValue({
+        id, name: "Weekly", shoppingCycle: 1, pantryTransfers: [], recipes: [], items: [],
+      });
+      await saveGroceryList("user-1", id, { ...input, items: [combined] });
+      return mocks.createItems.mock.calls[0][0].data[0].purchaseInstanceId;
+    };
+
+    expect(await savedIdentity([old])).toBe("purchase-1");
+    const second = { ...old, lineKey: 'unresolved:["kosher salt"]', name: "Kosher Salt", purchaseInstanceId: "purchase-2" };
+    expect(["purchase-1", "purchase-2"]).not.toContain(await savedIdentity([old, second]));
+  });
+
   it("does not modify another user's list", async () => {
     mocks.findList.mockResolvedValue(null);
     await expect(saveGroceryList("user-1", id, input)).rejects.toBeInstanceOf(

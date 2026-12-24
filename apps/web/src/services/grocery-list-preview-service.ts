@@ -1,4 +1,4 @@
-import { isManualGroceryItem, type GroceryItem, type GroceryPreview, type GroceryPreviewLine } from "@pantry/shared/grocery";
+import { isManualGroceryItem, isOutdatedGroceryItem, type GroceryItem, type GroceryPreview, type GroceryPreviewLine } from "@pantry/shared/grocery";
 import type { RecipeImage } from "@pantry/shared/recipe";
 
 import {
@@ -7,13 +7,16 @@ import {
   coveredQuantity,
   describePantryAmounts,
   indexPantry,
+  ingredientName,
+  normalizeUnit,
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
   type RecipeForGroceryList,
 } from "@/lib/grocery-list";
 import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
-import { normalizeGroceryIngredientName } from "@/lib/ingredient-normalization";
+import { identifyIngredient } from "@/lib/ingredient-identity";
 import { prisma } from "@/lib/prisma";
+import { storeAmount } from "@/lib/store-amount";
 import type { GroceryListPreviewInput } from "@/schemas/grocery-list-preview";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
@@ -35,34 +38,33 @@ export class GroceryListPreviewLimitError extends Error {
   }
 }
 
-function signature(name: string, unit: string) {
-  return JSON.stringify([
-    normalizeGroceryIngredientName(name, unit).normalizedName,
-    unit.trim().replace(/\s+/gu, " ").toLocaleLowerCase(),
-  ]);
-}
+const ingredientOf = (name: string, unit: string | null) => identifyIngredient(name, unit).normalizedName;
 
+/** Saved edits for each line, including those on the separate rows it replaces from an older list. */
 function savedStateForLines(lines: GroceryLineCalculation[], items: GroceryItem[]) {
-  const lineIds = new Set(lines.map((line) => line.id));
   const savedById = new Map(items.map((item) => [item.lineKey, item]));
-  const oldBySignature = new Map<string, GroceryItem[]>();
-  const newBySignature = new Map<string, GroceryLineCalculation[]>();
-
-  for (const item of items) {
-    if (lineIds.has(item.lineKey) || isManualGroceryItem(item)) {continue;}
-    const key = signature(item.name, item.baseUnit);
-    oldBySignature.set(key, [...(oldBySignature.get(key) ?? []), item]);
+  const outdatedByIngredient = new Map<string, GroceryItem[]>();
+  for (const item of items.filter(isOutdatedGroceryItem)) {
+    const key = ingredientOf(item.name, item.baseUnit);
+    outdatedByIngredient.set(key, [...(outdatedByIngredient.get(key) ?? []), item]);
   }
+
   for (const line of lines) {
-    if (savedById.has(line.id)) {continue;}
-    const key = signature(line.name, line.unit);
-    newBySignature.set(key, [...(newBySignature.get(key) ?? []), line]);
-  }
-
-  for (const [key, newLines] of newBySignature) {
-    const oldItems = oldBySignature.get(key) ?? [];
-    if (newLines.length === 1 && oldItems.length === 1) {
-      savedById.set(newLines[0].id, oldItems[0]);
+    const outdated = savedById.has(line.id) ? [] : outdatedByIngredient.get(ingredientOf(line.name, line.unit)) ?? [];
+    if (outdated.length === 1) {
+      savedById.set(line.id, outdated[0]);
+    } else if (outdated.length > 1) {
+      // Several rows became one: it is only done, or removed, when all of them were.
+      const active = outdated.filter((item) => !item.dismissed);
+      savedById.set(line.id, {
+        ...outdated[0],
+        baseQuantity: line.quantity,
+        baseUnit: line.unit,
+        quantityOverride: null,
+        unitOverride: null,
+        checked: active.length > 0 && active.every((item) => item.checked),
+        dismissed: active.length === 0,
+      });
     }
   }
   return savedById;
@@ -101,16 +103,14 @@ export function buildGroceryListPreview(
     multipliers,
   );
   const remainingById = new Map(calculatedLines.map((line) => [line.id, line]));
-  const pantryNames = new Set(pantryItems.map((item) => item.normalizedName ??
-    normalizeGroceryIngredientName(item.name, item.unit).normalizedName));
+  const pantryNames = new Set(pantryItems.map((item) => ingredientName(item).normalizedName));
   const tentativeNames = new Set(calculatedLines.filter((line) => line.coverage === "tentative")
-    .map((line) => normalizeGroceryIngredientName(line.name, line.unit).normalizedName));
-  const pantryCoverage = neededLines.filter((line) => pantryNames.has(
-    normalizeGroceryIngredientName(line.name, line.unit).normalizedName)).map((line) => {
+    .map((line) => ingredientOf(line.name, line.unit)));
+  const pantryCoverage = neededLines.filter((line) => pantryNames.has(ingredientOf(line.name, line.unit))).map((line) => {
     const remaining = remainingById.get(line.id);
-    const name = normalizeGroceryIngredientName(line.name, line.unit).normalizedName;
+    const name = ingredientOf(line.name, line.unit);
     const isComparable = line.calculation === "computed" && !tentativeNames.has(name) &&
-      (!remaining || (remaining.calculation === "computed" && remaining.unit === line.unit));
+      (!remaining || (remaining.calculation === "computed" && normalizeUnit(remaining.unit) === normalizeUnit(line.unit)));
     const covered = isComparable ? coveredQuantity(line.quantity, remaining?.quantity ?? "0") : null;
     const review = covered === null || covered === "0";
     const amount = (quantity: string) => [quantity, line.unit].filter(Boolean).join(" ");
@@ -128,11 +128,11 @@ export function buildGroceryListPreview(
   const calculatedItems = calculatedLines.map((line) => {
     const previous = savedById.get(line.id);
     const sameBase = previous?.baseQuantity === line.quantity && previous.baseUnit === line.unit;
+    const amount = { lineKey: line.id, name: line.name, baseQuantity: line.quantity, baseUnit: line.unit };
+    const store = storeAmount(amount);
     return {
-      lineKey: line.id,
-      name: line.name,
-      baseQuantity: line.quantity,
-      baseUnit: line.unit,
+      ...amount,
+      ...(store ? { store } : {}),
       quantityOverride: previous?.quantityOverride !== null && previous?.quantityOverride !== previous?.baseQuantity
         ? previous?.quantityOverride ?? null : null,
       unitOverride: previous?.unitOverride !== null && previous?.unitOverride !== previous?.baseUnit
@@ -178,7 +178,7 @@ export function buildGroceryListPreview(
   }));
 
   const amountsFor = (name: string, unit: string) =>
-    pantryAmounts.get(normalizeGroceryIngredientName(name, unit).normalizedName);
+    pantryAmounts.get(ingredientOf(name, unit));
   // A saved list can hold items the preview no longer makes, such as ones the pantry now covers.
   // Clients still show those that weren't removed, so they get the pantry stock too.
   const lineIds = new Set(lines.map((line) => line.id));

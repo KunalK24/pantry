@@ -1,6 +1,6 @@
-import { aisleFor, aisles, type Aisle } from "@pantry/shared/aisle";
+import { groupByAisle } from "@pantry/shared/aisle";
 import {
-  isManualGroceryItem, shownGroceryQuantity, shownGroceryUnit, type GroceryItem, type GroceryList, type GroceryPreview,
+  groceryAmountText, groceryNeedText, groceryRecipeAmount, groceryStoreAmount, isManualGroceryItem, type GroceryItem, type GroceryList, type GroceryPreview,
 } from "@pantry/shared/grocery";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useState } from "react";
@@ -55,29 +55,24 @@ export default function GroceryShopView({
   const transferable = inCart.filter((item) => !item.transferred && item.purchaseInstanceId);
   const isComplete = items.length > 0 && remaining.length === 0;
 
-  // Items the pantry may already cover come first, so they can be settled before walking the store.
-  const toCheck = remaining.filter((item) => lines.get(item.lineKey)?.pantryCheck);
-  const groups = new Map<Aisle, GroceryItem[]>();
-  for (const item of remaining) {
-    if (lines.get(item.lineKey)?.pantryCheck) continue;
-    const aisle = aisleFor(item.name);
-    groups.set(aisle, [...groups.get(aisle) ?? [], item]);
-  }
+  // Staples needing only a little, and items the pantry has in an amount that cannot be compared.
+  const mayBeAtHome = (item: GroceryItem) => item.quantityOverride === null && item.unitOverride === null &&
+    Boolean(groceryStoreAmount(item)?.isCheck || lines.get(item.lineKey)?.pantryCheck);
+  const homeChecks = remaining.filter(mayBeAtHome)
+    .sort((left, right) => left.name.localeCompare(right.name));
   const sections: { title: string; items: GroceryItem[] }[] = [
-    ...(toCheck.length ? [{ title: "Check your pantry", items: toCheck }] : []),
-    ...aisles.filter((aisle) => groups.has(aisle)).map((aisle) => ({
-      title: aisle, items: [...groups.get(aisle) ?? []].sort((left, right) => left.name.localeCompare(right.name)),
-    })),
+    ...groupByAisle(remaining.filter((item) => !mayBeAtHome(item))),
+    ...(homeChecks.length ? [{ title: "Check at home first", items: homeChecks }] : []),
   ];
 
   const renderRow = (item: GroceryItem, index: number) => {
     const line = lines.get(item.lineKey);
     const pantry = line?.pantryAmounts ?? preview?.itemPantryAmounts?.[item.lineKey];
     const note = item.transferred ? "Added to pantry this trip"
-      : [sourceLabel(item, list, preview), pantry?.length && !item.checked ? `In pantry: ${pantry.join(" · ")}` : null].filter(Boolean).join(" · ");
+      : [item.checked || mayBeAtHome(item) ? null : groceryNeedText(item), sourceLabel(item, list, preview), pantry?.length && !item.checked ? `In pantry: ${pantry.join(" · ")}` : null].filter(Boolean).join(" · ");
     return <GroceryShopRow key={item.lineKey} item={item} first={index === 0}
-      amount={[shownGroceryQuantity(item), shownGroceryUnit(item)].filter(Boolean).join(" ")}
-      note={note || undefined} pantryCheck={item.checked ? undefined : line?.pantryCheck} warning={line?.warning}
+      amount={mayBeAtHome(item) ? groceryRecipeAmount(item) : groceryAmountText(item)}
+      note={note || undefined} warning={line?.pantryCheck ? undefined : line?.warning}
       disabled={disabled || Boolean(item.transferred)} toggleDisabled={togglesDisabled || Boolean(item.transferred)}
       onToggle={() => onToggle(item)} onEdit={() => onEdit(item)} onDelete={() => onRemove(item)} />;
   };

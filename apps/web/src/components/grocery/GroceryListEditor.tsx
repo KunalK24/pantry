@@ -46,26 +46,26 @@ export default function GroceryListEditor({
   const [actionError, setActionError] = useState<string | null>(null);
   const { draft, list, preview, isDirty } = editor;
   const isLoading = !editor.loadFailed && !draft;
-  const disabled = !draft || editor.busy !== null || trip.isBusy || weekImport.isImporting || isListBusy || isRenamingOrDeleting;
+  const disabled = !draft || editor.busy !== null || trip.isTripBusy || weekImport.isImporting || isListBusy || isRenamingOrDeleting;
 
-  useUnsavedChangesWarning(isDirty);
+  useUnsavedChangesWarning(isDirty || editor.ticksOffline, editor.hasPendingTicks);
 
   function confirmDiscard(action: string) {
-    return !isDirty || window.confirm(`Discard unsaved changes and ${action}?`);
+    return !(isDirty || editor.ticksOffline) || window.confirm(`Discard unsaved changes and ${action}?`);
   }
 
   async function rename(name: string) {
-    const saved = editor.savedList();
-    if (!saved) {
-      return false;
-    }
+    let isRenamed = false;
     setIsRenamingOrDeleting(true);
     setActionError(null);
     try {
-      const renamed = await renameGroceryList(listId, name, saved.revision);
-      editor.confirmRename(renamed);
-      onListSaved(renamed);
-      return true;
+      await editor.updateSaved(async (saved) => {
+        const renamed = await renameGroceryList(listId, name, saved.revision);
+        editor.confirmRename(renamed);
+        onListSaved(renamed);
+        isRenamed = true;
+      });
+      return isRenamed;
     } catch (error) {
       setActionError(isConflict(error)
         ? "This grocery list changed elsewhere. Reload it before renaming."
@@ -134,12 +134,6 @@ export default function GroceryListEditor({
             <div className="flex flex-wrap items-center gap-3" role="alert">
               <p className="text-sm font-semibold text-red-800">{editor.error}</p>
               {editor.error.includes("Reload") ? <button className={errorButton} onClick={() => { if (confirmDiscard("reload this grocery list")) { onReload(); } }} type="button">Reload list</button> : null}
-            </div>
-          ) : null}
-          {trip.purchaseError ? (
-            <div className="flex flex-wrap items-center gap-3" role="alert">
-              <p className="text-sm font-semibold text-red-800">{trip.purchaseError}</p>
-              <button className={errorButton} onClick={() => { if (confirmDiscard("reload this grocery list")) { onReload(); } }} type="button">Reload list</button>
             </div>
           ) : null}
           {weekImport.isImporting ? <p className="text-sm font-semibold text-[#69736b]" role="status">Importing weekly plan...</p> : null}

@@ -1,13 +1,14 @@
 "use client";
 
+import { createCheckSync, type CheckFailure } from "@pantry/shared/check-sync";
 import {
   MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES, selectedPantryItemIds,
   type GroceryItem, type GroceryList, type GroceryPreview,
 } from "@pantry/shared/grocery";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import { fetchGroceryList, GroceryRequestError, isAbortError, isConflict, previewGroceryDraft, saveGroceryDraft } from "@/lib/grocery-api";
-import { draftFromPreview, groceryDraftFingerprint, withSavedGroceryCheck, type GroceryDraft } from "@/lib/grocery-draft-state";
+import { fetchGroceryList, GroceryRequestError, isAbortError, isConflict, previewGroceryDraft, saveGroceryCheck, saveGroceryDraft } from "@/lib/grocery-api";
+import { draftFromPreview, groceryDraftFingerprint, ticksSince, withSavedGroceryCheck, withTicks, type GroceryDraft } from "@/lib/grocery-draft-state";
 
 type Loaded = {
   /** The list as last saved. */
@@ -19,7 +20,11 @@ type Loaded = {
   cleanFingerprint: string;
 };
 
-export type GroceryBusy = "loading" | "calculating" | "saving" | null;
+export type GroceryBusy = "loading" | "calculating" | "saving" | "updating" | null;
+
+const NO_TICKS: ReadonlyMap<string, boolean> = new Map();
+const OFFLINE_RETRY_MS = 5000;
+const CHANGED_ELSEWHERE = "This grocery list changed elsewhere. Reload it to see the latest items.";
 
 const savedDraft = (list: GroceryList): GroceryDraft => ({
   importedWeeklyPlanId: list.importedWeeklyPlanId,
@@ -36,9 +41,21 @@ function calculationError(error: unknown) {
     : "The list could not be updated. Please try again.";
 }
 
+function classifyTickError(error: unknown): CheckFailure {
+  if (!(error instanceof GroceryRequestError)) {
+    // The browser reports a failed connection as a TypeError.
+    return error instanceof TypeError ? "offline" : "rejected";
+  }
+  if (error.status >= 500) {
+    return "offline";
+  }
+  return error.status === 404 ? "missing" : "rejected";
+}
+
 /**
  * One grocery list and the unsaved changes to it. The server calculates the items
  * whenever the recipes or pantry picks change; edits to single items stay here until saved.
+ * Ticks show at once and save themselves in the background.
  */
 export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => void) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -47,6 +64,9 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
   const [error, setError] = useState<string | null>(null);
   // Requests outlive the render that started them, so they read the latest state here.
   const loadedRef = useRef<Loaded | null>(null);
+  const [ticks, setTicks] = useState(NO_TICKS);
+  const ticksRef = useRef(NO_TICKS);
+  const [ticksOffline, setTicksOffline] = useState(false);
 
   const busyRef = useRef<GroceryBusy>("loading");
 
@@ -120,8 +140,10 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     }
     setError(null);
     try {
-      const preview = await previewGroceryDraft(listId, next);
-      commit({ ...current, draft: draftFromPreview(preview, next.pantryItemIds), preview });
+      const preview = await previewGroceryDraft(listId, { ...next, items: withTicks(next.items, ticksRef.current) });
+      const latest = loadedRef.current ?? current;
+      const draft = draftFromPreview(preview, next.pantryItemIds);
+      commit({ ...latest, draft: { ...draft, items: withTicks(draft.items, ticksSince(current.draft.items, latest.draft.items)) }, preview });
       return true;
     } catch (cause) {
       setError(calculationError(cause));
@@ -167,17 +189,31 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     }
   }
 
+  /** Saves the draft over the saved list. Throws if that fails. */
+  async function saveDraft(current: Loaded): Promise<GroceryList> {
+    const sentTicks = ticksRef.current;
+    const sent = { ...current.draft, items: withTicks(current.draft.items, sentTicks) };
+    const list = await saveGroceryDraft(listId, sent, current.list.revision);
+    const latest = loadedRef.current ?? current;
+    commit({
+      ...latest, list,
+      draft: { ...latest.draft, items: withTicks(latest.draft.items, sentTicks) },
+      cleanFingerprint: groceryDraftFingerprint(sent),
+    });
+    onSaved(list);
+    return list;
+  }
+
   async function save(): Promise<GroceryList | null> {
-    const current = loadedRef.current;
-    if (!current || !begin("saving")) {
+    if (!loadedRef.current || !begin("saving")) {
       return null;
     }
     setError(null);
     try {
-      const list = await saveGroceryDraft(listId, current.draft, current.list.revision);
-      commit({ ...current, list, cleanFingerprint: groceryDraftFingerprint(current.draft) });
-      onSaved(list);
-      return list;
+      if (!await settleTicks() || !loadedRef.current) {
+        return null;
+      }
+      return await saveDraft(loadedRef.current);
     } catch (cause) {
       setError(isConflict(cause)
         ? "This grocery list changed elsewhere. Reload it before saving."
@@ -188,43 +224,152 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     }
   }
 
-  /** Continue from a newer saved list, dropping the draft. */
-  async function adoptList(list: GroceryList): Promise<boolean> {
-    const current = loadedRef.current;
-    if (!current || !begin("calculating")) {
-      return false;
-    }
+  /** Continue from a newer saved list, dropping the draft. Call it from `updateSaved`. */
+  async function adoptList(list: GroceryList): Promise<void> {
     try {
       const preview = await previewGroceryDraft(listId, savedDraft(list));
       const draft = draftFromPreview(preview);
       commit({ list, draft, preview, cleanFingerprint: groceryDraftFingerprint(draft) });
       onSaved(list);
-      return true;
     } catch {
-      commit({ ...current, list });
+      if (loadedRef.current) {
+        commit({ ...loadedRef.current, list });
+      }
       setError("The list was saved but could not be refreshed. Reload it to see the latest items.");
-      return false;
+    }
+  }
+
+  /** Runs a change to the saved list once every tick is saved, since both advance its revision. */
+  async function updateSaved(work: (saved: GroceryList) => Promise<void>): Promise<void> {
+    if (!begin("updating")) {
+      return;
+    }
+    try {
+      if (await settleTicks() && loadedRef.current) {
+        await work(loadedRef.current.list);
+      }
     } finally {
       finish();
     }
   }
 
   /** Record a tick the server has saved, without touching other unsaved edits. */
-  function confirmCheck(lineKey: string, checked: boolean, saved: GroceryList | number) {
+  function confirmTick(lineKey: string, checked: boolean, revision: number) {
     const current = loadedRef.current;
     if (!current) {
       return;
     }
-    const withCheck = (items: GroceryItem[]) => items.map((item) => item.lineKey === lineKey ? { ...item, checked } : item);
+    const tick = new Map([[lineKey, checked]]);
     commit({
       ...current,
-      list: typeof saved === "number"
-        ? { ...current.list, revision: saved, items: withCheck(current.list.items) }
-        : saved,
-      draft: { ...current.draft, items: withCheck(current.draft.items) },
+      list: { ...current.list, revision, items: withTicks(current.list.items, tick) },
+      draft: { ...current.draft, items: withTicks(current.draft.items, tick) },
       cleanFingerprint: withSavedGroceryCheck(current.cleanFingerprint, lineKey, checked),
     });
   }
+
+  /** Show what another device changed, unless that would drop edits made here. Saving those reports the conflict. */
+  async function showLatest(list: GroceryList) {
+    const before = loadedRef.current;
+    if (!before || hasUnsavedChanges() || busyRef.current) {
+      return;
+    }
+    const preview = await previewGroceryDraft(listId, savedDraft(list)).catch(() => null);
+    if (preview && loadedRef.current === before && !busyRef.current) {
+      const draft = draftFromPreview(preview);
+      commit({ list, draft, preview, cleanFingerprint: groceryDraftFingerprint(draft) });
+      onSaved(list);
+    }
+  }
+
+  async function saveTick(lineKey: string, checked: boolean) {
+    const current = loadedRef.current;
+    if (!current?.draft.items.some((item) => item.lineKey === lineKey)) {
+      return;
+    }
+    let saved = current.list;
+    if (!saved.items.some((item) => item.lineKey === lineKey)) {
+      // A new item has to be on the saved list before it can be ticked.
+      saved = await saveDraft(current);
+      if (saved.items.find((item) => item.lineKey === lineKey)?.checked === checked) {
+        return;
+      }
+    }
+    // No revision: the server applies the tick on top of changes from other devices.
+    const result = await saveGroceryCheck(listId, lineKey, checked);
+    const isLatest = !result.list || result.revision === saved.revision + 1;
+    confirmTick(lineKey, checked, isLatest ? result.revision : saved.revision);
+    if (!isLatest && result.list) {
+      await showLatest(result.list);
+    }
+  }
+
+  async function reloadAfterMissingItem() {
+    const latest = await fetchGroceryList(listId);
+    if (hasUnsavedChanges()) {
+      setError(CHANGED_ELSEWHERE);
+    } else {
+      await showLatest(latest);
+    }
+  }
+
+  // One queue for the life of this list. Its callbacks read refs, never values from a render.
+  const syncRef = useRef<ReturnType<typeof createCheckSync> | null>(null);
+  function getSync() {
+    syncRef.current ??= createCheckSync({
+      saveCheck: saveTick,
+      reloadList: reloadAfterMissingItem,
+      classifyError: classifyTickError,
+      onPendingChange: (pending) => {
+        ticksRef.current = pending;
+        setTicks(pending);
+      },
+    });
+    return syncRef.current;
+  }
+
+  /** Saves waiting ticks. Resolves to whether all of them are saved. */
+  async function flushTicks(): Promise<boolean> {
+    const result = await getSync().flush();
+    setTicksOffline(result.status === "offline");
+    if (result.status === "rejected") {
+      setError(isConflict(result.error) ? CHANGED_ELSEWHERE : "Could not save your latest check marks. Please try again.");
+    }
+    return result.status === "saved";
+  }
+
+  async function settleTicks(): Promise<boolean> {
+    if (ticksRef.current.size === 0 && !syncRef.current?.isSaving()) {
+      return true;
+    }
+    const isSaved = await flushTicks();
+    if (!isSaved && ticksRef.current.size > 0) {
+      setError("Your latest check marks are not saved yet. Check your connection, then try again.");
+    }
+    return isSaved;
+  }
+
+  /** Ticks an item at once and saves it in the background. Resolves to whether every tick is saved. */
+  async function tickItem(lineKey: string, checked: boolean): Promise<boolean> {
+    setError(null);
+    getSync().set(lineKey, checked);
+    // A change to the saved list goes first. The effect below saves the tick after it.
+    return busyRef.current === null || busyRef.current === "calculating" ? flushTicks() : false;
+  }
+
+  const retryTicks = useEffectEvent(() => {
+    if (!syncRef.current?.isSaving()) {
+      void flushTicks();
+    }
+  });
+
+  useEffect(() => {
+    if (ticks.size === 0 || (busy !== null && busy !== "calculating")) {
+      return;
+    }
+    const timer = setTimeout(retryTicks, ticksOffline ? OFFLINE_RETRY_MS : 0);
+    return () => clearTimeout(timer);
+  }, [busy, ticks, ticksOffline]);
 
   /** Take the new name and revision after a rename, leaving the draft alone. */
   function confirmRename(list: GroceryList) {
@@ -234,9 +379,11 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     }
   }
 
+  const draft = useMemo(() => loaded && { ...loaded.draft, items: withTicks(loaded.draft.items, ticks) }, [loaded, ticks]);
+
   return {
     list: loaded?.list ?? null,
-    draft: loaded?.draft ?? null,
+    draft,
     preview: loaded?.preview ?? null,
     savedList: () => loadedRef.current?.list ?? null,
     isDirty,
@@ -250,8 +397,13 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     updateItem,
     removeItem,
     save,
+    updateSaved,
     adoptList,
-    confirmCheck,
+    tickItem,
+    /** Ticks are waiting to be saved. */
+    hasPendingTicks: ticks.size > 0,
+    /** Ticks could not be saved yet and will be tried again. */
+    ticksOffline: ticksOffline && ticks.size > 0,
     confirmRename,
   };
 }

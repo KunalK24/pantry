@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
-import { normalizeGroceryIngredientName, parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
+import { identifyIngredient } from "@/lib/ingredient-identity";
+import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
 import type { GroceryShoppingCycleInput, GroceryTransferInput } from "@/schemas/named-grocery-list";
 import { getGroceryList, NamedGroceryListNotFoundError, NamedGroceryListRevisionConflictError } from "@/services/named-grocery-list-service";
@@ -61,8 +62,8 @@ export async function transferGroceryItemsToPantry(userId: string, listId: strin
           where: { id: item.pantryItemId, userId },
         });
         if (!target) {throw new GroceryTransferReferenceError();}
-        const sourceName = normalizeGroceryIngredientName(line.name, item.unit).normalizedName;
-        const targetName = normalizeGroceryIngredientName(target.name, target.unit).normalizedName;
+        const sourceName = identifyIngredient(line.name, item.unit).normalizedName;
+        const targetName = identifyIngredient(target.name, target.unit).normalizedName;
         const targetExpiry = target.expiresOn?.toISOString().slice(0, 10) ?? null;
         if (sourceName !== targetName || target.location !== item.location || targetExpiry !== item.expiresOn ||
           target.packageQuantity || target.packageUnit) {

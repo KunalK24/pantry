@@ -1,4 +1,5 @@
-import { isManualGroceryItem, shownGroceryQuantity, shownGroceryUnit, type GroceryItem } from "@pantry/shared/grocery";
+import { groupByAisle } from "@pantry/shared/aisle";
+import { groceryStoreAmount, isManualGroceryItem, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
 import { useState } from "react";
 
 import GroceryTransferDialog from "@/components/GroceryTransferDialog";
@@ -18,6 +19,8 @@ type GroceryItemsProps = {
   onReload: () => void;
 };
 
+const HOME_CHECK = "Check at home first";
+
 function focusItemsHeading() {
   document.querySelector<HTMLElement>("[data-grocery-items-heading]")?.focus();
 }
@@ -35,10 +38,21 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   const recipeCounts = countRecipes(draft.recipes);
   const savedItems = new Map(list.items.map((item) => [item.lineKey, item]));
   const removedItems = draft.items.filter((item) => item.dismissed);
-  // Purchased items go last, and items that need a pantry check go first.
-  const items = draft.items.filter((item) => !item.dismissed).sort((left, right) =>
-    Number(left.checked) - Number(right.checked) ||
-    Number(Boolean(lines.get(right.lineKey)?.pantryCheck)) - Number(Boolean(lines.get(left.lineKey)?.pantryCheck)));
+  const shown = draft.items.filter((item) => !item.dismissed);
+  const remaining = shown.filter((item) => !item.checked);
+  // Going by the saved amount keeps a staple in place while its amount is being edited.
+  const mayBeAtHome = (item: GroceryItem) => {
+    const saved = savedItems.get(item.lineKey);
+    return Boolean(item.store?.isCheck || lines.get(item.lineKey)?.pantryCheck) &&
+      (saved?.quantityOverride ?? saved?.unitOverride ?? null) === null;
+  };
+  // Items to buy by store section, then ones that may be at home already, then purchased items.
+  const sections: { title: string; items: GroceryItem[] }[] = [
+    ...groupByAisle(remaining.filter((item) => !mayBeAtHome(item))),
+    { title: HOME_CHECK, items: remaining.filter(mayBeAtHome).sort((left, right) => left.name.localeCompare(right.name)) },
+    { title: "Purchased", items: shown.filter((item) => item.checked) },
+  ].filter((section) => section.items.length > 0);
+  const items = sections.flatMap((section) => section.items);
   const purchasedCount = items.filter((item) => item.checked).length;
   const isComplete = items.length > 0 && purchasedCount === items.length;
 
@@ -47,7 +61,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
     return item.checked && saved?.purchaseInstanceId && saved.checked && !saved.dismissed && !saved.transferred
       ? [{
           lineKey: item.lineKey, purchaseInstanceId: saved.purchaseInstanceId, name: item.name,
-          quantity: shownGroceryQuantity(item), unit: shownGroceryUnit(item),
+          ...purchasedGroceryAmount(item), isCheck: Boolean(groceryStoreAmount(item)?.isCheck),
         }]
       : [];
   });
@@ -77,7 +91,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
     }
     // Keep keyboard users in the list, next to the item they removed.
     requestAnimationFrame(() => {
-      const buttons = document.querySelectorAll<HTMLButtonElement>("[data-grocery-line-remove]");
+      const buttons = document.querySelectorAll<HTMLButtonElement>("[data-grocery-line-details]");
       const target = buttons[index] ?? buttons[index - 1];
       if (target) {
         target.focus();
@@ -129,18 +143,23 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
       {shareMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{shareMessage}</p> : null}
       {items.length ? (
         <p className="mb-4 text-sm text-[#6f7a71]">
-          Use the pencil to change an amount, then Save list. Purchased items save automatically; checking a new item saves the list first.
+          Select an item to see details or change its amount. Check marks save automatically.
         </p>
       ) : null}
-      {trip.isChecking ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">Saving purchase…</p> : null}
+      {editor.ticksOffline ? <p className="mb-3 text-sm font-semibold text-[#9b5f34]" role="status">Can’t reach Pantry right now. Your check marks are kept here and will save automatically.</p> : null}
       {editor.busy === "calculating" ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">Updating your list…</p> : null}
       {trip.message ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">{trip.message}</p> : null}
       {trip.tripError && !trip.isTransferOpen ? <p className="mb-3 text-sm font-semibold text-red-800" role="alert">{trip.tripError} <button className="underline" onClick={onReload} type="button">Reload list</button></p> : null}
       {trip.isTransferOpen ? <GroceryTransferDialog busy={trip.isTripBusy} error={trip.tripError} items={transferItems} onClose={trip.closeTransfer} onSubmit={trip.transfer} /> : null}
       {items.length ? (
-        <ul className="divide-y divide-[#ebe7dd] border-y border-[#e5e1d8]">
-          {items.map((item) => (
-            <GroceryLineRow
+        // One flat list, so a row is not recreated when it moves to another section.
+        <ul>
+          {sections.flatMap((section) => [
+            <li className="border-b border-[#e5e1d8] pb-2 pt-7" key={section.title}>
+              <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-[#526354]">{section.title}</h3>
+              {section.title === HOME_CHECK ? <p className="mt-1 text-sm text-[#69766c] sm:text-base">You may already have enough of these. Select one to take it off the list.</p> : null}
+            </li>,
+            ...section.items.map((item) => <GroceryLineRow
               disabled={disabled}
               isTransferred={savedItems.get(item.lineKey)?.transferred ?? false}
               item={item}
@@ -150,8 +169,9 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
               onRemove={() => removeItem(item)}
               onToggle={() => void trip.toggleItem(item, items.every(({ lineKey, checked }) => checked || lineKey === item.lineKey))}
               source={describeSource(item)}
-            />
-          ))}
+              toggleDisabled={editor.busy === "updating"}
+            />),
+          ])}
         </ul>
       ) : (
         <div className="border-y border-dashed border-[#d8d3c8] py-8 text-center">
