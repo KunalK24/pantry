@@ -2,10 +2,19 @@
 
 :root {
   --background: #fbfaf6;
-  --foreground: #24342b;
+  --foreground: #1c2c24;
   --pantry-cream: #fbfaf6;
   --pantry-green: #35644f;
   --pantry-border: #ded9cf;
+
+  /* Actions. A dark shelf header changes these for the buttons standing on it. */
+  --action: #1d4435;
+  --action-hover: #2b5d48;
+  --on-action: #fff4df;
+  --quiet: white;
+  --quiet-hover: #edf3ed;
+  --quiet-border: #cfc9ba;
+  --on-quiet: #1d4435;
 }
 
 @theme inline {
@@ -34,9 +43,66 @@ body {
 .pantry-page-title {
   color: var(--foreground);
   font-family: Georgia, serif;
-  font-size: clamp(2.25rem, 4vw, 2.75rem);
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
   font-weight: 700;
-  line-height: 1.1;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+/* The coloured shelf at the top of a page. It reaches the window edges from inside the page container. */
+.shelf-header {
+  margin-inline: calc(50% - 50vw);
+  background: var(--shelf);
+  color: var(--on-shelf);
+}
+.shelf-header .pantry-page-title { color: inherit; }
+.shelf-disc {
+  position: absolute;
+  z-index: -1;
+  right: -6rem;
+  top: 18%;
+  width: min(46rem, 90vw);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: var(--shelf-disc);
+}
+.pantry-shelf-inner {
+  width: 100%;
+  max-width: calc(72rem + 4rem);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+@media (min-width: 40rem) { .pantry-shelf-inner { padding-inline: 2rem; } }
+.pantry-page-form .pantry-shelf-inner { max-width: calc(48rem + 4rem); }
+
+.shelf-home,
+.shelf-account { --shelf: #1d4435; --shelf-disc: #2b5d48; --on-shelf: #fff4df; }
+.shelf-recipes { --shelf: #a04d38; --shelf-disc: #b45f48; --on-shelf: #ffffff; }
+.shelf-planner { --shelf: #5d3e48; --shelf-disc: #714f5a; --on-shelf: #fff4df; }
+.shelf-pantry { --shelf: #ebd5a3; --shelf-disc: #e2c07a; --on-shelf: #1c2c24; }
+.shelf-groceries { --shelf: #cfdccb; --shelf-disc: #dfe9da; --on-shelf: #1c2c24; }
+.shelf-home,
+.shelf-account,
+.shelf-recipes,
+.shelf-planner {
+  --action: #ecc068;
+  --action-hover: #f6d28a;
+  --on-action: #1c2c24;
+  --quiet: transparent;
+  --quiet-hover: rgb(255 244 223 / 14%);
+  --quiet-border: rgb(255 244 223 / 70%);
+  --on-quiet: #fff4df;
+}
+
+/* The browser's own arrow sits hard against the edge and ignores padding, so every select draws the same one. */
+select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2335644f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
 }
 
 /* iPhone Safari zooms into any field with text under 16px when it gets focus, so phone-width fields use 16px. */
@@ -49,7 +115,7 @@ body {
 }
 
 .pantry-page-content {
-  margin-top: 1.5rem;
+  margin-top: 2rem;
 }
 
 .pantry-button-primary,
@@ -61,44 +127,52 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 0.75rem;
-  padding: 0.625rem 1rem;
+  border-radius: 9999px;
+  padding: 0.625rem 1.25rem;
   font-size: 0.875rem;
   font-weight: 700;
   line-height: 1.25rem;
   transition: background-color 150ms, border-color 150ms, color 150ms;
 }
 
-.pantry-button-primary { background: var(--pantry-green); color: white; }
-.pantry-button-primary:hover { background: #2d5644; }
+.pantry-button-primary { background: var(--action); color: var(--on-action); }
+.pantry-button-primary:hover { background: var(--action-hover); }
 .pantry-button-secondary,
-.pantry-dialog-close { border: 1px solid var(--pantry-border); background: white; color: var(--pantry-green); }
+.pantry-dialog-close { border: 1px solid var(--quiet-border); background: var(--quiet); color: var(--on-quiet); }
 .pantry-button-secondary:hover,
-.pantry-dialog-close:hover { background: #edf3ed; }
+.pantry-dialog-close:hover { background: var(--quiet-hover); }
 .pantry-button-destructive { background: #a74336; color: white; }
 .pantry-button-destructive:hover { background: #8c352b; }
 .pantry-button-primary:focus-visible,
 .pantry-button-secondary:focus-visible,
 .pantry-button-destructive:focus-visible,
-.pantry-dialog-close:focus-visible { outline: 2px solid var(--pantry-green); outline-offset: 2px; }
+.pantry-dialog-close:focus-visible { outline: 2px solid var(--on-quiet); outline-offset: 2px; }
 .pantry-button-primary:disabled,
 .pantry-button-secondary:disabled,
 .pantry-button-destructive:disabled,
 .pantry-dialog-close:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .pantry-dialog {
+  /* A dialog can sit inside a dark shelf header, so it goes back to the page's own button colours. */
+  --action: #1d4435;
+  --action-hover: #2b5d48;
+  --on-action: #fff4df;
+  --quiet: white;
+  --quiet-hover: #edf3ed;
+  --quiet-border: #cfc9ba;
+  --on-quiet: #1d4435;
   width: min(42rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   margin: auto;
   overflow: auto;
   border: 1px solid var(--pantry-border);
-  border-radius: 1rem;
+  border-radius: 1.75rem;
   background: var(--pantry-cream);
   padding: 0;
   color: var(--foreground);
   box-shadow: 0 24px 60px rgb(42 48 38 / 18%);
 }
-.pantry-dialog::backdrop { background: rgb(36 52 43 / 35%); }
+.pantry-dialog::backdrop { background: rgb(20 40 31 / 55%); }
 .pantry-dialog-compact { width: min(36rem, calc(100vw - 2rem)); }
 .pantry-dialog-wide { width: min(48rem, calc(100vw - 2rem)); }
 .pantry-dialog-scroll { overflow: hidden; }
@@ -131,8 +205,8 @@ body {
 
 .first-use-guide-highlight {
   position: relative;
-  z-index: 41;
-  outline: 4px solid #e59a4c !important;
+  z-index: 1;
+  outline: 4px solid #ecc068 !important;
   outline-offset: 5px;
-  box-shadow: 0 0 0 7px #fff, 0 0 0 14px rgb(229 154 76 / 50%) !important;
+  box-shadow: 0 0 0 7px #fff, 0 0 0 14px rgb(209 141 85 / 55%) !important;
 }

@@ -151,6 +151,7 @@ export default function PantryItemEditor({
 
   return (
     <PantryItemForm
+      hideIntro
       initialValues={item}
       mode="edit"
       pantryItemId={pantryItemId}

@@ -140,7 +140,7 @@ export default function RecipeRecommendationsDialog({
 
                   return (
                     <li className="flex items-center gap-3 rounded-2xl border border-[#e5e1d8] bg-white p-3" key={recommendation.recipeId}>
-                      <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recommendation.recipeId} imageUrl={recipeImagePath({ imageUrl: recommendation.imageUrl ?? null, imageVersion: recommendation.imageVersion }, "thumb")} name={recommendation.name} />
+                      <RecipeThumbnail className="h-16 w-16 sm:h-24 sm:w-24" id={recommendation.recipeId} imageUrl={recipeImagePath({ imageUrl: recommendation.imageUrl ?? null, imageVersion: recommendation.imageVersion }, "thumb")} name={recommendation.name} />
                       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <h3 className="[font-family:Georgia,serif] text-lg font-bold text-[#24342b]">

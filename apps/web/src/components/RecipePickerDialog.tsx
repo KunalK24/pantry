@@ -208,8 +208,8 @@ export default function RecipePickerDialog({
                     const count = draftCounts.get(recipe.id) ?? 0;
                     return (
                     <li key={recipe.id}>
-                      <div className={`flex items-center gap-3 rounded-2xl border bg-white p-3 ${count > 0 ? "border-[#35644f] ring-1 ring-[#35644f]" : "border-[#e5e1d8]"}`}>
-                        <RecipeThumbnail className="h-20 w-20 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipeImagePath(recipe, "thumb")} name={recipe.name} />
+                      <div className={`flex items-center gap-3 rounded-2xl border bg-white p-3 max-sm:flex-wrap max-sm:gap-y-1 ${count > 0 ? "border-[#35644f] ring-1 ring-[#35644f]" : "border-[#e5e1d8]"}`}>
+                        <RecipeThumbnail className="h-16 w-16 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipeImagePath(recipe, "thumb")} name={recipe.name} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-bold text-[#24342b]">
                             {recipe.name}
@@ -224,7 +224,7 @@ export default function RecipePickerDialog({
                             </span>
                           ) : null}
                         </span>
-                        <span className="flex shrink-0 items-center gap-1">
+                        <span className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">
                           {count > 0 ? <>
                             <button aria-label={`Remove one portion of ${recipe.name}`} className="flex size-10 items-center justify-center rounded-lg border border-[#d8d3c8] text-xl font-bold text-[#35644f] hover:bg-[#edf3ed]" onClick={() => changeCount(recipe.id, -1)} type="button">−</button>
                             <span aria-label={`${count} portions`} className="min-w-7 text-center text-sm font-bold text-[#24342b]">{count}</span>

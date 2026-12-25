@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatDayLabel, shiftCalendarDate } from "@/meal-planner/plan";
 import { colors } from "@/theme/colors";
-import { sansFont } from "@/theme/typography";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const letters = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -34,7 +34,7 @@ export default function PlannerWeekBar({ weekStart, isThisWeek, todayOffset, sel
     <View style={styles.weekRow}>
       <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={disabled} hitSlop={6}
         onPress={() => onChangeWeek(-1)} style={styles.arrow}>
-        <SymbolView name={{ ios: "chevron.left", android: "chevron_left", web: "chevron_left" }} tintColor={colors.primary} size={15} weight="semibold" />
+        <SymbolView name={{ ios: "chevron.left", android: "chevron_left", web: "chevron_left" }} tintColor={colors.plum} size={15} weight="semibold" />
       </Pressable>
       <View style={styles.weekCopy}>
         <Text style={styles.weekLabel}>{weekRange(weekStart)}</Text>
@@ -44,7 +44,7 @@ export default function PlannerWeekBar({ weekStart, isThisWeek, todayOffset, sel
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={disabled} hitSlop={6}
         onPress={() => onChangeWeek(1)} style={styles.arrow}>
-        <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor={colors.primary} size={15} weight="semibold" />
+        <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor={colors.plum} size={15} weight="semibold" />
       </Pressable>
     </View>
     <View accessibilityRole="tablist" style={styles.days}>
@@ -72,23 +72,22 @@ export default function PlannerWeekBar({ weekStart, isThisWeek, todayOffset, sel
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.surface, borderRadius: 16, paddingBottom: 8, paddingHorizontal: 6, paddingTop: 4,
-    shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
+    backgroundColor: colors.plumSoft, borderRadius: 24, paddingBottom: 8, paddingHorizontal: 6, paddingTop: 4,
   },
   weekRow: { alignItems: "center", flexDirection: "row" },
   arrow: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
   weekCopy: { alignItems: "center", flex: 1 },
-  weekLabel: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  weekLabel: { color: colors.text, fontFamily: serifFont, fontSize: 18, fontWeight: "700" },
   thisWeek: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, fontWeight: "600" },
-  jump: { color: colors.primary, fontFamily: sansFont, fontSize: 12, fontWeight: "700" },
+  jump: { color: colors.plum, fontFamily: sansFont, fontSize: 12, fontWeight: "700" },
   days: { flexDirection: "row" },
   day: { alignItems: "center", flex: 1, gap: 4, paddingVertical: 2 },
   letter: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, fontWeight: "600" },
   number: { alignItems: "center", borderRadius: 17, height: 34, justifyContent: "center", width: 34 },
   numberText: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  todayRing: { borderColor: colors.primary, borderWidth: 1.5 },
-  todayText: { color: colors.primary, fontWeight: "700" },
-  selected: { backgroundColor: colors.primary },
+  todayRing: { borderColor: colors.plum, borderWidth: 1.5 },
+  todayText: { color: colors.plum, fontWeight: "700" },
+  selected: { backgroundColor: colors.plum },
   selectedText: { color: colors.onPrimary, fontWeight: "700" },
   dots: { alignItems: "center", height: 5, justifyContent: "center" },
   dot: { backgroundColor: colors.accent, borderRadius: 2.5, height: 5, width: 5 },

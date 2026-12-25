@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import LoadingEllipsis from "@/components/grocery/LoadingEllipsis";
 import { styles } from "@/components/grocery/styles";
 import RecipeCover from "@/components/RecipeCover";
+import { colors } from "@/theme/colors";
 
 const CLOSE_COUNT = 3;
 const coveredCount = (idea: GroceryRecommendation) => idea.pantryCoveredNames.length + idea.groceryOverlapNames.length;
@@ -39,7 +40,7 @@ export default function GroceryRecipeIdeas({ recommendations, loading, error, di
       <Text style={styles.muted}>{loading ? "Looking for recipes that fit your list…" : close.length > 0
         ? "At least half the ingredients are already in your pantry or on this list."
         : "No close matches yet. Add a meal plan or recipe above to build your list."}</Text>
-      {loading ? <ActivityIndicator accessibilityLabel="Loading recommended recipes" color="#35644f" /> : null}
+      {loading ? <ActivityIndicator accessibilityLabel="Loading recommended recipes" color={colors.primary} /> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {!loading && !error ? visible.map((idea) =>
         <View key={idea.recipeId} style={styles.recommendationRow}>

@@ -1,5 +1,4 @@
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -10,14 +9,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
     <AuthProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Screen name="settings" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+      <Stack screenOptions={{ headerShown: false, statusBarStyle: "dark", contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Screen name="account" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+        <Stack.Screen name="guide" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         <Stack.Screen name="change-password" options={{ presentation: "modal" }} />
         <Stack.Screen name="delete-account" options={{ presentation: "modal" }} />
         <Stack.Screen name="recipes/new" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         <Stack.Screen name="recipes/import" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
       </Stack>
-      <StatusBar style="dark" />
     </AuthProvider>
     </GestureHandlerRootView>
   );

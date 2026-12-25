@@ -182,6 +182,11 @@ export function selectedPantryItemIds(items: Pick<GroceryItem, "pantryItemId">[]
   return [...new Set(items.flatMap((item) => item.pantryItemId ? [item.pantryItemId] : []))];
 }
 
+/** How many items are still to buy: not removed and not ticked off. */
+export function groceryToBuyCount(items: Pick<GroceryItem, "checked" | "dismissed">[]): number {
+  return items.filter((item) => !item.checked && !item.dismissed).length;
+}
+
 /** The list as plain text for the share sheet: its name, then one line per item still to buy. */
 export function groceryShareText(name: string, items: GroceryItem[]): string {
   const clean = (value: string) => value.replace(/\s+/g, " ").trim();

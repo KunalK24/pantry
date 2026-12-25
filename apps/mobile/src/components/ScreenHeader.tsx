@@ -1,49 +1,63 @@
+import type { FoodArtName } from "@pantry/shared/food-art";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { createContext, use, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colors } from "@/theme/colors";
+import { FoodRow, Plank } from "@/components/Shelf";
+import { colors, shelfTones, type ShelfTone } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
-/** A round icon button for the top of a tab screen. */
+const ToneContext = createContext<ShelfTone>("home");
+
+/** A round icon button for the top of a tab screen. It reads on every shelf colour. */
 export function HeaderButton({ icon, label, onPress, disabled, primary }: {
   icon: SymbolViewProps["name"]; label: string; onPress: () => void; disabled?: boolean; primary?: boolean;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} hitSlop={6} onPress={onPress}
-    style={({ pressed }) => [styles.button, primary && styles.primaryButton, (pressed || disabled) && styles.dimmed]}>
-    <SymbolView name={icon} tintColor={primary ? colors.onPrimary : colors.primary} size={20} weight="semibold" />
+  // Mustard stands out on the dark shelves; the light ones need green.
+  const { isDark } = shelfTones[use(ToneContext)];
+  const filled = primary && !isDark;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} hitSlop={4} onPress={onPress}
+    style={({ pressed }) => [styles.button, primary && (isDark ? styles.mustardButton : styles.greenButton), (pressed || disabled) && styles.dimmed]}>
+    <SymbolView name={icon} tintColor={filled ? colors.onPrimary : colors.primary} size={20} weight="semibold" />
   </Pressable>;
 }
 
-/** The large title row at the top of each tab, with optional actions on the right and content below. */
-export default function ScreenHeader({ title, subtitle, actions, children }: {
-  title: string; subtitle?: string; actions?: ReactNode; children?: ReactNode;
+/** The shelf at the top of each tab: its title and actions, with food standing on the plank. Children sit below the plank. */
+export default function ScreenHeader({ tone, foods, title, subtitle, actions, children }: {
+  tone: ShelfTone; foods: readonly FoodArtName[]; title: string; subtitle?: string; actions?: ReactNode; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  return <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-    <View style={styles.row}>
-      <View style={styles.copy}>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+  const { width } = useWindowDimensions();
+  const { wall, disc, text } = shelfTones[tone];
+  return <View>
+    <View style={[styles.wall, { backgroundColor: wall, paddingTop: insets.top + 4 }]}>
+      <View style={[styles.disc, { backgroundColor: disc, height: width * 0.8, width: width * 0.8 }]} />
+      {subtitle || actions ? <View style={styles.topRow}>
+        {subtitle ? <Text style={[styles.subtitle, { color: text }]}>{subtitle}</Text> : null}
+        {actions ? <ToneContext value={tone}><View style={styles.actions}>{actions}</View></ToneContext> : null}
+      </View> : null}
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} style={[styles.title, { color: text }]}>{title}</Text>
+        <FoodRow foods={foods} height={62} width={width * 0.38} settle />
       </View>
-      {actions ? <View style={styles.actions}>{actions}</View> : null}
     </View>
-    {children}
+    <Plank />
+    {children ? <View style={styles.below}>{children}</View> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  header: { backgroundColor: colors.background, gap: 12, paddingBottom: 10, paddingHorizontal: 20 },
-  row: { alignItems: "flex-end", flexDirection: "row", gap: 12 },
-  copy: { flex: 1, gap: 2 },
-  subtitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
-  title: { color: colors.text, fontFamily: serifFont, fontSize: 32, fontWeight: "700" },
-  actions: { flexDirection: "row", gap: 8, paddingBottom: 2 },
-  button: {
-    alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth,
-    height: 40, justifyContent: "center", width: 40,
-  },
-  primaryButton: { backgroundColor: colors.primary, borderColor: colors.primary },
+  wall: { overflow: "hidden", paddingHorizontal: 20 },
+  disc: { borderRadius: 999, position: "absolute", right: -40, top: "38%" },
+  topRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 44 },
+  subtitle: { flex: 1, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  actions: { flexDirection: "row", gap: 8, marginLeft: "auto" },
+  titleRow: { alignItems: "flex-end", flexDirection: "row", gap: 12, minHeight: 68 },
+  title: { flex: 1, fontFamily: serifFont, fontSize: 38, fontWeight: "700", letterSpacing: -1, paddingBottom: 10 },
+  below: { gap: 12, paddingHorizontal: 20, paddingTop: 14 },
+  button: { alignItems: "center", backgroundColor: "#fff4df", borderRadius: 20, height: 40, justifyContent: "center", width: 40 },
+  mustardButton: { backgroundColor: colors.mustard },
+  greenButton: { backgroundColor: colors.primary },
   dimmed: { opacity: 0.6 },
 });

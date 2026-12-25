@@ -1,4 +1,5 @@
 import { groupByAisle } from "@pantry/shared/aisle";
+import { shelfArt } from "@pantry/shared/food-art";
 import {
   groceryAmountText, groceryNeedText, groceryRecipeAmount, groceryStoreAmount, isManualGroceryItem, type GroceryItem, type GroceryList, type GroceryPreview,
 } from "@pantry/shared/grocery";
@@ -7,6 +8,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import GroceryShopRow from "@/components/grocery/GroceryShopRow";
+import { EmptyShelf, FoodRow, Plank } from "@/components/Shelf";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -78,9 +80,8 @@ export default function GroceryShopView({
   };
 
   if (items.length === 0) {
-    return <View style={styles.emptyCard}>
-      <Text style={styles.emptyTitle}>Nothing on {list.name} yet</Text>
-      <Text style={styles.muted}>Fill it from your meal plan or recipes, or add things one by one.</Text>
+    return <EmptyShelf foods={["bread", "milk", "apple"]} title={`Nothing on ${list.name} yet`}
+      body="Fill it from your meal plan or recipes, or add things one by one.">
       <View style={styles.emptyChoices}>
         {emptyChoices.map(({ source, label, icon }) => <Pressable key={source} accessibilityRole="button" disabled={disabled}
           onPress={() => onAdd(source)} style={({ pressed }) => [styles.emptyChoice, pressed && styles.pressed]}>
@@ -89,16 +90,21 @@ export default function GroceryShopView({
           <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor={colors.textMuted} size={12} weight="semibold" />
         </Pressable>)}
       </View>
-    </View>;
+    </EmptyShelf>;
   }
 
   const percent = Math.round(inCart.length / items.length * 100);
   return <View style={styles.wrap}>
     <View style={styles.progress} accessible accessibilityLabel={`${inCart.length} of ${items.length} items in your cart`}>
-      <View style={styles.progressText}>
-        <Text style={styles.progressCount}>{remaining.length ? `${remaining.length} to buy` : "All done"}</Text>
-        <Text style={styles.muted}>{inCart.length} of {items.length} in cart</Text>
+      <View style={styles.progressRow}>
+        <View style={styles.progressText}>
+          <Text style={styles.progressCount}>{remaining.length ? `${remaining.length} to buy` : "All done"}</Text>
+          <Text style={styles.progressNote}>{inCart.length} of {items.length} in cart</Text>
+        </View>
+        {/* The shelf fills with what is in the cart. */}
+        <FoodRow foods={shelfArt(inCart.map(({ name }) => name), 4)} height={62} width={180} settle />
       </View>
+      <Plank thickness={8} />
       <View style={styles.track}><View style={[styles.fill, { width: `${percent}%` }]} /></View>
     </View>
     {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
@@ -133,24 +139,25 @@ export default function GroceryShopView({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 14 },
+  wrap: { gap: 18 },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   notice: { color: colors.primary, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   warning: { color: colors.warning, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
-  progress: { gap: 8 },
-  progressText: { alignItems: "baseline", flexDirection: "row", justifyContent: "space-between" },
-  progressCount: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  track: { backgroundColor: colors.surfaceMuted, borderRadius: 3, height: 6, overflow: "hidden" },
-  fill: { backgroundColor: colors.primary, borderRadius: 3, height: 6 },
+  progress: { backgroundColor: colors.sage, borderRadius: 24, overflow: "hidden" },
+  progressRow: { alignItems: "flex-end", flexDirection: "row", gap: 10, minHeight: 82, paddingHorizontal: 18, paddingTop: 16 },
+  progressText: { flex: 1, gap: 2, paddingBottom: 12 },
+  progressCount: { color: colors.text, fontFamily: serifFont, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
+  progressNote: { color: "#425347", fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  track: { backgroundColor: "#dfe9da", height: 8 },
+  fill: { backgroundColor: colors.primary, height: 8 },
   section: { gap: 8 },
-  sectionTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", letterSpacing: -0.3 },
   card: {
-    backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden",
+    backgroundColor: colors.surface, borderRadius: 20, overflow: "hidden",
     shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
   },
   cartToggle: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", minHeight: 32 },
   toggleText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
-  emptyCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 8, padding: 18 },
   emptyTitle: { color: colors.text, fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
   emptyChoices: { marginTop: 6 },
   emptyChoice: {
@@ -158,10 +165,10 @@ const styles = StyleSheet.create({
   },
   emptyChoiceText: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16 },
   pressed: { opacity: 0.6 },
-  doneCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 10, padding: 18 },
-  primary: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 12, justifyContent: "center", minHeight: 46 },
+  doneCard: { backgroundColor: colors.warningSoft, borderRadius: 24, gap: 10, padding: 18 },
+  primary: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 23, justifyContent: "center", minHeight: 46 },
   primaryText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  secondary: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, justifyContent: "center", minHeight: 46 },
+  secondary: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 23, justifyContent: "center", minHeight: 46 },
   secondaryText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   dimmed: { opacity: 0.5 },
 });

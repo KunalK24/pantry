@@ -1,17 +1,14 @@
 import { Suspense } from "react";
 
 import MealPlanner from "@/components/MealPlanner";
+import { ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
 
 export default function MealPlannerPage() {
   return (
     <SignedInShell activeSection="meal-planner">
       <div className="pantry-page">
-        <header>
-          <h1 className="pantry-page-title">
-            Meal planner
-          </h1>
-        </header>
+        <ShelfHeader title="Meal planner" tone="planner" />
         <div className="pantry-page-content">
           <Suspense
             fallback={

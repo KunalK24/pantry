@@ -7,6 +7,7 @@ import { ApiError, getJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { leaveRecipeScreen } from "@/navigation/back";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
+import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
 export default function EditRecipeScreen({ id, session }: { id: string; session: Session }) {
@@ -38,7 +39,7 @@ export default function EditRecipeScreen({ id, session }: { id: string; session:
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>
         <Pressable accessibilityRole="button" onPress={leaveRecipeScreen}><Text style={styles.link}>← Back</Text></Pressable>
-        {!invalidId && loading ? <ActivityIndicator accessibilityLabel="Loading recipe" color="#35644f" /> : null}
+        {!invalidId && loading ? <ActivityIndicator accessibilityLabel="Loading recipe" color={colors.primary} /> : null}
         {invalidId || error ? <Text accessibilityRole="alert" style={styles.error}>{invalidId ? "Recipe not found." : error}</Text> : null}
         {error && error !== "Recipe not found." ? (
           <Pressable accessibilityRole="button" onPress={() => { setError(null); setLoading(true); setAttempt((current) => current + 1); }}>
@@ -53,6 +54,6 @@ export default function EditRecipeScreen({ id, session }: { id: string; session:
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f7f6f1" },
   content: { gap: 16, padding: 24 },
-  link: { color: "#35644f", fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  link: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 16 },
 });

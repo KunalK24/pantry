@@ -102,7 +102,7 @@ export default function SignInForm() {
   return (
     <form className="w-full space-y-6" onSubmit={handleSubmit}>
       <fieldset className="space-y-6" disabled={isSubmitting}>
-        <legend className="[font-family:Georgia,serif] text-3xl font-bold text-[#24342b]">
+        <legend className="[font-family:Georgia,serif] text-4xl font-bold leading-none tracking-[-0.03em] text-[#24342b]">
           Sign in
         </legend>
 
@@ -147,7 +147,7 @@ export default function SignInForm() {
             value={password}
           />
           <Link
-            className="mt-2 inline-block text-sm font-bold text-[#35644f] underline-offset-4 hover:underline"
+            className="mt-2 inline-block text-sm font-bold text-[#35644f] max-sm:-mb-2 max-sm:mt-0 max-sm:py-2 underline-offset-4 hover:underline"
             href="/forgot-password"
           >
             Forgot your password?

@@ -48,7 +48,7 @@ export default function ChangePasswordScreen() {
   return (
     <AccountForm
       description={saved ? undefined : "Changing your password signs out your other devices."}
-      onBack={() => router.canGoBack() ? router.back() : router.replace("/settings")}
+      onBack={() => router.canGoBack() ? router.back() : router.replace("/account")}
       title={saved ? "Password changed" : "Change password"}
     >
       {saved ? (

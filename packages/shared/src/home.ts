@@ -14,6 +14,13 @@ export type HomeMeal = {
   recipe: RecipeSummary | null;
 };
 
+export type HomeGroceryList = GroceryListSummary & {
+  /** Items to buy after recalculating from today's recipes and pantry, as the web Groceries page shows them. */
+  toBuyCount: number;
+  /** Items to buy as last saved, as the mobile Groceries tab shows them. */
+  savedToBuyCount: number;
+};
+
 export type HomeResponse = {
   pantryCount: number;
   recipeCount: number;
@@ -21,10 +28,16 @@ export type HomeResponse = {
   recommendations: { recipe: RecipeSummary; coveredCount: number; total: number }[];
   /** True when every pantry match is already planned for today. */
   hasOnlyPlannedMatches: boolean;
-  /** Overdue items and items expiring in the next three days, soonest first. */
+  /** Expired items, then items expiring in the next three days, each soonest first. Split them with `splitExpiring`. */
   expiring: PantryItem[];
-  groceryList: GroceryListSummary | null;
+  groceryList: HomeGroceryList | null;
 };
+
+/** `today` is the local calendar day, such as "2026-12-24". An item is still good on its expiry date. */
+export function splitExpiring(items: readonly PantryItem[], today: string) {
+  const isExpired = ({ expiresOn }: PantryItem) => expiresOn !== null && expiresOn < today;
+  return { expired: items.filter(isExpired), useSoon: items.filter((item) => !isExpired(item)) };
+}
 
 function isHomeMeal(value: unknown): value is HomeMeal {
   return isObject(value) && typeof value.id === "string" &&
@@ -34,6 +47,10 @@ function isHomeMeal(value: unknown): value is HomeMeal {
     (value.recipe === null || isRecipeSummary(value.recipe));
 }
 
+function isHomeGroceryList(value: unknown): value is HomeGroceryList {
+  return isObject(value) && isCount(value.toBuyCount) && isCount(value.savedToBuyCount) && isGroceryListSummary(value);
+}
+
 export function isHomeResponse(value: unknown): value is HomeResponse {
   return isObject(value) && isCount(value.pantryCount) && isCount(value.recipeCount) &&
     Array.isArray(value.todayMeals) && value.todayMeals.every(isHomeMeal) &&
@@ -41,5 +58,5 @@ export function isHomeResponse(value: unknown): value is HomeResponse {
       isObject(match) && isRecipeSummary(match.recipe) && isCount(match.coveredCount) && isCount(match.total)) &&
     typeof value.hasOnlyPlannedMatches === "boolean" &&
     Array.isArray(value.expiring) && value.expiring.every(isPantryItem) &&
-    (value.groceryList === null || isGroceryListSummary(value.groceryList));
+    (value.groceryList === null || isHomeGroceryList(value.groceryList));
 }

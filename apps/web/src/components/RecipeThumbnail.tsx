@@ -1,20 +1,17 @@
-const tones = [
-  "from-[#f3e1d6] to-[#d6e7db] text-[#9b5f4c]",
-  "from-[#e6efe5] to-[#f7eadc] text-[#35644f]",
-  "from-[#efe8d8] to-[#dde8ef] text-[#6c7558]",
-  "from-[#f5e6df] to-[#e4eadf] text-[#b66f54]",
-];
+import { coverTone, recipeArt } from "@pantry/shared/food-art";
 
+import { ScaledFoodRow } from "@/components/Shelf";
+
+/** A recipe's photo. Without one, its main ingredients stand on a shelf. */
 export default function RecipeThumbnail({ id, name, imageUrl, className = "" }: { id: string; name: string; imageUrl?: string | null; className?: string }) {
-  const tone = tones[[...id].reduce((sum, character) => sum + character.charCodeAt(0), 0) % tones.length];
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
   return imageUrl ? (
     // Recipe covers are served by the application's authenticated image route.
     // eslint-disable-next-line @next/next/no-img-element
-    <img alt="" className={`shrink-0 rounded-xl object-cover shadow-inner ${className}`} src={imageUrl} />
+    <img alt="" className={`shrink-0 rounded-xl object-cover ${className}`} src={imageUrl} />
   ) : (
-    <div aria-hidden="true" className={`flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br shadow-inner ${tone} ${className}`}>
-      <span className="[font-family:Georgia,serif] text-3xl font-bold">{initials || "R"}</span>
+    <div aria-hidden="true" className={`flex shrink-0 flex-col justify-end overflow-hidden rounded-xl ${className}`} style={{ backgroundColor: coverTone(id) }}>
+      <ScaledFoodRow className="h-[60%] justify-center gap-[4%] px-[8%]" foods={recipeArt(name)} />
+      <div className="h-[9%] shrink-0 border-b-[0.15rem] border-[#a9643a] bg-[#d18d55]" />
     </div>
   );
 }

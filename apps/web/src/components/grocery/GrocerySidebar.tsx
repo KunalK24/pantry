@@ -1,5 +1,5 @@
 import type { GroceryListSummary } from "@pantry/shared/grocery";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type GrocerySidebarProps = {
   lists: GroceryListSummary[];
@@ -12,11 +12,10 @@ type GrocerySidebarProps = {
   onCreatingChange: (isCreating: boolean) => void;
   onCreate: (name: string) => void;
   onSelect: (id: string) => void;
-  children?: ReactNode;
 };
 
 export default function GrocerySidebar({
-  lists, selectedListId, selectedItemCount, isCreating, error, disabled, onCreatingChange, onCreate, onSelect, children,
+  lists, selectedListId, selectedItemCount, isCreating, error, disabled, onCreatingChange, onCreate, onSelect,
 }: GrocerySidebarProps) {
   const [name, setName] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
@@ -51,10 +50,10 @@ export default function GrocerySidebar({
   }
 
   return (
-    <aside aria-label="Your grocery lists" className="min-w-0 rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+    <aside aria-label="Your grocery lists" className="min-w-0 rounded-[1.75rem] border border-[#e5e1d8] bg-white p-4 lg:max-h-1/2 lg:shrink-0 lg:overflow-y-auto">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]">Your lists</h2>
-        <button className="min-h-9 rounded-lg bg-[#e9f1e9] px-2.5 py-1.5 text-xs font-bold text-[#35644f] hover:bg-[#dbe9dc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" data-first-use-target="grocery-list" disabled={disabled} onClick={() => { setName(""); onCreatingChange(true); }} type="button">+ New list</button>
+        <button className="min-h-9 rounded-full bg-[#e4ede5] px-3 py-1.5 text-xs font-bold text-[#35644f] hover:bg-[#dbe9dc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" data-first-use-target="grocery-list" disabled={disabled} onClick={() => { setName(""); onCreatingChange(true); }} type="button">+ New list</button>
       </div>
       {isCreating ? (
         <form className="mt-4 space-y-2" onSubmit={submit}>
@@ -66,10 +65,9 @@ export default function GrocerySidebar({
       {error ? <p className="mt-3 text-sm text-red-800" role="alert">{error}</p> : null}
       {lists.length ? <ul ref={listRef} className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:mt-4 lg:block lg:space-y-1.5 lg:overflow-visible lg:px-0 lg:pb-0">{lists.map((list) => (
         <li className="shrink-0 lg:shrink" key={list.id}>
-          <button aria-current={list.id === selectedListId ? "page" : undefined} className={`flex max-w-[14rem] items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors lg:w-full lg:max-w-none lg:py-3 ${list.id === selectedListId ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "bg-[#f5f6f1] text-[#526258] hover:bg-[#eef0e9] lg:bg-transparent lg:hover:bg-[#f5f6f1]"}`} disabled={disabled} onClick={() => onSelect(list.id)} type="button"><span className="min-w-0 truncate">{list.name}</span><span className="shrink-0 text-xs text-[#7f8d81]">{list.id === selectedListId ? selectedItemCount ?? list.itemCount : list.itemCount}</span></button>
+          <button aria-current={list.id === selectedListId ? "page" : undefined} className={`flex max-w-[14rem] items-center justify-between gap-2 rounded-full px-4 py-2.5 text-left text-sm transition-colors lg:w-full lg:max-w-none lg:py-3 ${list.id === selectedListId ? "bg-[#1d4435] font-bold text-[#fff4df]" : "bg-[#f5f6f1] text-[#526258] hover:bg-[#eef0e9] lg:bg-transparent lg:hover:bg-[#f5f6f1]"}`} disabled={disabled} onClick={() => onSelect(list.id)} type="button"><span className="min-w-0 truncate">{list.name}</span><span className={`shrink-0 text-xs ${list.id === selectedListId ? "" : "text-[#69766c]"}`}>{list.id === selectedListId ? selectedItemCount ?? list.itemCount : list.itemCount}</span></button>
         </li>
       ))}</ul> : <p className="mt-5 text-sm leading-6 text-[#69766c]">Create a list for your next shop.</p>}
-      {children}
     </aside>
   );
 }

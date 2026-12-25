@@ -5,6 +5,7 @@ import { useState } from "react";
 import CreatePantryItemDialog from "@/components/CreatePantryItemDialog";
 import ExtractionPantryDialog from "@/components/ExtractionPantryDialog";
 import PantryLibrary from "@/components/PantryLibrary";
+import { ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
 
 export default function PantryPage() {
@@ -18,18 +19,14 @@ export default function PantryPage() {
   return (
     <SignedInShell activeSection="pantry">
       <div className="pantry-page">
-        <header className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-          <div>
-            <h1 className="pantry-page-title">
-              Pantry
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap gap-3 lg:justify-end">
-            <ExtractionPantryDialog onPantryItemsCreated={refreshPantry} openRequest={importRequest} />
+        <ShelfHeader
+          actions={<>
             <CreatePantryItemDialog onPantryItemCreated={refreshPantry} />
-          </div>
-        </header>
+            <ExtractionPantryDialog onPantryItemsCreated={refreshPantry} openRequest={importRequest} />
+          </>}
+          title="Pantry"
+          tone="pantry"
+        />
 
         <div className="pantry-page-content">
           <PantryLibrary

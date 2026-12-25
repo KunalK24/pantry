@@ -8,9 +8,9 @@ import { useRef, useState } from "react";
 
 const variantClasses = {
   // A quiet text link, for navigation bars.
-  link: "block rounded-lg px-3 py-2 text-sm font-bold text-[#66746a] transition-colors hover:bg-white/60 hover:text-[#285843]",
+  link: "block rounded-lg px-3 py-2 text-sm font-bold text-[#fff4df] transition-colors hover:bg-[#2b5d48]",
   // A bordered button, for the Account page.
-  button: "rounded-xl border border-[#d9c2b9] bg-white px-4 py-2.5 text-sm font-bold text-[#9b4f40] transition-colors hover:bg-[#f6e8e2]",
+  button: "rounded-full border border-[#d9c2b9] bg-white px-5 py-2.5 text-sm font-bold text-[#9b4f40] transition-colors hover:bg-[#f6e8e2]",
 };
 
 export default function SignOutButton({ variant = "link" }: { variant?: keyof typeof variantClasses }) {

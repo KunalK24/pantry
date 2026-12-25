@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import GroceryListEditor from "@/components/grocery/GroceryListEditor";
 import GrocerySidebar from "@/components/grocery/GrocerySidebar";
+import { EmptyShelf } from "@/components/Shelf";
 import { isWeekStart } from "@/hooks/grocery/useWeeklyPlanImport";
 import { invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 import { createGroceryList, fetchGroceryLists, isAbortError } from "@/lib/grocery-api";
@@ -143,11 +144,10 @@ export default function GroceryList() {
           <button className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 hover:bg-red-50" onClick={reload} type="button">Try again</button>
         </div>
       ) : (
-        <section className="rounded-[1.5rem] border border-dashed border-[#cbd5cb] bg-white p-6 text-center sm:p-8">
-          <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]">Your shopping starts with a list</h2>
+        <EmptyShelf foods={["greens", "bread", "eggs"]} title="Your shopping starts with a list">
           <p className="mt-2 text-sm text-[#69766c]">Name a list for a trip, a meal plan, or the week ahead.</p>
           <button className="pantry-button-primary mt-5" onClick={() => setIsCreating(true)} type="button">Create your first list</button>
-        </section>
+        </EmptyShelf>
       )}
     </div>
   );

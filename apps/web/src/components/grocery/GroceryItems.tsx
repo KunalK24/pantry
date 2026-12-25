@@ -1,10 +1,12 @@
 import { groupByAisle } from "@pantry/shared/aisle";
+import { shelfArt } from "@pantry/shared/food-art";
 import { groceryStoreAmount, isManualGroceryItem, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
 import { useState } from "react";
 
 import GroceryTransferDialog from "@/components/GroceryTransferDialog";
 import GroceryLineRow from "@/components/grocery/GroceryLineRow";
 import RemovedGroceryItems from "@/components/grocery/RemovedGroceryItems";
+import { EmptyShelf, Plank, ScaledFoodRow } from "@/components/Shelf";
 import type { GroceryDraftApi } from "@/hooks/grocery/useGroceryDraft";
 import type { ShoppingTrip } from "@/hooks/grocery/useShoppingTrip";
 import { isAbortError } from "@/lib/grocery-api";
@@ -112,29 +114,31 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
     }
   }
 
+  // Phones show the actions two to a row, so an odd one out widens Add item.
+  const hasOddActions = !isComplete || transferItems.length > 0;
+
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-        <h2
-          className="[font-family:Georgia,serif] text-xl font-bold leading-tight text-[#24342b]"
-          data-grocery-items-heading
-          id="grocery-items-title"
-          tabIndex={-1}
-        >
-          Items to buy
-        </h2>
-        {items.length ? (
-          <div className="w-full rounded-xl bg-[#edf3ed] px-4 py-3 sm:w-52" role="status">
-            <p className="text-sm font-bold text-[#35644f]">{purchasedCount} of {items.length} purchased</p>
-            <progress aria-label="Shopping progress" className="pantry-progress mt-2" max={items.length} value={purchasedCount} />
+      <h2 className="sr-only" data-grocery-items-heading id="grocery-items-title" tabIndex={-1}>Items to buy</h2>
+      {items.length ? (
+        // The shelf fills with what has been bought.
+        <div className="mb-5 overflow-hidden rounded-[1.5rem] bg-[#cfdccb]">
+          <div className="flex items-end justify-between gap-4 px-5 pt-4">
+            <div className="shrink-0 pb-4" role="status">
+              <p className="[font-family:Georgia,serif] text-2xl font-bold leading-tight tracking-[-0.02em] text-[#1c2c24]">{isComplete ? "All done" : `${items.length - purchasedCount} to buy`}</p>
+              <p className="text-sm font-semibold text-[#34463a]">{purchasedCount} of {items.length} purchased</p>
+            </div>
+            <ScaledFoodRow className="h-16 min-w-0 justify-end gap-2 sm:h-20 sm:gap-3" foods={shelfArt(items.filter((item) => item.checked).map((item) => item.name), 7)} settle />
           </div>
-        ) : null}
-      </div>
+          <Plank slim />
+          <progress aria-label="Shopping progress" className="pantry-progress rounded-none!" max={items.length} value={purchasedCount} />
+        </div>
+      ) : null}
       <div className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
         {isComplete && transferItems.length > 0 ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={trip.openTransfer} type="button">Add to pantry</button> : null}
         {isComplete ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
         <button className="pantry-button-secondary" disabled={disabled || purchasedCount === items.length} onClick={() => void shareList(list.name)} type="button">Share list</button>
-        <button aria-haspopup="dialog" className="pantry-button-primary max-sm:order-first" data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
+        <button aria-haspopup="dialog" className={`pantry-button-primary max-sm:order-first ${hasOddActions ? "max-sm:col-span-2" : ""}`} data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
         <button className="pantry-button-primary max-sm:order-first" disabled={!isDirty || disabled} onClick={() => void editor.save()} type="button">
           {editor.busy === "saving" ? "Saving..." : "Save list"}
         </button>
@@ -156,7 +160,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
         <ul>
           {sections.flatMap((section) => [
             <li className="border-b border-[#e5e1d8] pb-2 pt-7" key={section.title}>
-              <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-[#526354]">{section.title}</h3>
+              <h3 className="[font-family:Georgia,serif] text-xl font-bold tracking-[-0.02em] text-[#1c2c24]">{section.title}</h3>
               {section.title === HOME_CHECK ? <p className="mt-1 text-sm text-[#69766c] sm:text-base">You may already have enough of these. Select one to take it off the list.</p> : null}
             </li>,
             ...section.items.map((item) => <GroceryLineRow
@@ -174,13 +178,13 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
           ])}
         </ul>
       ) : (
-        <div className="border-y border-dashed border-[#d8d3c8] py-8 text-center">
-          <p className="text-sm font-semibold text-[#6f7a71]">
+        <EmptyShelf foods={["greens", "milk", "bread"]} headingLevel="h3" title="Nothing to buy yet">
+          <p className="mt-2 text-sm text-[#69766c]">
             {draft.recipes.length === 0 && draft.pantryItemIds.length === 0
               ? "Use Add item above to type an item or choose from your pantry and recipes."
               : "Your pantry covers the selected recipes, or all generated items have been removed."}
           </p>
-        </div>
+        </EmptyShelf>
       )}
       {removedItems.length ? (
         <RemovedGroceryItems

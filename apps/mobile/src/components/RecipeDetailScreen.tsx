@@ -1,5 +1,5 @@
 import { isIngredientAvailabilityResponse, type IngredientAvailability, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
-import { router, useFocusEffect, useRouter } from "expo-router";
+import { router, Stack, useFocusEffect, useRouter } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,6 +13,7 @@ import { colors } from "@/theme/colors";
 import CookedMealAction from "@/components/CookedMealAction";
 import CookingMode from "@/components/CookingMode";
 import RecipeCover from "@/components/RecipeCover";
+import { Plank } from "@/components/Shelf";
 import { getActiveGroceryListId } from "@/grocery/api";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@pantry/shared/grocery";
 import { availabilityNote } from "@/recipes/availability";
@@ -266,9 +267,13 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const barOpacity = scrollY.interpolate({ inputRange: [HERO_HEIGHT - 110, HERO_HEIGHT - 50], outputRange: [0, 1], extrapolate: "clamp" });
 
   return <View style={styles.screen}>
+    {/* Cooking mode covers this screen with a light page. */}
+    <Stack.Screen options={{ statusBarStyle: cooking ? "dark" : "light" }} />
     <Animated.ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}>
       <RecipeCover recipe={recipe} token={session.token} large style={{ borderRadius: 0, height: HERO_HEIGHT + insets.top, width: "100%" }} />
+      {/* Drawn covers already stand on a plank. */}
+      {recipe.imageUrl ? <Plank /> : null}
       <View style={styles.sheet}>
         <Text style={styles.eyebrow}>{[formatMealType(recipe.mealType), recipe.timeMinutes ? `${recipe.timeMinutes} min` : null].filter(Boolean).join(" · ") || "Recipe"}</Text>
         <Text accessibilityRole="header" style={styles.title}>{recipe.name}</Text>
@@ -328,7 +333,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
           </Pressable> : null}
         </View>
         {recipe.instructions.map((step, index) => <View key={index} style={styles.step}>
-          <Text style={styles.stepNumber}>{index + 1}.</Text>
+          <Text style={styles.stepNumber}>{index + 1}</Text>
           <Text style={styles.stepText}>{step}</Text>
         </View>)}
 
@@ -341,6 +346,8 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       </View>
     </Animated.ScrollView>
     {cooking ? <CookingMode recipeName={recipe.name} ingredients={recipe.ingredients} steps={recipe.instructions} onClose={() => setCooking(false)} /> : null}
+    {/* Keeps the status bar readable over any photo or cover colour. */}
+    <View pointerEvents="none" style={[styles.scrim, { height: insets.top + 24 }]} />
     <Animated.View pointerEvents="none" style={[styles.topBar, { height: insets.top + 56, opacity: barOpacity }]}>
       <Text numberOfLines={1} style={[styles.topBarTitle, { top: insets.top + 18 }]}>{recipe.name}</Text>
     </Animated.View>
@@ -357,7 +364,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   </View>;
 }
 
-const HERO_HEIGHT = 280;
+const HERO_HEIGHT = 240;
 
 function RoundButton({ icon, label, onPress, disabled = false, busy = false, selected, tint = colors.text }: {
   icon: SymbolViewProps["name"]; label: string; onPress: () => void; disabled?: boolean; busy?: boolean; selected?: boolean; tint?: string;
@@ -384,10 +391,10 @@ const styles = StyleSheet.create({
   retry: { backgroundColor: colors.primarySoft, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
   retryText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   topBar: {
-    backgroundColor: colors.background, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth,
-    left: 0, position: "absolute", right: 0, top: 0,
+    backgroundColor: colors.primary, left: 0, position: "absolute", right: 0, top: 0,
   },
-  topBarTitle: { color: colors.text, fontFamily: sansFont, fontSize: 17, fontWeight: "700", left: 120, position: "absolute", right: 120, textAlign: "center" },
+  scrim: { backgroundImage: "linear-gradient(rgba(20, 32, 25, 0.6), rgba(20, 32, 25, 0))", left: 0, position: "absolute", right: 0, top: 0 },
+  topBarTitle: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 17, fontWeight: "700", left: 120, position: "absolute", right: 120, textAlign: "center" },
   floatingBar: { flexDirection: "row", justifyContent: "space-between", left: 16, position: "absolute", right: 16 },
   floatingRight: { flexDirection: "row", gap: 10 },
   round: {
@@ -395,42 +402,42 @@ const styles = StyleSheet.create({
     shadowColor: "#000000", shadowOffset: { height: 2, width: 0 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
   pressed: { opacity: 0.75 },
-  sheet: { backgroundColor: colors.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, gap: 12, marginTop: -26, paddingHorizontal: 20, paddingTop: 22 },
-  eyebrow: { color: colors.accent, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase" },
-  title: { color: colors.text, fontFamily: serifFont, fontSize: 30, fontWeight: "700", lineHeight: 36, marginTop: -4 },
+  sheet: { backgroundColor: colors.background, gap: 12, paddingHorizontal: 20, paddingTop: 22 },
+  eyebrow: { color: colors.accent, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
+  title: { color: colors.text, fontFamily: serifFont, fontSize: 38, fontWeight: "700", letterSpacing: -1, lineHeight: 42, marginTop: -4 },
   facts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fact: { alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, flexDirection: "row", gap: 6, minHeight: 28, paddingHorizontal: 10 },
-  factStrong: { backgroundColor: colors.primarySoft },
+  factStrong: { backgroundColor: colors.mustard },
   factText: { color: colors.text, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
   description: { color: colors.textMuted, fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
   actions: { flexDirection: "row", gap: 10, marginTop: 4 },
-  primaryAction: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 14, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
+  primaryAction: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 24, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
   primaryActionText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  secondaryAction: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 14, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
+  secondaryAction: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 24, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
   secondaryActionText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   sectionHeading: { alignItems: "baseline", flexDirection: "row", gap: 8, marginTop: 14 },
-  heading: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
+  heading: { color: colors.text, fontFamily: serifFont, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
   stepsHeading: { alignItems: "center", marginBottom: 2 },
   grow: { flex: 1 },
-  cookMode: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 16, flexDirection: "row", gap: 6, minHeight: 32, paddingHorizontal: 12 },
+  cookMode: { alignItems: "center", backgroundColor: colors.mustard, borderRadius: 19, flexDirection: "row", gap: 6, minHeight: 38, paddingHorizontal: 16 },
   cookModeText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   count: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  card: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 14 },
+  card: { backgroundColor: colors.mustardSoft, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 4 },
   ingredient: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 10 },
-  ingredientDivider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  ingredientDivider: { borderTopColor: "#dccfa9", borderTopWidth: StyleSheet.hairlineWidth },
   ingredientText: { flex: 1, gap: 2 },
   ingredientName: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 21 },
   amount: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600", maxWidth: "40%", textAlign: "right" },
   note: { fontFamily: sansFont, fontSize: 13, lineHeight: 17 },
   dot: { borderRadius: 4, height: 8, width: 8 },
-  dotPending: { backgroundColor: colors.border },
-  step: { flexDirection: "row", gap: 8 },
-  // Wide enough for "10." so step text lines up.
-  stepNumber: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontVariant: ["tabular-nums"], fontWeight: "700", lineHeight: 25, minWidth: 26 },
+  dotPending: { backgroundColor: "#dccfa9" },
+  step: { flexDirection: "row", gap: 8, paddingBottom: 6 },
+  // Wide enough for "10" so step text lines up.
+  stepNumber: { color: colors.accent, fontFamily: serifFont, fontSize: 24, fontWeight: "700", lineHeight: 28, minWidth: 34 },
   stepText: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, lineHeight: 25 },
-  cookedCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 6, marginTop: 18, padding: 16 },
-  cookedTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
-  cookedBody: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, marginBottom: 6 },
+  cookedCard: { backgroundColor: colors.sage, borderRadius: 24, gap: 6, marginTop: 18, padding: 18 },
+  cookedTitle: { color: colors.text, fontFamily: serifFont, fontSize: 22, letterSpacing: -0.4, fontWeight: "700" },
+  cookedBody: { color: "#425347", fontFamily: sansFont, fontSize: 15, lineHeight: 21, marginBottom: 6 },
 });
 
 const dotStyles = StyleSheet.create({

@@ -114,7 +114,7 @@ export default function SignUpForm({ inviteToken }: { inviteToken: string | null
   if (!inviteToken) {
     return (
       <div className="space-y-5">
-        <h1 className="[font-family:Georgia,serif] text-3xl font-bold text-[#24342b]">
+        <h1 className="[font-family:Georgia,serif] text-4xl font-bold leading-none tracking-[-0.03em] text-[#24342b]">
           Create account
         </h1>
         <p className="text-sm leading-6 text-[#6f7a71]">
@@ -137,7 +137,7 @@ export default function SignUpForm({ inviteToken }: { inviteToken: string | null
   return (
     <form className="w-full space-y-6" onSubmit={handleSubmit}>
       <fieldset className="space-y-6" disabled={isSubmitting}>
-        <legend className="[font-family:Georgia,serif] text-3xl font-bold text-[#24342b]">
+        <legend className="[font-family:Georgia,serif] text-4xl font-bold leading-none tracking-[-0.03em] text-[#24342b]">
           Create account
         </legend>
 

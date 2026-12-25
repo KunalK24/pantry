@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { colors } from "@/theme/colors";
-import { sansFont } from "@/theme/typography";
+import { sansFont, serifFont } from "@/theme/typography";
 
 type HeaderAction = { label: string; onPress: () => void; accessibilityLabel?: string; disabled?: boolean; busy?: boolean };
 
@@ -16,7 +16,7 @@ export function SheetHeader({ title, left, right }: { title: string; left?: Head
         <Text style={[styles.headerText, left.disabled && styles.dimmed]}>{left.label}</Text>
       </Pressable> : null}
     </View>
-    <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{title}</Text>
+    <Text accessibilityRole="header" adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={1} style={styles.headerTitle}>{title}</Text>
     <View style={[styles.headerSide, styles.headerRight]}>
       {right ? <Pressable accessibilityRole="button" accessibilityLabel={right.accessibilityLabel}
         accessibilityState={{ disabled: right.disabled || right.busy, busy: right.busy }} disabled={right.disabled || right.busy}
@@ -149,17 +149,15 @@ const styles = StyleSheet.create({
   headerRight: { justifyContent: "flex-end" },
   headerTextButton: { justifyContent: "center", minHeight: 44 },
   headerText: { color: colors.primary, fontFamily: sansFont, fontSize: 17 },
-  headerTitle: { color: colors.text, fontFamily: sansFont, fontSize: 17, fontWeight: "700", maxWidth: "50%", textAlign: "center" },
+  headerTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", maxWidth: "60%", textAlign: "center" },
   headerPrimary: {
     alignItems: "center", backgroundColor: colors.primary, borderRadius: 18, justifyContent: "center", minHeight: 36, minWidth: 64, paddingHorizontal: 16,
   },
   headerPrimaryText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   section: { gap: 8 },
-  sectionTitle: {
-    color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, paddingHorizontal: 4, textTransform: "uppercase",
-  },
+  sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", letterSpacing: -0.3, paddingHorizontal: 4 },
   sectionHint: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
-  card: { backgroundColor: colors.surface, borderRadius: 16, gap: 14, padding: 14 },
+  card: { backgroundColor: colors.surface, borderRadius: 20, gap: 14, padding: 14 },
   field: { gap: 6 },
   fieldLabel: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
@@ -175,9 +173,9 @@ const styles = StyleSheet.create({
   iconButton: { alignItems: "center", height: 32, justifyContent: "center", width: 32 },
   addRow: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 40 },
   addRowText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
-  primaryButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 14, justifyContent: "center", minHeight: 50, paddingHorizontal: 16 },
+  primaryButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 26, justifyContent: "center", minHeight: 50, paddingHorizontal: 16 },
   primaryButtonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
-  secondaryButton: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 14, justifyContent: "center", minHeight: 50, paddingHorizontal: 16 },
+  secondaryButton: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 26, justifyContent: "center", minHeight: 50, paddingHorizontal: 16 },
   secondaryButtonText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   banner: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   bannerError: { backgroundColor: colors.dangerSoft },

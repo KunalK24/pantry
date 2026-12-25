@@ -2,12 +2,13 @@ import { isRecipeDetail, isRecipeSummaryPage, type RecipeMealType, type RecipeSu
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, patchJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import RecipeCover from "@/components/RecipeCover";
+import { EmptyShelf } from "@/components/Shelf";
 import SearchField from "@/components/SearchField";
 import { ActiveFilters, FilterButton, FilterChip as Chip, FilterGroup, FilterSheet, filterStyles } from "@/components/ui/filters";
 import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
@@ -17,6 +18,8 @@ import { sansFont, serifFont } from "@/theme/typography";
 
 const mealTypes: RecipeMealType[] = ["breakfast", "lunch", "dinner", "snack", "dessert"];
 const PAGE_SIZE = 24;
+const EDGE = 20;
+const GAP = 12;
 
 type Filters = { mealType: RecipeMealType | null; favoritesOnly: boolean; readyOnly: boolean };
 const noFilters: Filters = { mealType: null, favoritesOnly: false, readyOnly: false };
@@ -24,6 +27,8 @@ const noFilters: Filters = { mealType: null, favoritesOnly: false, readyOnly: fa
 export default function RecipesScreen({ session }: { session: Session }) {
   const { clearSession } = useAuth();
   const bottomSpace = useTabBarSpace();
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.floor((width - EDGE * 2 - GAP) / 2);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [draftFilters, setDraftFilters] = useState<Filters | null>(null);
@@ -67,10 +72,12 @@ export default function RecipesScreen({ session }: { session: Session }) {
     <View style={styles.screen}>
       <FlatList
         contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
+        columnWrapperStyle={styles.columns}
         data={recipes}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         keyExtractor={(recipe) => recipe.id}
+        numColumns={2}
         refreshing={loading && recipes.length > 0 && !list.isStale}
         onRefresh={() => { if (!favoritePendingId) void list.refresh(); }}
         onEndReached={() => { void list.loadMore(); }}
@@ -92,29 +99,30 @@ export default function RecipesScreen({ session }: { session: Session }) {
             {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
           </View>
         }
-        ListEmptyComponent={!loading ? <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>{error ? "Recipes didn’t load" : query.trim() || activeCount ? "No matches" : "No recipes yet"}</Text>
-          <Text style={styles.emptyBody}>{error ? "Pull down to try again." : query.trim() || activeCount ? "Try a different search or clear a filter." : "Tap + to import one from a link, photo or text, or write your own."}</Text>
-        </View> : undefined}
+        ListEmptyComponent={!loading ? <EmptyShelf foods={["bowl", "books", "basil"]}
+          title={error ? "Recipes didn’t load" : query.trim() || activeCount ? "No matches" : "No recipes yet"}
+          body={error ? "Pull down to try again." : query.trim() || activeCount ? "Try a different search or clear a filter." : "Tap + to import one from a link, photo or text, or write your own."} /> : undefined}
         renderItem={({ item }) => {
           const meta = [formatMealType(item.mealType), item.timeMinutes ? `${item.timeMinutes} min` : null].filter(Boolean).join(" · ");
           const { available, total, isReady } = item.availability;
-          return <View style={styles.card}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.name}`}
-                onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: item.id } })} style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}>
-                <RecipeCover recipe={item} token={session.token} style={styles.cover} />
-                <View style={styles.cardBody}>
-                  <Text numberOfLines={2} style={styles.name}>{item.name}</Text>
-                  {meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
+          return <View style={[styles.card, { width: cardWidth }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, meta, isReady ? "Ready to cook" : null].filter(Boolean).join(", ")}
+              onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: item.id } })} style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}>
+              <RecipeCover recipe={item} token={session.token} style={{ borderRadius: 0, height: Math.round(cardWidth * 0.8), width: cardWidth }} />
+              <View style={styles.cardBody}>
+                {meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
+                <Text numberOfLines={2} style={styles.name}>{item.name}</Text>
+                <View style={styles.cardFoot}>
                   {isReady ? <Text style={styles.ready}>Ready to cook</Text> :
-                    total > 0 ? <Text style={styles.meta}>{available} of {total} on hand</Text> : null}
+                    total > 0 ? <Text style={styles.onHand}>{available} of {total} on hand</Text> : null}
                 </View>
-              </Pressable>
+              </View>
+            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={item.isFavorite ? `Remove ${item.name} from favorites` : `Add ${item.name} to favorites`}
               accessibilityState={{ selected: item.isFavorite, disabled: loading || favoritePendingId !== null }} disabled={loading || favoritePendingId !== null}
               hitSlop={4} onPress={() => void toggleFavorite(item)} style={styles.favoriteButton}>
               <SymbolView name={{ ios: item.isFavorite ? "heart.fill" : "heart", android: item.isFavorite ? "favorite" : "favorite_border", web: item.isFavorite ? "favorite" : "favorite_border" }}
-                tintColor={colors.accent} size={20} />
+                tintColor={colors.accent} size={18} />
             </Pressable>
           </View>;
         }}
@@ -137,22 +145,21 @@ export default function RecipesScreen({ session }: { session: Session }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 4 },
-  header: { gap: 10, marginBottom: 12 },
+  content: { flexGrow: 1, paddingHorizontal: EDGE, paddingTop: 16 },
+  header: { gap: 10, marginBottom: 14 },
   error: { color: colors.danger, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  empty: { alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 48 },
-  emptyTitle: { color: colors.text, fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
-  emptyBody: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, textAlign: "center" },
-  card: {
-    alignItems: "center", backgroundColor: colors.surface, borderRadius: 16, flexDirection: "row", marginBottom: 10, paddingRight: 4,
-    shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
-  },
-  cardMain: { alignItems: "center", flex: 1, flexDirection: "row", gap: 12, padding: 10 },
+  columns: { gap: GAP, marginBottom: GAP },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  cardMain: { flex: 1 },
   pressed: { opacity: 0.7 },
-  cover: { borderRadius: 12, height: 72, width: 72 },
-  cardBody: { flex: 1, gap: 3, minWidth: 0 },
-  name: { color: colors.text, fontFamily: serifFont, fontSize: 17, fontWeight: "700", lineHeight: 21 },
-  meta: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13 },
-  ready: { color: colors.primary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
-  favoriteButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
+  cardBody: { flex: 1, gap: 4, padding: 12 },
+  name: { color: colors.text, fontFamily: serifFont, fontSize: 18, fontWeight: "700", letterSpacing: -0.3, lineHeight: 22 },
+  meta: { color: colors.accent, fontFamily: sansFont, fontSize: 12, fontWeight: "700" },
+  onHand: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, paddingVertical: 3 },
+  // Pushed to the bottom so badges line up across a row.
+  cardFoot: { flex: 1, justifyContent: "flex-end", marginTop: 4 },
+  ready: { alignSelf: "flex-start", backgroundColor: colors.mustard, borderRadius: 11, color: colors.text, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 9, paddingVertical: 4 },
+  favoriteButton: {
+    alignItems: "center", backgroundColor: colors.onPrimary, borderRadius: 18, height: 36, justifyContent: "center", position: "absolute", right: 8, top: 8, width: 36,
+  },
 });

@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import AccessRequestButton from "@/components/AccessRequestButton";
 import { BrowserFrame, PhoneFrame } from "@/components/landing/DeviceFrame";
-import { Food, type FoodName } from "@/components/landing/FoodArt";
-import PendingCapture from "@/components/landing/PendingCapture";
-
-import styles from "./landing.module.css";
+import LoopingVideo from "@/components/landing/LoopingVideo";
+import { FoodRow, Plank } from "@/components/Shelf";
 
 const title = "Pantry: cook what you have";
 const description =
@@ -35,18 +34,13 @@ const sectionLinks = [
   { href: "#cook", label: "Find dinner" },
 ];
 
-/** Food standing in a row. The caller places a Plank under it. */
-function FoodRow({ foods, className = "", settle = false }: { foods: { name: FoodName; className: string }[]; className?: string; settle?: boolean }) {
-  return (
-    <div aria-hidden="true" className={`${styles.shelfRow} ${settle ? styles.settle : ""} flex items-end ${className}`}>
-      {foods.map((food) => <Food className={`w-auto ${food.className}`} key={food.name} name={food.name} />)}
-    </div>
-  );
+/** A picture from the running app, stored in public/landing. */
+function Capture({ name, alt, width, height, sizes, priority = false }: { name: string; alt: string; width: number; height: number; sizes: string; priority?: boolean }) {
+  return <Image alt={alt} className="h-auto w-full" height={height} priority={priority} sizes={sizes} src={`/landing/${name}.webp`} width={width} />;
 }
 
-function Plank() {
-  return <div aria-hidden="true" className="relative h-5 border-b-[7px] border-[#a9643a] bg-[#d18d55] sm:h-6" />;
-}
+const webSize = { width: 1280, height: 799 };
+const phoneSize = { width: 720, height: 1565 };
 
 function WeekPanel({ title: panelTitle, children, media, className }: { title: string; children: ReactNode; media: ReactNode; className: string }) {
   return (
@@ -103,13 +97,8 @@ export default function LandingPage() {
               ]} settle />
             </div>
             <div className="relative mt-14 flex items-end lg:min-h-[31rem]">
-              <BrowserFrame className="w-[90%] rounded-b-none! border-0!"><PendingCapture>web home screen</PendingCapture></BrowserFrame>
-              <PhoneFrame className="absolute bottom-0 right-0 w-[37%] max-w-64 max-sm:rounded-[1.2rem] max-sm:border-4"><PendingCapture phone>iPhone home</PendingCapture></PhoneFrame>
-              <FoodRow className="absolute bottom-0 left-0 gap-1 sm:-left-6 sm:gap-2" foods={[
-                { name: "pasta", className: "h-28 sm:h-44" },
-                { name: "tomatoes", className: "h-14 sm:h-20" },
-                { name: "garlic", className: "h-12 sm:h-16" },
-              ]} settle />
+              <BrowserFrame className="w-[90%] rounded-b-none! border-0!"><Capture {...webSize} alt="Pantry’s Home page on the web, with today’s dinner below the kitchen shelf" name="web-home" priority sizes="(min-width: 1024px) 36rem, 90vw" /></BrowserFrame>
+              <PhoneFrame className="absolute bottom-0 right-0 w-[37%] max-w-64 max-sm:rounded-[1.2rem] max-sm:border-4"><Capture {...phoneSize} alt="Pantry’s Home on iPhone, with today’s dinner, expired food and the grocery list" name="phone-kitchen" priority sizes="(min-width: 640px) 16rem, 37vw" /></PhoneFrame>
             </div>
           </div>
           <Plank />
@@ -118,21 +107,21 @@ export default function LandingPage() {
         <section aria-labelledby="import-title" className="bg-[#a04d38] text-white" id="import">
           <div className="mx-auto grid w-full max-w-7xl items-center gap-14 px-5 py-20 sm:px-8 lg:grid-cols-[1.35fr_1fr] lg:py-28">
             <div>
-              <h2 className={sectionHeadingClasses} id="import-title">That Short you saved? Now it’s a recipe.</h2>
+              <h2 className={sectionHeadingClasses} id="import-title">Save a recipe from wherever you find it.</h2>
               <p className="mt-7 max-w-xl text-xl leading-9">
-                Paste the link to a public YouTube Short. Pantry goes through the video and drafts the ingredients and steps for you to review and edit before you save.
+                Give Pantry a link, a photo or some text. It drafts the ingredients and steps for you to review and edit.
               </p>
-              <p className="mt-10 text-lg font-bold">It also reads</p>
+              <p className="mt-10 text-lg font-bold">Import from</p>
               <ul className="mt-4 flex flex-wrap gap-3">
-                {["Recipe sites", "Photos of recipes", "Pasted text"].map((source) => (
+                {["Recipe sites", "Photos of recipes", "YouTube Shorts", "Pasted text"].map((source) => (
                   <li className={`${displayClasses} rounded-2xl bg-[#fff4df] px-5 py-3 text-xl tracking-[-0.01em]! text-[#7d3422] sm:text-2xl`} key={source}>{source}</li>
                 ))}
               </ul>
-              <p className="mt-8 max-w-xl leading-7">If a video leaves something out, Pantry asks you to fill it in.</p>
+              <p className="mt-8 max-w-xl leading-7">If something is missing, you can fill it in before you save.</p>
             </div>
             <div className="relative mx-auto w-full max-w-[19rem]">
               <div aria-hidden="true" className="absolute -inset-x-12 inset-y-10 -rotate-6 rounded-[3rem] bg-[#e2c07a]" />
-              <PhoneFrame className="relative"><PendingCapture phone>recording of a Short becoming a recipe</PendingCapture></PhoneFrame>
+              <PhoneFrame className="relative"><LoopingVideo className="block h-auto w-full" height={1312} label="A YouTube Short’s link is pasted into Pantry on iPhone and becomes a recipe draft to review" poster="/landing/short-import.webp" src="/landing/short-import.mp4" width={604} /></PhoneFrame>
             </div>
           </div>
         </section>
@@ -142,28 +131,30 @@ export default function LandingPage() {
             <h2 className={sectionHeadingClasses} id="pantry-title">Know what’s in the kitchen, even at the store.</h2>
             <p className="max-w-xl text-xl leading-9 text-[#425347]">Keep a list of your food with amounts, where it’s stored and when it expires.</p>
           </div>
-          <div className="mx-auto mt-14 grid w-full max-w-7xl gap-y-16 lg:grid-cols-[1.7fr_1fr]">
-            <div className="flex flex-col justify-end">
-              <div className="relative px-5 sm:px-8">
-                <BrowserFrame className="rounded-b-none! border-b-0 lg:w-[90%]"><PendingCapture>web pantry with amounts and dates</PendingCapture></BrowserFrame>
-                <FoodRow className="absolute bottom-0 right-3 gap-2 max-sm:hidden lg:-right-10" foods={[
-                  { name: "basil", className: "h-44" },
-                  { name: "beans", className: "h-28" },
-                ]} />
+          <div className="mx-auto mt-14 grid w-full max-w-7xl gap-y-16 lg:grid-cols-[1.7fr_1fr] lg:gap-y-0">
+            {/* Both columns share two rows, pictures then text, so their shelves stay level. */}
+            <div className="lg:row-span-2 lg:grid lg:grid-rows-subgrid">
+              <div className="flex flex-col justify-end">
+                <div className="flex items-end gap-3 px-5 sm:px-8">
+                  <BrowserFrame className="min-w-0 flex-1 rounded-b-none! border-b-0"><Capture {...webSize} alt="The pantry on the web, with food listed by where it’s stored" name="web-pantry" sizes="(min-width: 1024px) 45rem, 95vw" /></BrowserFrame>
+                  <FoodRow className="shrink-0 max-sm:hidden" foods={[{ name: "beans", className: "h-28" }]} />
+                </div>
+                <Plank />
               </div>
-              <Plank />
-              <div className="px-5 pt-8 sm:px-8 lg:min-h-48">
+              <div className="px-5 pt-8 sm:px-8">
                 <h3 className={`${displayClasses} text-3xl`}>Use it before it goes off</h3>
                 <p className="mt-3 max-w-xl text-lg leading-8 text-[#425347]">Home shows what has expired or will in the next three days. In your pantry, filter by location or by what’s expiring.</p>
               </div>
             </div>
-            <div className="flex flex-col justify-end">
-              <div className="flex items-end justify-center gap-2 px-5 sm:px-8">
-                <PhoneFrame className="w-60 shrink-0"><PendingCapture phone>recording of adding items from a photo</PendingCapture></PhoneFrame>
-                <FoodRow foods={[{ name: "milk", className: "h-36" }]} />
+            <div className="lg:row-span-2 lg:grid lg:grid-rows-subgrid">
+              <div className="flex flex-col justify-end">
+                <div className="flex items-end justify-center gap-2 px-5 sm:px-8">
+                  <PhoneFrame className="relative w-60 shrink-0"><LoopingVideo className="block h-auto w-full" height={1312} label="A photo of a full fridge is added to Pantry on iPhone and becomes a list of 10 foods to check" poster="/landing/fridge-import.webp" src="/landing/fridge-import.mp4" width={604} /></PhoneFrame>
+                  <FoodRow foods={[{ name: "milk", className: "h-36" }]} />
+                </div>
+                <Plank />
               </div>
-              <Plank />
-              <div className="px-5 pt-8 sm:px-8 lg:min-h-48">
+              <div className="px-5 pt-8 sm:px-8">
                 <h3 className={`${displayClasses} text-3xl`}>Add groceries from a photo</h3>
                 <p className="mt-3 max-w-xl text-lg leading-8 text-[#425347]">Pantry suggests the items it can see in your fridge or shopping. You check them before they’re added.</p>
               </div>
@@ -180,12 +171,9 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="relative mt-14 lg:mx-auto lg:w-[78%]">
-              <BrowserFrame className="rounded-b-none! border-0!"><PendingCapture>recipe matches with ingredients on hand</PendingCapture></BrowserFrame>
-              <FoodRow className="absolute -left-24 bottom-0 gap-2 max-lg:hidden" foods={[
-                { name: "onion", className: "h-24" },
-                { name: "tomatoCan", className: "h-28" },
-              ]} />
-              <FoodRow className="absolute -right-24 bottom-0 max-lg:hidden" foods={[{ name: "eggs", className: "h-28" }]} />
+              <BrowserFrame className="rounded-b-none! border-0!"><Capture alt="Four recipe suggestions: three are ready to cook and one has 4 of 5 ingredients on hand" height={1200} name="web-ready-recipes" sizes="(min-width: 1024px) 60rem, 95vw" width={1920} /></BrowserFrame>
+              <FoodRow className="absolute bottom-0 right-full mr-3 max-lg:hidden" foods={[{ name: "tomatoCan", className: "h-28" }]} />
+              <FoodRow className="absolute bottom-0 left-full ml-3 max-lg:hidden" foods={[{ name: "eggs", className: "h-20" }]} />
             </div>
           </div>
           <Plank />
@@ -194,13 +182,13 @@ export default function LandingPage() {
         <section aria-labelledby="week-title" className="mx-auto w-full max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
           <h2 className={`${sectionHeadingClasses} max-w-4xl`} id="week-title">Plan it, shop it, cook it.</h2>
           <ol className="mt-12 grid gap-6 lg:grid-cols-3">
-            <WeekPanel className="bg-[#dde7d9]" media={<PendingCapture>meal planner</PendingCapture>} title="Plan the week">
+            <WeekPanel className="bg-[#dde7d9]" media={<Capture alt="A Monday in the meal planner with breakfast, lunch and dinner" height={400} name="web-planner" sizes="(min-width: 1024px) 24rem, 90vw" width={640} />} title="Plan the week">
               Put your recipes on the days and meals you want them, and set the servings.
             </WeekPanel>
-            <WeekPanel className="bg-[#f0dfd2]" media={<PendingCapture>grocery list</PendingCapture>} title="Shop for what’s missing">
+            <WeekPanel className="bg-[#f0dfd2]" media={<Capture alt="A weekly grocery list with amounts to buy" height={514} name="web-grocery-list" sizes="(min-width: 1024px) 24rem, 90vw" width={900} />} title="Shop for what’s missing">
               Build a grocery list from your plan, checked against your pantry. Add what you bought to your pantry afterwards.
             </WeekPanel>
-            <WeekPanel className="bg-[#5d3e48] text-[#fff4df]" media={<PendingCapture>cooking and updating the pantry</PendingCapture>} title="Cook and keep count">
+            <WeekPanel className="bg-[#5d3e48] text-[#fff4df]" media={<Capture alt="Checking how much of each ingredient is left after cooking" height={334} name="web-cooked-meal" sizes="(min-width: 1024px) 24rem, 90vw" width={640} />} title="Cook and keep count">
               Mark a meal as cooked, check the amounts used, and Pantry updates what’s left.
             </WeekPanel>
           </ol>
@@ -223,8 +211,8 @@ export default function LandingPage() {
               </dl>
             </div>
             <div className="mx-auto grid w-full max-w-md grid-cols-2 items-end gap-5 self-end">
-              <PhoneFrame><PendingCapture phone>iPhone grocery list</PendingCapture></PhoneFrame>
-              <PhoneFrame className="mb-0"><PendingCapture phone>iPhone cooking mode</PendingCapture></PhoneFrame>
+              <PhoneFrame><Capture {...phoneSize} alt="The grocery list on iPhone" name="phone-groceries" sizes="(min-width: 640px) 14rem, 45vw" /></PhoneFrame>
+              <PhoneFrame className="mb-0"><Capture {...phoneSize} alt="Cooking mode on iPhone, showing one step at a time" name="phone-cooking" sizes="(min-width: 640px) 14rem, 45vw" /></PhoneFrame>
             </div>
           </div>
           <Plank />
@@ -238,7 +226,7 @@ export default function LandingPage() {
             </p>
             <div className="mt-9"><AccessRequestButton className={mustardButtonClasses} /></div>
           </div>
-          <FoodRow className="mt-16 justify-center gap-3 overflow-hidden px-3 sm:gap-6" foods={[
+          <FoodRow className="mt-16 justify-center gap-3 px-3 sm:gap-6" foods={[
             { name: "eggs", className: "h-20 sm:h-28 max-md:hidden" },
             { name: "beans", className: "h-24 sm:h-36" },
             { name: "garlic", className: "h-14 sm:h-20 max-md:hidden" },

@@ -1,17 +1,14 @@
 import { Suspense } from "react";
 
 import GroceryList from "@/components/GroceryList";
+import { ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
 
 export default function GroceryListPage() {
   return (
     <SignedInShell activeSection="grocery-list">
       <div className="pantry-page">
-        <header>
-          <h1 className="pantry-page-title">
-            Grocery lists
-          </h1>
-        </header>
+        <ShelfHeader title="Grocery lists" tone="groceries" />
 
         <div className="pantry-page-content">
           <Suspense

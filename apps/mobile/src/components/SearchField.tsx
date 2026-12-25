@@ -20,8 +20,8 @@ export default function SearchField({ label, placeholder, value, onChange }: {
 
 const styles = StyleSheet.create({
   field: {
-    alignItems: "center", backgroundColor: colors.surfaceMuted, borderRadius: 12, flex: 1, flexDirection: "row", gap: 8,
-    height: 44, paddingLeft: 12, paddingRight: 6,
+    alignItems: "center", backgroundColor: colors.surface, borderColor: "#cfc9ba", borderRadius: 22, borderWidth: 1, flex: 1, flexDirection: "row", gap: 8,
+    height: 44, paddingLeft: 14, paddingRight: 8,
   },
   input: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, minWidth: 0, paddingVertical: 0 },
   clear: { alignItems: "center", height: 32, justifyContent: "center", width: 28 },

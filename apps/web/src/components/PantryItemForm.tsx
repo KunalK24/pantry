@@ -334,7 +334,7 @@ export default function PantryItemForm(
         </div>
 
         <details>
-          <summary className="cursor-pointer text-sm font-semibold text-[#35644f]">Additional Info (optional)</summary>
+          <summary className="cursor-pointer text-sm max-sm:py-2 font-semibold text-[#35644f]">Additional Info (optional)</summary>
           <p className="mt-2 text-xs text-[#6f7a71]">These details help compare pantry stock with recipes. The name above stays as you entered it.</p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <div>

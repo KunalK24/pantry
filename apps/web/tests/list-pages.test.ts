@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ findRecipes: vi.fn(), findPantry: vi.fn(), getWeeklyPlan: vi.fn(), listGroceryLists: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findRecipes: vi.fn(), findPantry: vi.fn(), getWeeklyPlan: vi.fn(), listGroceryLists: vi.fn(), getGroceryList: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   recipe: { findMany: mocks.findRecipes }, pantryItem: { findMany: mocks.findPantry },
 } }));
 vi.mock("@/services/weekly-plan-service", () => ({ getWeeklyPlan: mocks.getWeeklyPlan }));
-vi.mock("@/services/named-grocery-list-service", () => ({ listGroceryLists: mocks.listGroceryLists }));
+vi.mock("@/services/named-grocery-list-service", () => ({
+  listGroceryLists: mocks.listGroceryLists, getGroceryList: mocks.getGroceryList,
+}));
 
-import { isHomeResponse } from "@pantry/shared/home";
+import { isHomeResponse, splitExpiring } from "@pantry/shared/home";
 import { isPantryPage } from "@pantry/shared/pantry";
 import { isRecipeSummaryPage } from "@pantry/shared/recipe";
 
@@ -52,6 +54,19 @@ const pantry = [
   pantryRow("4", "Foil", null, null),
   pantryRow("5", "Peas", "Freezer", "2026-12-24"),
 ];
+
+/** Three items added by hand: one to buy, one bought, and one removed. */
+function groceryList(recipeIds: string[] = []) {
+  const item = (name: string, state: object) => ({
+    lineKey: `custom:${name}`, name, baseQuantity: "1", baseUnit: "", quantityOverride: null, unitOverride: null,
+    checked: false, dismissed: false, pantryItemId: null, ...state,
+  });
+  return {
+    id: "list", name: "Shop", updatedAt: new Date(0), importedWeeklyPlanId: null,
+    recipes: recipeIds.map((recipeId) => ({ recipeId, source: "MANUAL", plannedServings: null })),
+    items: [item("Soap", {}), item("Sponge", { checked: true }), item("Candle", { dismissed: true })],
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -144,13 +159,27 @@ describe("pantry pages", () => {
 });
 
 describe("home", () => {
+  it("keeps food to use soon even when many items have expired", async () => {
+    mocks.listGroceryLists.mockResolvedValue([]);
+    mocks.findPantry.mockImplementation(answer([
+      ...Array.from({ length: 8 }, (_, index) => pantryRow(`old-${index}`, `Old ${index}`, "Fridge", `2026-12-1${index}`)),
+      pantryRow("today", "Milk", "Fridge", "2026-12-20"),
+      pantryRow("soon", "Spinach", "Fridge", "2026-12-22"),
+    ]));
+
+    const { expired, useSoon } = splitExpiring((await getHome(userId, "2026-12-20")).expiring, "2026-12-20");
+    expect(expired).toHaveLength(6);
+    expect(useSoon.map(({ name }) => name)).toEqual(["Milk", "Spinach"]);
+  });
+
   it("returns only what the screen shows for that day", async () => {
     const meal = (id: string, recipeId: string, dayOffset: number, mealSlot: string | null) =>
       ({ id, recipeId, dayOffset, mealSlot, position: 0, plannedServings: null, cookedMealId: null });
     mocks.getWeeklyPlan.mockResolvedValue({ meals: [
       meal("m1", "b", 6, null), meal("m2", "a", 6, "breakfast"), meal("m3", "c", 5, "dinner"), meal("m4", "gone", 6, "dinner"),
     ] });
-    mocks.listGroceryLists.mockResolvedValue([{ id: "list", name: "Shop", itemCount: 3, updatedAt: new Date(0) }]);
+    mocks.listGroceryLists.mockResolvedValue([{ id: "list" }]);
+    mocks.getGroceryList.mockResolvedValue(groceryList());
 
     // 20 December 2026 is a Sunday, the last day of its week.
     const home = await getHome(userId, "2026-12-20");
@@ -160,5 +189,38 @@ describe("home", () => {
     expect(home.recommendations.map(({ recipe }) => recipe.id)).toEqual(["c"]);
     expect(home.expiring.map(({ name }) => name)).toEqual(["Egg", "Cream"]);
     expect(home).toMatchObject({ pantryCount: 5, recipeCount: 4, hasOnlyPlannedMatches: false, groceryList: { name: "Shop", itemCount: 3 } });
+  });
+
+  it("suggests only recipes with more than half of the ingredients on hand", async () => {
+    const withIngredients = (id: string, names: string[]) => ({
+      ...recipeRow(id, 1, "Egg"), ingredients: names.flatMap((name) => recipeRow(id, 1, name).ingredients),
+    });
+    mocks.listGroceryLists.mockResolvedValue([]);
+    mocks.findRecipes.mockImplementation(answer([
+      withIngredients("half", ["Egg", "Saffron"]),
+      withIngredients("most", ["Egg", "Flour", "Saffron"]),
+      withIngredients("few", ["Egg", "Saffron", "Truffle"]),
+    ]));
+
+    const home = await getHome(userId, "2026-12-20");
+    expect(home.recommendations.map(({ recipe, coveredCount, total }) => [recipe.id, coveredCount, total])).toEqual([["most", 2, 3]]);
+    expect(home.hasOnlyPlannedMatches).toBe(false);
+  });
+
+  it("counts what is left to buy, recalculated and as saved", async () => {
+    mocks.listGroceryLists.mockResolvedValue([{ id: "list" }, { id: "older" }]);
+    // Recipe b needs rice and d needs milk. Neither was on the list when it was saved, and the pantry has the egg for a.
+    mocks.getGroceryList.mockResolvedValue(groceryList(["a", "b", "d"]));
+
+    const home = await getHome(userId, "2026-12-20");
+    expect(mocks.getGroceryList).toHaveBeenCalledWith(userId, "list");
+    expect(home.groceryList).toMatchObject({ savedToBuyCount: 1, toBuyCount: 3 });
+  });
+
+  it("still loads when the list uses a recipe that is gone", async () => {
+    mocks.listGroceryLists.mockResolvedValue([{ id: "list" }]);
+    mocks.getGroceryList.mockResolvedValue(groceryList(["gone"]));
+
+    expect((await getHome(userId, "2026-12-20")).groceryList).toMatchObject({ savedToBuyCount: 1, toBuyCount: 1 });
   });
 });

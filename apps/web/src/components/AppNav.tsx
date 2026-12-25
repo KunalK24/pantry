@@ -76,10 +76,10 @@ export default function AppNav() {
             <li key={link.href}>
               <Link
                 aria-current={isActive ? "page" : undefined}
-                className={`block rounded-lg px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${
+                className={`block rounded-full px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fff4df] ${
                   isActive
-                    ? "bg-white text-[#285843] shadow-[0_8px_20px_rgba(42,48,38,0.06)]"
-                    : "text-[#66746a] hover:bg-white/60 hover:text-[#285843]"
+                    ? "bg-[#fff4df] text-[#1c2c24]"
+                    : "text-[#fff4df] hover:bg-[#2b5d48]"
                 }`}
                 href={link.href}
               >

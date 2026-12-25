@@ -12,11 +12,16 @@ import FavoriteHeart from "@/components/FavoriteHeart";
 import ImportRecipeDialog from "@/components/ImportRecipeDialog";
 import LoadMore from "@/components/LoadMore";
 import RecipeCard from "@/components/RecipeCard";
+import { EmptyShelf, ShelfHeader } from "@/components/Shelf";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePagedList } from "@/hooks/usePagedList";
 
 const PAGE_SIZE = 24;
 const BASE_PATH = "/api/recipes?view=summary";
+const filterChip = "min-h-10 shrink-0 rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]";
+const chipOn = "border-[#1d4435] bg-[#1d4435] text-[#fff4df]";
+const chipOff = "border-[#cfc9ba] bg-white text-[#425347] hover:bg-[#edf3ed]";
+
 type MealFilter = "all" | "favorites" | RecipeMealType;
 
 const recipesOf = (page: RecipeSummaryPage) => page.recipes;
@@ -37,7 +42,7 @@ export default function RecipeLibrary() {
   const [searchQuery, setSearchQuery] = useState("");
   const [mealFilter, setMealFilter] = useState<MealFilter>("all");
   const [readyOnly, setReadyOnly] = useState(false);
-  const [compactView, setCompactView] = useState(false);
+  const [compactView, setCompactView] = useState(true);
   const [importRequested, setImportRequested] = useState(false);
   const [favoritePendingIds, setFavoritePendingIds] = useState<Set<string>>(() => new Set());
   const favoritePendingRef = useRef(new Set<string>());
@@ -179,10 +184,7 @@ export default function RecipeLibrary() {
     );
   } else if (isLibraryEmpty) {
     libraryContent = (
-      <div className="rounded-2xl border border-dashed border-[#d8d3c8] bg-white px-5 py-8 text-center">
-        <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
-          Your recipe book is ready.
-        </h2>
+      <EmptyShelf foods={["books", "bowl", "basil"]} title="Your recipe book is ready.">
         <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[#6f7a71]">
           Create a recipe manually or import one from text, a URL, or an image.
         </p>
@@ -190,25 +192,22 @@ export default function RecipeLibrary() {
           <ImportRecipeDialog autoOpen={importRequested} onAutoOpened={() => setImportRequested(false)} onRecipeCreated={list.reload} triggerClassName="pantry-button-primary" triggerLabel="+ Import recipe" />
           <CreateRecipeDialog onRecipeCreated={list.reload} triggerClassName="pantry-button-secondary" triggerLabel="Add manually" />
         </div>
-      </div>
+      </EmptyShelf>
     );
   } else if (recipes.length === 0 && !list.isRefreshing) {
     libraryContent = (
-      <div className="rounded-2xl border border-dashed border-[#d8d3c8] bg-white px-5 py-8 text-center">
-        <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
-          No recipes found.
-        </h2>
+      <EmptyShelf foods={["jar"]} title="No recipes found.">
         <p className="mt-3 text-sm text-[#6f7a71]">
           Try another filter or search by recipe name, description, or ingredient.
         </p>
         <button className="mt-4 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setMealFilter("all"); setReadyOnly(false); }} type="button">
           Clear filters
         </button>
-      </div>
+      </EmptyShelf>
     );
   } else {
     libraryContent = (<>
-      <ul aria-busy={list.isRefreshing} className={compactView ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3" : "space-y-3"}>
+      <ul aria-busy={list.isRefreshing} className={compactView ? "grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3" : "space-y-3 sm:space-y-4"}>
         {recipes.map((recipe) => {
           return (
             <li key={recipe.id}>
@@ -220,7 +219,8 @@ export default function RecipeLibrary() {
                 label={recipe.mealType ?? undefined}
                 ingredientCount={recipe.ingredientCount}
                 description={recipe.description}
-                availability={`${recipe.availability.available}/${recipe.availability.total} ingredients available`}
+                availability={recipe.availability.isReady ? "Ready to cook" : `${recipe.availability.available}/${recipe.availability.total} on hand`}
+                isReady={recipe.availability.isReady}
                 headingLevel="h2"
                 compact={compactView}
                 actions={<>
@@ -269,65 +269,55 @@ export default function RecipeLibrary() {
 
   return (
     <div className="pantry-page">
-      <header className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-        <div>
-          <h1 className="pantry-page-title">
-            Recipe book
-          </h1>
-        </div>
+      <ShelfHeader
+        actions={recipes !== null && !isLibraryEmpty ? <>
+          <ImportRecipeDialog
+            autoOpen={importRequested}
+            onAutoOpened={() => setImportRequested(false)}
+            onRecipeCreated={list.reload}
+            triggerClassName="pantry-button-primary"
+            triggerLabel="+ Import recipe"
+          />
+          <CreateRecipeDialog
+            onRecipeCreated={list.reload}
+            triggerClassName="pantry-button-secondary"
+            triggerLabel="Add manually"
+          />
+        </> : undefined}
+        title="Recipe book"
+        tone="recipes"
+      />
 
-        {recipes !== null && !isLibraryEmpty ? (
-          <div className="flex flex-wrap gap-3 lg:justify-end">
-            <ImportRecipeDialog
-              autoOpen={importRequested}
-              onAutoOpened={() => setImportRequested(false)}
-              onRecipeCreated={list.reload}
-              triggerClassName="pantry-button-primary"
-              triggerLabel="+ Import recipe"
-            />
-            <CreateRecipeDialog
-              onRecipeCreated={list.reload}
-              triggerClassName="pantry-button-secondary"
-              triggerLabel="Add manually"
+      <div className="pantry-page-content space-y-4 pb-2">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1 sm:max-w-md">
+            <label className="sr-only" htmlFor="recipe-search">
+              Search your recipes
+            </label>
+            <input
+              className="h-12 w-full rounded-full border border-[#cfc9ba] bg-white px-5 text-sm font-semibold text-[#1c2c24] outline-none placeholder:text-[#69766c] focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/20"
+              id="recipe-search"
+              onChange={handleSearchChange}
+              placeholder="Search Recipes"
+              type="search"
+              value={searchQuery}
             />
           </div>
-        ) : null}
-      </header>
-
-      <div className="pantry-page-content grid gap-4 pb-2 md:grid-cols-[minmax(0,1fr)_minmax(14rem,22rem)] md:items-end">
-        {recipes !== null && !isLibraryEmpty ? <div aria-label="Recipe view" className="flex gap-2 md:col-span-2" role="group">
-          <button aria-label="List view" aria-pressed={!compactView} className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${!compactView ? "border-[#35644f] bg-[#e8f1e9] text-[#285843]" : "border-[#ded9cf] bg-white text-[#35644f] hover:bg-[#edf3ed]"}`} onClick={() => setCompactView(false)} title="List view" type="button">
-            <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-          </button>
-          <button aria-label="Grid view" aria-pressed={compactView} className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${compactView ? "border-[#35644f] bg-[#e8f1e9] text-[#285843]" : "border-[#ded9cf] bg-white text-[#35644f] hover:bg-[#edf3ed]"}`} onClick={() => setCompactView(true)} title="Grid view" type="button">
-            <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect height="7" rx="1" width="7" x="3" y="3" /><rect height="7" rx="1" width="7" x="14" y="3" /><rect height="7" rx="1" width="7" x="3" y="14" /><rect height="7" rx="1" width="7" x="14" y="14" /></svg>
-          </button>
-        </div> : null}
-        <div aria-label="Filter recipes" className="flex flex-wrap gap-1" role="group">
-          {(["all", ...recipeMealTypes, "favorites"] as const).map((filter) => (
-            <button aria-pressed={mealFilter === filter} className={`rounded-lg px-3 py-2 text-xs font-bold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${mealFilter === filter ? "bg-[#e8f1e9] text-[#244a38]" : "text-[#69736b] hover:bg-[#f0eee8]"}`} key={filter} onClick={() => setMealFilter(filter)} type="button">{filter === "all" ? "All recipes" : filter}</button>
-          ))}
-          <button
-            aria-pressed={readyOnly}
-            className={`rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${readyOnly ? "bg-[#e8f1e9] text-[#244a38]" : "text-[#69736b] hover:bg-[#f0eee8]"}`}
-            onClick={() => setReadyOnly((current) => !current)}
-            type="button"
-          >
-            Ready to cook
-          </button>
+          {recipes !== null && !isLibraryEmpty ? <div aria-label="Recipe view" className="ml-auto flex gap-1" role="group">
+            <button aria-label="Grid view" aria-pressed={compactView} className={`flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${compactView ? "bg-[#1d4435] text-[#fff4df]" : "text-[#35644f] hover:bg-[#edf3ed]"}`} onClick={() => setCompactView(true)} title="Grid view" type="button">
+              <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect height="7" rx="1" width="7" x="3" y="3" /><rect height="7" rx="1" width="7" x="14" y="3" /><rect height="7" rx="1" width="7" x="3" y="14" /><rect height="7" rx="1" width="7" x="14" y="14" /></svg>
+            </button>
+            <button aria-label="List view" aria-pressed={!compactView} className={`flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] ${!compactView ? "bg-[#1d4435] text-[#fff4df]" : "text-[#35644f] hover:bg-[#edf3ed]"}`} onClick={() => setCompactView(false)} title="List view" type="button">
+              <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+          </div> : null}
         </div>
-        <div>
-          <label className="sr-only" htmlFor="recipe-search">
-            Search your recipes
-          </label>
-          <input
-            className="h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
-            id="recipe-search"
-            onChange={handleSearchChange}
-            placeholder="Search Recipes"
-            type="search"
-            value={searchQuery}
-          />
+        {/* On a phone the filters are one sideways-scrolling row. */}
+        <div aria-label="Filter recipes" className="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group">
+          {(["all", ...recipeMealTypes, "favorites"] as const).map((filter) => (
+            <button aria-pressed={mealFilter === filter} className={`${filterChip} capitalize ${mealFilter === filter ? chipOn : chipOff}`} key={filter} onClick={() => setMealFilter(filter)} type="button">{filter === "all" ? "All recipes" : filter}</button>
+          ))}
+          <button aria-pressed={readyOnly} className={`${filterChip} ${readyOnly ? "border-[#ecc068] bg-[#ecc068] text-[#1c2c24]" : chipOff}`} onClick={() => setReadyOnly((current) => !current)} type="button">Ready to cook</button>
         </div>
       </div>
 

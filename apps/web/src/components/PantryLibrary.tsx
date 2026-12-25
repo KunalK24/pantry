@@ -2,6 +2,7 @@
 
 import { clientFetch } from "@/lib/client-cache";
 
+import { shelfArt } from "@pantry/shared/food-art";
 import { isPantryPage, pantryLocations, type PantryItem, type PantryPage } from "@pantry/shared/pantry";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -9,6 +10,7 @@ import ActionIcon from "@/components/ActionIcon";
 import CreatePantryItemDialog from "@/components/CreatePantryItemDialog";
 import EditPantryItemDialog from "@/components/EditPantryItemDialog";
 import LoadMore from "@/components/LoadMore";
+import { EmptyShelf, Plank, ScaledFoodRow } from "@/components/Shelf";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePagedList } from "@/hooks/usePagedList";
 import { formatPantryItemDescription } from "@/lib/pantry-item-display";
@@ -163,12 +165,12 @@ export default function PantryLibrary({
   return (
     <>
       <div className="grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-        <aside aria-label="Pantry filters" className="min-w-0 rounded-[1.5rem] border border-[#e2e4da] bg-white p-4 shadow-[0_12px_32px_rgba(36,52,43,0.04)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+        <aside aria-label="Pantry filters" className="min-w-0 rounded-[1.75rem] border border-[#e5e1d8] bg-white p-4 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
           <label className="sr-only text-xs font-bold uppercase tracking-[0.16em] text-[#69766c] lg:not-sr-only" htmlFor="pantry-search">
             Search pantry
           </label>
           <input
-            className="h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-base font-semibold sm:text-sm lg:mt-3 text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
+            className="h-12 w-full rounded-full border border-[#cfc9ba] bg-white px-5 text-base font-semibold sm:text-sm lg:mt-3 text-[#1c2c24] outline-none placeholder:text-[#69766c] focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/20"
             id="pantry-search"
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Find Ingredients"
@@ -183,13 +185,13 @@ export default function PantryLibrary({
               {["", ...pantryLocations].map((pantryLocation) => (
                 <button
                   aria-pressed={selectedLocation === pantryLocation}
-                  className={`flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-full px-4 py-2 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] lg:w-full lg:rounded-xl lg:px-3 lg:whitespace-normal ${selectedLocation === pantryLocation ? "bg-[#e8f0e8] font-bold text-[#294e3e]" : "bg-[#f5f6f1] text-[#526258] hover:bg-[#edeee6] lg:bg-transparent lg:hover:bg-[#f5f6f1]"}`}
+                  className={`flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-full px-4 py-2 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] lg:w-full lg:px-4 lg:whitespace-normal ${selectedLocation === pantryLocation ? "bg-[#1d4435] font-bold text-[#fff4df]" : "bg-[#f5f6f1] text-[#526258] hover:bg-[#edeee6] lg:bg-transparent lg:hover:bg-[#f5f6f1]"}`}
                   key={pantryLocation}
                   onClick={() => setSelectedLocation(pantryLocation)}
                   type="button"
                 >
                   <span className="min-w-0">{pantryLocation || "All items"}</span>
-                  <span className="shrink-0 text-xs text-[#7f8d81]">
+                  <span className={`shrink-0 text-xs ${selectedLocation === pantryLocation ? "" : "text-[#69766c]"}`}>
                     {pantryLocation ? latest.counts.byLocation[pantryLocation] ?? 0 : latest.counts.total}
                   </span>
                 </button>
@@ -203,7 +205,7 @@ export default function PantryLibrary({
             </h2>
             <button
               aria-pressed={selectedExpiration === "expired"}
-              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#f0dcd5] px-3 py-2 text-left text-sm font-semibold text-[#9b4f40] transition-colors hover:bg-red-50 lg:mt-3 lg:border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] ${selectedExpiration === "expired" ? "bg-red-50" : ""}`}
+              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-full border border-[#f0dcd5] px-4 py-2 text-left text-sm font-semibold text-[#9b4f40] transition-colors hover:bg-red-50 lg:mt-3 lg:border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b4f40] ${selectedExpiration === "expired" ? "bg-red-50" : ""}`}
               onClick={() => setSelectedExpiration((current) => current === "expired" ? null : "expired")}
               type="button"
             >
@@ -212,7 +214,7 @@ export default function PantryLibrary({
             </button>
             <button
               aria-pressed={selectedExpiration === "soon"}
-              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#f0e3cb] px-3 py-2 text-left text-sm font-semibold text-[#71502b] transition-colors hover:bg-[#fff7e9] lg:mt-1 lg:border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#71502b] ${selectedExpiration === "soon" ? "bg-[#fff7e9]" : ""}`}
+              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-full border border-[#f0e3cb] px-4 py-2 text-left text-sm font-semibold text-[#71502b] transition-colors hover:bg-[#fff7e9] lg:mt-1 lg:border-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#71502b] ${selectedExpiration === "soon" ? "bg-[#fff7e9]" : ""}`}
               onClick={() => setSelectedExpiration((current) => current === "soon" ? null : "soon")}
               type="button"
             >
@@ -231,14 +233,11 @@ export default function PantryLibrary({
             </p>
           ) : null}
           {latest.counts.total === 0 ? (
-            <div className="space-y-4 border-y border-dashed border-[#d8d3c8] py-8 text-center">
-              <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
-                Your pantry is ready.
-              </h2>
-              <p className="mx-auto max-w-md text-sm leading-6 text-[#6f7a71]">
+            <EmptyShelf foods={["beans", "oil", "pasta"]} title="Your pantry is ready.">
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7a71]">
                 Your pantry is empty. Add an ingredient you have on hand or import a photo of your groceries.
               </p>
-              <div className="flex flex-wrap justify-center gap-3">
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
                 <CreatePantryItemDialog
                   onPantryItemCreated={() => {
                     reload();
@@ -247,7 +246,7 @@ export default function PantryLibrary({
                 />
                 {onImportRequested && (
                   <button
-                    className="min-h-11 rounded-xl border border-[#35644f] bg-white px-5 py-3 text-sm font-bold text-[#35644f] hover:bg-[#edf3ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+                    className="pantry-button-secondary"
                     onClick={onImportRequested}
                     type="button"
                   >
@@ -255,20 +254,25 @@ export default function PantryLibrary({
                   </button>
                 )}
               </div>
-            </div>
+            </EmptyShelf>
           ) : items.length === 0 && !list.isRefreshing ? (
-            <div className="border-y border-dashed border-[#d8d3c8] py-8 text-center">
-              <p className="text-sm text-[#6f7a71]">No pantry items match these filters.</p>
+            <EmptyShelf foods={["jar"]} title="Nothing on this shelf">
+              <p className="mt-2 text-sm text-[#69766c]">No pantry items match these filters.</p>
               <button className="mt-3 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setSelectedLocation(""); setSelectedExpiration(null); }} type="button">Clear filters</button>
-            </div>
+            </EmptyShelf>
           ) : (
             <div aria-busy={list.isRefreshing} className="space-y-7">
-              {groupedItems.map(([location, groupItems]) => <section key={location}>
-                <div className="mb-3 flex items-baseline justify-between border-b border-[#e5e1d8] pb-2">
-                  <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">{location || "No location"}</h2>
-                  <span className="text-xs font-semibold text-[#78837b]">{latest.matchesByLocation[location] ?? groupItems.length} {(latest.matchesByLocation[location] ?? groupItems.length) === 1 ? "item" : "items"}</span>
+              {groupedItems.map(([location, groupItems]) => <section className="overflow-hidden rounded-[1.75rem] border border-[#e5e1d8] bg-white" key={location}>
+                {/* What stands on each shelf is what is really there. */}
+                <div className="flex items-end justify-between gap-4 bg-[#f4ead0] pl-5 pr-4 pt-4 sm:pl-6 sm:pr-6">
+                  <div className="shrink-0 pb-4">
+                    <h2 className="[font-family:Georgia,serif] text-2xl font-bold tracking-[-0.02em] text-[#1c2c24]">{location || "No location"}</h2>
+                    <p className="mt-0.5 text-sm font-semibold text-[#5b5338]">{latest.matchesByLocation[location] ?? groupItems.length} {(latest.matchesByLocation[location] ?? groupItems.length) === 1 ? "item" : "items"}</p>
+                  </div>
+                  <ScaledFoodRow className="h-16 min-w-0 justify-end gap-2 sm:h-20 sm:gap-3" foods={shelfArt(groupItems.map((item) => item.name), 6)} settle />
                 </div>
-                <ul className="space-y-2 sm:space-y-3">
+                <Plank slim />
+                <ul className="divide-y divide-[#ebe7dd]">
               {groupItems.map((item) => {
                 const isExpired = item.expiresOn !== null && item.expiresOn < todayKey;
                 const isExpiringSoon = item.expiresOn !== null &&
@@ -276,19 +280,20 @@ export default function PantryLibrary({
                   item.expiresOn <= expiringSoonEndKey;
 
                 return (
-                  <li className="min-w-0 overflow-hidden rounded-2xl border border-[#e5e1d8] bg-white shadow-[0_4px_16px_rgba(36,52,43,0.03)]" key={item.id}>
-                    <div className="flex items-center justify-between gap-2 py-2.5 pl-4 pr-2 sm:gap-3 sm:py-2 sm:pr-4">
+                  <li className="min-w-0 transition-colors hover:bg-[#fbfaf6]" key={item.id}>
+                    <div className="flex items-center justify-between gap-2 py-2 pl-4 pr-2 sm:gap-3 sm:py-1.5 sm:pl-6 sm:pr-4">
+                      <ScaledFoodRow className="h-8 w-9 shrink-0 justify-center" foods={shelfArt([item.name], 1)} />
                       <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-                      <h2 className="w-full min-w-0 flex-1 [font-family:Georgia,serif] text-lg font-bold leading-tight text-[#24342b]">
+                      <h3 className="w-full min-w-0 flex-1 text-base font-semibold leading-tight text-[#1c2c24]">
                         <button
-                          className="block max-w-full rounded-md text-left [overflow-wrap:anywhere] transition-colors hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f]"
+                          className="block max-w-full rounded-md text-left max-sm:-my-2 max-sm:py-2 [overflow-wrap:anywhere] transition-colors hover:text-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35644f]"
                           onClick={() => setEditingItem(item)}
                           type="button"
                         >
                           {formatPantryItemDescription(item)}
                         </button>
-                      </h2>
-                      {item.expiresOn ? <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${isExpired ? "bg-[#f8ebe5] text-[#9b4f40]" : isExpiringSoon ? "bg-[#fff1d8] text-[#946326]" : "bg-[#f1f3ed] text-[#69766c]"}`}>
+                      </h3>
+                      {item.expiresOn ? <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${isExpired ? "bg-[#a04d38] text-white" : isExpiringSoon ? "bg-[#ecc068] text-[#1c2c24]" : "bg-[#f1f3ed] text-[#69766c]"}`}>
                         {isExpired ? "Expired" : "Expires"} {expirationLabel(item.expiresOn)}
                       </span> : null}
                       </div>

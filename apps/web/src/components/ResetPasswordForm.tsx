@@ -53,7 +53,7 @@ export default function ResetPasswordForm() {
 
   return (
     <div className="space-y-6">
-      <h1 className="[font-family:Georgia,serif] text-3xl font-bold">Choose a new password</h1>
+      <h1 className="[font-family:Georgia,serif] text-4xl font-bold leading-none tracking-[-0.03em]">Choose a new password</h1>
       {isDone ? (
         <>
           <p className="text-sm leading-6 text-[#4e5c52]" role="status">

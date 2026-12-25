@@ -140,7 +140,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Groceries" actions={list ? <>
+      <ScreenHeader tone="groceries" foods={["greens", "bread"]} title="Groceries" actions={list ? <>
         <HeaderButton icon={{ ios: "ellipsis", android: "more_horiz", web: "more_horiz" }} label="More list actions" disabled={disabled} onPress={showMoreMenu} />
         <HeaderButton icon={{ ios: "plus", android: "add", web: "add" }} label="Add to list" primary disabled={disabled} onPress={showAddMenu} />
       </> : undefined}>
@@ -265,17 +265,17 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  content: { gap: 14, paddingHorizontal: 20, paddingTop: 4 },
+  content: { gap: 16, paddingHorizontal: 20, paddingTop: 14 },
   pressed: { opacity: 0.6 },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
-  handoff: { backgroundColor: colors.surface, borderRadius: 16, gap: 8, padding: 16 },
+  handoff: { backgroundColor: colors.warningSoft, borderRadius: 24, gap: 8, padding: 16 },
   handoffTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700" },
   handoffActions: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 4 },
-  handoffPrimary: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 12, justifyContent: "center", minHeight: 44, paddingHorizontal: 18 },
+  handoffPrimary: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 22, justifyContent: "center", minHeight: 44, paddingHorizontal: 18 },
   handoffPrimaryText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   handoffLater: { justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
   handoffLaterText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  listsCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 8, padding: 16 },
+  listsCard: { backgroundColor: colors.surface, borderRadius: 24, gap: 8, padding: 16 },
   listRow: { alignItems: "center", borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: "row", minHeight: 48 },
   listName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16 },
   sheet: { backgroundColor: colors.background, flex: 1, paddingTop: 8 },

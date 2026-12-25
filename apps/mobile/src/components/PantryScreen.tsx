@@ -1,3 +1,4 @@
+import { foodArtFor, shelfArt, unknownFoodArt } from "@pantry/shared/food-art";
 import { isPantryItem, isPantryPage, pantryLocations, type PantryItem, type PantryPage } from "@pantry/shared/pantry";
 import { useRef, useState } from "react";
 import { SymbolView } from "expo-symbols";
@@ -12,6 +13,7 @@ import { useTabBarSpace } from "@/components/FloatingTabBar";
 import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
 import { SheetHeader } from "@/components/ui/form";
 import SwipeRow from "@/components/ui/SwipeRow";
+import { EmptyShelf, FoodIcon, FoodRow, Plank } from "@/components/Shelf";
 import SearchField from "@/components/SearchField";
 import { ActiveFilters, FilterButton, FilterChip, FilterGroup, FilterSheet, filterStyles } from "@/components/ui/filters";
 import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
@@ -149,7 +151,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
         refreshing={loading && !list.isStale}
         onEndReached={() => { void list.loadMore(); }}
         onEndReachedThreshold={1}
-        ListFooterComponent={list.loadingMore ? <ActivityIndicator accessibilityLabel="Loading more pantry items" color="#35644f" /> : undefined}
+        ListFooterComponent={list.loadingMore ? <ActivityIndicator accessibilityLabel="Loading more pantry items" color={colors.primary} /> : undefined}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <View style={styles.header}>
@@ -167,15 +169,20 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           </View>
         }
-        ListEmptyComponent={!loading && !error ? <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>{counts?.total === 0 ? "Your pantry is empty" : "Nothing here"}</Text>
-          <Text style={styles.emptyBody}>{counts?.total === 0 ? "Tap + to add an item or snap a photo of your groceries." : "Try a different search or filter."}</Text>
-        </View> : undefined}
-        renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
-        renderItem={({ item }) => {
+        ListEmptyComponent={!loading && !error ? <EmptyShelf foods={["jar", "beans", "oil"]}
+          title={counts?.total === 0 ? "Your pantry is empty" : "Nothing here"}
+          body={counts?.total === 0 ? "Tap + to add an item or snap a photo of your groceries." : "Try a different search or filter."} /> : undefined}
+        renderSectionHeader={({ section }) => <View style={styles.shelf}>
+          <View style={styles.shelfWall}>
+            <Text accessibilityRole="header" numberOfLines={2} style={styles.shelfTitle}>{section.title}</Text>
+            <FoodRow foods={shelfArt(section.data.map(({ name }) => name), 5)} height={50} width={190} />
+          </View>
+          <Plank thickness={8} />
+        </View>}
+        renderItem={({ item, index, section }) => {
           const expired = item.expiresOn !== null && item.expiresOn < todayKey;
           const soon = item.expiresOn !== null && item.expiresOn <= cutoffKey;
-          return <SwipeRow disabled={itemBusy} style={styles.itemFrame}
+          return <SwipeRow disabled={itemBusy} style={[styles.itemFrame, index > 0 && styles.itemDivider, index === section.data.length - 1 && styles.itemLast]}
             actions={[{ label: "Delete", icon: { ios: "trash", android: "delete", web: "delete" }, onPress: () => confirmDelete(item) }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={formatPantryItemDescription(item)}
             accessibilityHint="Opens the item to edit. Swipe left to delete, or touch and hold for more options."
@@ -183,6 +190,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
             onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === "delete") confirmDelete(item); }}
             disabled={itemBusy} onLongPress={() => openItemMenu(item)} onPress={() => openEdit(item)}
             style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}>
+            <FoodIcon food={foodArtFor(item.name) ?? unknownFoodArt} />
             <Text style={styles.itemName} numberOfLines={2}>{formatPantryItemDescription(item)}</Text>
             {deletingId === item.id ? <ActivityIndicator color={colors.danger} size="small" /> :
               soon && item.expiresOn ? <Text style={[styles.itemExpiry, expired ? styles.expired : styles.expiringSoon]}>
@@ -262,25 +270,26 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 4 },
+  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 16 },
   header: { gap: 10, marginBottom: 4 },
   notice: { color: colors.primary, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   error: { color: colors.danger, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  empty: { alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 48 },
-  emptyTitle: { color: colors.text, fontFamily: serifFont, fontSize: 20, fontWeight: "700" },
-  emptyBody: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, textAlign: "center" },
-  sectionTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
+  shelf: { backgroundColor: colors.mustardSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: 18, overflow: "hidden" },
+  shelfWall: { alignItems: "flex-end", flexDirection: "row", gap: 12, justifyContent: "space-between", minHeight: 66, paddingHorizontal: 16, paddingTop: 14 },
+  shelfTitle: { color: colors.text, flex: 1, fontFamily: serifFont, fontSize: 23, fontWeight: "700", letterSpacing: -0.5, paddingBottom: 10 },
   // The swipe frame clips to the card's shape so the Delete button stays inside it.
-  itemFrame: { borderRadius: 16, marginBottom: 8 },
+  itemFrame: { borderColor: colors.border, borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
+  itemDivider: { borderTopWidth: StyleSheet.hairlineWidth },
+  itemLast: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24, borderBottomWidth: StyleSheet.hairlineWidth },
   item: {
-    alignItems: "center", backgroundColor: colors.surface, flexDirection: "row", gap: 10, minHeight: 56,
-    paddingHorizontal: 16, paddingVertical: 12,
+    alignItems: "center", backgroundColor: colors.surface, flexDirection: "row", gap: 12, minHeight: 56,
+    paddingHorizontal: 16, paddingVertical: 10,
   },
   itemPressed: { opacity: 0.7 },
   itemName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, lineHeight: 21 },
-  itemExpiry: { borderRadius: 6, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 7, paddingVertical: 3 },
-  expired: { backgroundColor: colors.dangerSoft, color: "#9b4f40" },
-  expiringSoon: { backgroundColor: colors.warningSoft, color: colors.warning },
+  itemExpiry: { borderRadius: 10, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3 },
+  expired: { backgroundColor: colors.accent, color: "#ffffff" },
+  expiringSoon: { backgroundColor: colors.mustard, color: colors.text },
   sheet: { backgroundColor: colors.background, flex: 1, paddingTop: 8 },
   sheetContent: { gap: 12, padding: 16, paddingBottom: 40 },
 });

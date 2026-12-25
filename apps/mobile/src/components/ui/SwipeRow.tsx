@@ -34,6 +34,7 @@ export default function SwipeRow({ actions, disabled = false, style, children }:
     overshootRight={false}
     rightThreshold={actionWidth / 2}
     containerStyle={[styles.container, style]}
+    childrenContainerStyle={styles.content}
     renderRightActions={() => <View style={[styles.actions, { width: actionWidth * actions.length }]}>
       {actions.map((action) => <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label}
         onPress={() => { ref.current?.close(); action.onPress(); }}
@@ -49,6 +50,8 @@ export default function SwipeRow({ actions, disabled = false, style, children }:
 
 const styles = StyleSheet.create({
   container: { overflow: "hidden" },
+  // Solid, because the actions always sit behind the row: a row that fades while pressed would show them.
+  content: { backgroundColor: colors.surface },
   actions: { flexDirection: "row" },
   action: { alignItems: "center", flex: 1, gap: 3, justifyContent: "center" },
   danger: { backgroundColor: colors.danger },

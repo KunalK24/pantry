@@ -12,10 +12,13 @@ type RecipeCardProps = {
   ingredientCount?: number;
   description?: string | null;
   availability?: string | null;
+  /** Everything is on hand, so the availability stands out. */
+  isReady?: boolean;
   actions?: ReactNode;
-  /** Puts the actions under the text instead of beside it, leaving more room for the name. */
+  /** Puts the actions on their own row under the text. */
   actionsBelow?: boolean;
   headingLevel?: "h2" | "h3";
+  /** A tall card with the cover on top, for grids. */
   compact?: boolean;
 };
 
@@ -28,6 +31,7 @@ export default function RecipeCard({
   ingredientCount,
   description,
   availability,
+  isReady = false,
   actions,
   actionsBelow = false,
   headingLevel = "h3",
@@ -36,24 +40,26 @@ export default function RecipeCard({
   const Heading = headingLevel;
 
   return (
-    <article className={`relative grid h-full rounded-2xl border border-[#e5e1d8] bg-white shadow-[0_4px_16px_rgba(36,52,43,0.03)] transition-colors hover:border-[#a8c4aa] focus-within:border-[#35644f] ${compact ? "grid-cols-1 gap-4 px-5 py-6" : "grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-4 gap-y-3 p-4 md:grid-cols-[10rem_minmax(0,1fr)_auto] md:items-center md:gap-6 md:px-5 md:py-6"}`}>
-      <RecipeThumbnail className={compact ? "aspect-[4/3] w-full" : "aspect-square w-full md:aspect-[4/3] md:w-40"} id={id} imageUrl={imageUrl} name={name} />
-      <div className="min-w-0">
-        <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs md:mb-2">
-          {label ? <span className="text-[0.825rem] font-bold uppercase tracking-[0.08em] text-[#c5745a] md:tracking-[0.12em]">{label}</span> : null}
-          {timeMinutes !== null ? <span className="text-[0.825rem] font-semibold text-[#78837b]">◷ {timeMinutes} min</span> : null}
-          {ingredientCount !== undefined ? <span className="text-[0.825rem] font-semibold text-[#78837b]">{ingredientCount} {ingredientCount === 1 ? "ingredient" : "ingredients"}</span> : null}
+    <article className={`group relative h-full overflow-hidden rounded-[1.5rem] border border-[#e5e1d8] bg-white transition-shadow hover:shadow-[0_14px_34px_rgba(28,44,36,0.13)] focus-within:border-[#35644f] ${compact ? "flex flex-col" : "grid grid-cols-[6.5rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)]"}`}>
+      <RecipeThumbnail className={compact ? "aspect-[4/3] w-full rounded-none!" : "h-full min-h-32 w-full rounded-none!"} id={id} imageUrl={imageUrl} name={name} />
+      <div className={`flex min-w-0 flex-1 flex-col ${compact ? "p-3.5 sm:p-5" : "p-4 sm:p-5"}`}>
+        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.825rem] font-semibold text-[#69766c]">
+          {label ? <span className="font-bold capitalize text-[#a04d38]">{label}</span> : null}
+          {timeMinutes !== null ? <span>{timeMinutes} min</span> : null}
+          {ingredientCount !== undefined ? <span className={compact ? "max-sm:hidden" : undefined}>{ingredientCount} {ingredientCount === 1 ? "ingredient" : "ingredients"}</span> : null}
         </div>
-        <Heading className={`[font-family:Georgia,serif] ${compact ? "text-[1.35rem]" : "text-lg"} font-bold leading-tight text-[#24342b] md:text-[1.5rem]`}>
-          <Link className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[#35644f]" href={`/recipes/${id}`}>
+        <Heading className="[font-family:Georgia,serif] text-lg font-bold leading-tight tracking-[-0.02em] text-[#1c2c24] sm:text-[1.5rem]">
+          <Link className="underline-offset-4 after:absolute after:inset-0 after:rounded-[1.5rem] group-hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#35644f]" href={`/recipes/${id}`}>
             {name}
           </Link>
         </Heading>
-        {description ? <p className="mt-1 line-clamp-2 text-sm leading-6 md:mt-2 text-[#7b857d]">{description}</p> : null}
-        {availability ? <p className="mt-1.5 text-sm font-bold text-[#285843] md:mt-3">{availability}</p> : null}
-        {actions && actionsBelow ? <div className="relative z-10 mt-3 md:mt-4">{actions}</div> : null}
+        {description ? <p className={`mt-1.5 line-clamp-2 text-sm leading-6 text-[#69766c] ${compact ? "max-sm:hidden" : ""}`}>{description}</p> : null}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+          {availability ? <p className={`text-sm font-bold ${isReady ? "rounded-full bg-[#ecc068] px-3 py-1 text-[#1c2c24]" : "text-[#35644f]"}`}>{availability}</p> : null}
+          {actions && !actionsBelow ? <div className="relative z-10 -my-1 -mr-2 ml-auto flex items-center max-sm:-ml-2">{actions}</div> : null}
+        </div>
+        {actions && actionsBelow ? <div className="relative z-10 mt-3">{actions}</div> : null}
       </div>
-      {actions && !actionsBelow ? <div className={`relative z-10 flex flex-wrap items-center gap-2 md:justify-end ${compact ? "" : "col-start-2 -my-1 -ml-2.5 md:col-start-auto md:my-0 md:ml-0"}`}>{actions}</div> : null}
     </article>
   );
 }

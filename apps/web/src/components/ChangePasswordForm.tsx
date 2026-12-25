@@ -65,7 +65,7 @@ export default function ChangePasswordForm() {
         <button className="pantry-button-primary" disabled={isSubmitting} type="submit">
           {isSubmitting ? "Saving..." : "Change password"}
         </button>
-        <Link className="text-sm font-bold text-[#35644f] underline-offset-4 hover:underline" href="/forgot-password">
+        <Link className="text-sm font-bold text-[#35644f] max-sm:py-2 underline-offset-4 hover:underline" href="/forgot-password">
           Forgot your password?
         </Link>
       </div>

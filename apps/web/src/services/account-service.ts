@@ -156,3 +156,12 @@ export async function deleteAccount(userId: string, password: string) {
     await tx.approvedEmail.deleteMany({ where: { email } });
   }, { timeout: 30_000 });
 }
+
+/** How much this account has saved, for its own Account page. */
+export async function getKitchenCounts(userId: string) {
+  const [recipes, pantryItems] = await Promise.all([
+    prisma.recipe.count({ where: { userId } }),
+    prisma.pantryItem.count({ where: { userId } }),
+  ]);
+  return { recipes, pantryItems };
+}

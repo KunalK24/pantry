@@ -1,0 +1,32 @@
+/* Food settles onto the shelf once, and gives a small wobble under the pointer. */
+.shelfRow > *,
+.shelfRow > * > g { transform-origin: 50% 100%; }
+.shelfRow > * > g { transform-box: fill-box; }
+/* An svg hides anything outside its box, which would cut the edges off a drawing as it tilts. */
+.shelfRow > * { overflow: visible; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .settle > * { animation: settle 700ms cubic-bezier(0.3, 1.45, 0.5, 1) backwards; }
+  .settle > :nth-child(2) { animation-delay: 80ms; }
+  .settle > :nth-child(3) { animation-delay: 160ms; }
+  .settle > :nth-child(4) { animation-delay: 240ms; }
+  .settle > :nth-child(5) { animation-delay: 320ms; }
+  .settle > :nth-child(n + 6) { animation-delay: 400ms; }
+  /* On the inner group: replacing the svg's own animation would replay the drop when the pointer leaves. */
+  .shelfRow > *:hover > g { animation: wobble 500ms ease-in-out; }
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: translateY(-3.5rem) rotate(-5deg); }
+}
+
+/* Rocks from one bottom corner to the other, as a jar would. Pivoting on the middle would push a corner through the shelf.
+   The corner changes only while the food stands straight, so the switch cannot be seen. */
+@keyframes wobble {
+  0%, 44% { transform: none; transform-origin: 0 100%; }
+  22% { transform: rotate(-5deg); transform-origin: 0 100%; }
+  44.01%, 76% { transform: none; transform-origin: 100% 100%; }
+  60% { transform: rotate(4deg); transform-origin: 100% 100%; }
+  76.01%, 100% { transform: none; transform-origin: 0 100%; }
+  88% { transform: rotate(-1.5deg); transform-origin: 0 100%; }
+}

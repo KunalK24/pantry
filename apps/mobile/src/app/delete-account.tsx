@@ -30,7 +30,7 @@ export default function DeleteAccountScreen() {
   return (
     <AccountForm
       description={`This permanently deletes ${session.user.email} and all its recipes, pantry items, meal plans, and grocery lists. It can’t be undone.`}
-      onBack={() => router.canGoBack() ? router.back() : router.replace("/settings")}
+      onBack={() => router.canGoBack() ? router.back() : router.replace("/account")}
       title="Delete your account?"
     >
       <AccountFields><AccountField

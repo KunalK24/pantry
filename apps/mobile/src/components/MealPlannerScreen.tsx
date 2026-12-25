@@ -154,7 +154,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   const unassigned = dayMeals.filter((meal) => meal.mealSlot === null);
 
   return <View style={styles.screen}>
-    <ScreenHeader title="Planner">
+    <ScreenHeader tone="planner" foods={["pot", "milk"]} title="Planner">
       <PlannerWeekBar weekStart={weekStart} isThisWeek={isThisWeek} todayOffset={todayOffset} selectedDay={selectedDay} counts={counts}
         disabled={status === "saving"} onSelectDay={setSelectedDay}
         onChangeWeek={(amount) => void changeWeek(shiftCalendarDate(weekStart, amount * 7))}
@@ -210,9 +210,6 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
         </View> : null}
 
         {meals.length > 0 ? <View style={styles.shop}>
-          <View style={styles.shopIcon}>
-            <SymbolView name={{ ios: "cart.fill", android: "shopping_cart", web: "shopping_cart" }} tintColor={colors.primary} size={18} />
-          </View>
           <View style={styles.grow}>
             <Text style={styles.shopTitle}>Shop for this week</Text>
             <Text style={styles.muted}>{meals.length} {meals.length === 1 ? "meal" : "meals"} planned for {weekRange(weekStart)}</Text>
@@ -243,34 +240,33 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
 }
 
 const card = {
-  backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden",
+  backgroundColor: colors.surface, borderRadius: 20, overflow: "hidden",
   shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
 } as const;
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  content: { gap: 16, paddingHorizontal: 20, paddingTop: 6 },
+  content: { gap: 16, paddingHorizontal: 20, paddingTop: 16 },
   grow: { flex: 1, gap: 2 },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 19 },
   link: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   pressed: { opacity: 0.6 },
   dimmed: { opacity: 0.5 },
   notice: { gap: 8 },
-  quick: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 16, flexDirection: "row", gap: 12, padding: 14 },
+  quick: { alignItems: "center", backgroundColor: colors.warningSoft, borderRadius: 20, flexDirection: "row", gap: 12, padding: 14 },
   quickTitle: { color: colors.text, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   dayHeader: { alignItems: "baseline", flexDirection: "row", justifyContent: "space-between" },
-  dayTitle: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
+  dayTitle: { color: colors.text, fontFamily: serifFont, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
   status: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
   slot: { gap: 6 },
-  slotTitle: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  slotTitle: { color: colors.plum, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   card,
   divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
   addRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 46, paddingHorizontal: 14 },
   addText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   planHere: { color: colors.accent },
-  shop: { ...card, alignItems: "center", flexDirection: "row", gap: 12, marginTop: 4, padding: 14 },
-  shopIcon: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, height: 40, justifyContent: "center", width: 40 },
-  shopTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  shop: { alignItems: "center", backgroundColor: colors.sage, borderRadius: 24, flexDirection: "row", gap: 12, marginTop: 4, padding: 16 },
+  shopTitle: { color: colors.text, fontFamily: serifFont, fontSize: 18, fontWeight: "700" },
   shopButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 18, justifyContent: "center", minHeight: 36, paddingHorizontal: 14 },
   shopButtonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
 });

@@ -71,7 +71,7 @@ export default function CookedMealAction({ recipeId, recipeName, plannedMeal = n
 const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 34 },
   cook: {
-    alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 17, flexDirection: "row", gap: 6, justifyContent: "center", minHeight: 34, paddingHorizontal: 12,
+    alignItems: "center", backgroundColor: colors.surface, borderColor: "#cfc9ba", borderRadius: 19, borderWidth: 1, flexDirection: "row", gap: 6, justifyContent: "center", minHeight: 38, paddingHorizontal: 16,
   },
   pressed: { opacity: 0.7 },
   cookText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },

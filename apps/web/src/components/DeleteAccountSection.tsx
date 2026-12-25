@@ -50,7 +50,7 @@ export default function DeleteAccountSection() {
 
   return (
     <>
-      <button className="pantry-button-secondary mt-4 text-[#a74336]!" onClick={openDialog} ref={triggerRef} type="button">
+      <button className="pantry-button-secondary text-[#a74336]!" onClick={openDialog} ref={triggerRef} type="button">
         Delete account
       </button>
       <dialog

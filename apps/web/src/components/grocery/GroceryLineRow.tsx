@@ -96,7 +96,7 @@ export default function GroceryLineRow({
             type="button"
           >
             <span className="min-w-0">
-              <span className={`font-semibold ${item.checked ? "text-[#7d887f] line-through" : "text-[#24342b]"}`}>{item.name}</span>
+              <span className={`font-semibold ${item.checked ? "text-[#69766c] line-through" : "text-[#24342b]"}`}>{item.name}</span>
               {line?.pantryCheck && !item.checked ? <span className="block text-sm text-[#69766c] sm:text-base">You have {line.pantryCheck}</span> : null}
             </span>
             <span className={`max-w-[55%] shrink-0 text-right sm:max-w-[65%] ${item.checked || mayBeAtHome ? "text-[#69766c]" : "font-semibold text-[#35644f]"}`}>

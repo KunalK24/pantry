@@ -1,6 +1,7 @@
-import { isHomeResponse, type HomeResponse } from "@pantry/shared/home";
+import { foodArtFor, shelfArt, unknownFoodArt } from "@pantry/shared/food-art";
+import { isHomeResponse, splitExpiring, type HomeResponse } from "@pantry/shared/home";
+import type { PantryItem } from "@pantry/shared/pantry";
 import { router, useFocusEffect } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -10,6 +11,7 @@ import CookedMealAction from "@/components/CookedMealAction";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import RecipeCover from "@/components/RecipeCover";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
+import { FoodRow, Plank } from "@/components/Shelf";
 import { localDateKey } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -29,9 +31,41 @@ function openPlannerDay(day: number) {
 
 function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return <View style={styles.sectionHeader}>
-    <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+    <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} style={[styles.sectionTitle, styles.sectionHeading]}>{title}</Text>
     {action && onAction ? <Pressable accessibilityRole="button" hitSlop={8} onPress={onAction}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}
   </View>;
+}
+
+/** Up to four pantry items on a shelf with their dates. `paired` shelves share a row, so their foods stand together above a list. */
+function ExpiryShelf({ title, items, todayKey, paired, expired = false }: { title: string; items: PantryItem[]; todayKey: string; paired: boolean; expired?: boolean }) {
+  const shown = items.slice(0, 4);
+  const date = (item: PantryItem) => item.expiresOn ? <Text style={[styles.badge, expired ? styles.badgeExpired : styles.badgeSoon]}>
+    {item.expiresOn === todayKey ? "Today" : shortDate(item.expiresOn)}
+  </Text> : null;
+
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${shown.map(({ name }) => name).join(", ")}. Open pantry`} onPress={() => router.navigate("/pantry")}
+    style={({ pressed }) => [styles.expiry, expired && styles.expiredWall, pressed && styles.pressed]}>
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.sectionTitle, styles.expiryTitle]}>{title}</Text>
+    {paired ? <View style={styles.expiryPaired}>
+      <FoodRow foods={shelfArt(shown.map(({ name }) => name), 3)} height={48} width={140} style={styles.expiryFoods} />
+      <Plank thickness={7} />
+      <View style={[styles.expiryList, expired && styles.expiredCopy]}>
+        {shown.map((item) => <View key={item.id} style={styles.expiryLine}>
+          <Text numberOfLines={2} style={styles.expiryLineName}>{item.name}</Text>
+          {date(item)}
+        </View>)}
+      </View>
+    </View> : <View style={styles.expiryItems}>
+      {shown.map((item) => <View key={item.id} style={styles.expiryItem}>
+        <FoodRow foods={[foodArtFor(item.name) ?? unknownFoodArt]} height={52} width={68} style={styles.expiryFood} />
+        <Plank thickness={7} />
+        <View style={[styles.expiryCopy, expired && styles.expiredCopy]}>
+          <Text numberOfLines={1} style={styles.expiryName}>{item.name}</Text>
+          {date(item)}
+        </View>
+      </View>)}
+    </View>}
+  </Pressable>;
 }
 
 export default function HomeScreen({ session }: { session: Session }) {
@@ -67,11 +101,16 @@ export default function HomeScreen({ session }: { session: Session }) {
   }, [clearSession, path, reload, session.token]));
 
   const greeting = now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Good afternoon" : "Good evening";
-  const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(now);
+  const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" }).format(now);
+
+  const { expired, useSoon } = splitExpiring(home?.expiring ?? [], todayKey);
 
   return <View style={styles.screen}>
-    <ScreenHeader title="Your Kitchen" subtitle={`${greeting} · ${dateLabel}`}
-      actions={<HeaderButton icon={{ ios: "gearshape", android: "settings", web: "settings" }} label="Settings" onPress={() => router.push("/settings")} />} />
+    <ScreenHeader tone="home" foods={["tomatoes", "oil", "basil"]} title="Kitchen" subtitle={`${greeting} · ${dateLabel}`}
+      actions={<>
+        <HeaderButton icon={{ ios: "questionmark", android: "question_mark", web: "question_mark" }} label="How to use Pantry" onPress={() => router.push("/guide")} />
+        <HeaderButton icon={{ ios: "person", android: "person", web: "person" }} label="Account" onPress={() => router.push("/account")} />
+      </>} />
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}>
       {error ? <View style={styles.errorCard}>
         <Text accessibilityRole="alert" style={styles.error}>{home ? "Couldn’t refresh your kitchen." : "Couldn’t load your kitchen."}</Text>
@@ -82,7 +121,7 @@ export default function HomeScreen({ session }: { session: Session }) {
         <SectionTitle title="Today" action="Plan" onAction={() => openPlannerDay(todayOffset)} />
         {home === null ? (loading ? <ActivityIndicator accessibilityLabel="Loading today’s meals" color={colors.primary} style={styles.loader} /> : null) :
           home.todayMeals.length === 0 ? <View style={styles.emptyCard}>
-            <SymbolView name={{ ios: "fork.knife", android: "restaurant", web: "restaurant" }} tintColor={colors.primary} size={22} />
+            <FoodRow foods={["bowl"]} height={44} />
             <View style={styles.emptyCopy}>
               <Text style={styles.emptyTitle}>Nothing planned yet</Text>
               <Text style={styles.body}>{home.recipeCount === 0 ? "Import a recipe, then plan when to cook it." : "Pick something to cook today."}</Text>
@@ -103,7 +142,7 @@ export default function HomeScreen({ session }: { session: Session }) {
                   <View style={styles.mealCopy}>
                     <Text style={styles.mealSlot}>{slotLabel(meal.mealSlot)}{recipe.timeMinutes ? ` · ${recipe.timeMinutes} min` : ""}</Text>
                     <Text numberOfLines={2} style={styles.mealName}>{recipe.name}</Text>
-                    {meal.cookedMealId ? null : recipe.availability.isReady ? <Text style={styles.ready}>Everything on hand</Text> :
+                    {meal.cookedMealId ? null : recipe.availability.isReady ? <Text style={styles.ready}>Ready to cook</Text> :
                       recipe.availability.total > 0 ? <Text style={styles.body}>{recipe.availability.available} of {recipe.availability.total} on hand</Text> : null}
                   </View>
                 </Pressable>
@@ -114,62 +153,57 @@ export default function HomeScreen({ session }: { session: Session }) {
           })}
       </View>
 
-      {home && home.expiring.length > 0 ? <View style={styles.section}>
-        <SectionTitle title="Use soon" action="See all" onAction={() => router.navigate("/pantry")} />
-        <View style={styles.group}>
-          {home.expiring.slice(0, 4).map((item, index, shown) => {
-            const expired = item.expiresOn !== null && item.expiresOn < todayKey;
-            return <View key={item.id} style={[styles.groupRow, index === shown.length - 1 && styles.groupRowLast]}>
-              <Text numberOfLines={1} style={styles.groupName}>{item.name}</Text>
-              {item.expiresOn ? <Text style={[styles.badge, expired ? styles.badgeExpired : styles.badgeSoon]}>
-                {expired ? "Expired" : item.expiresOn === todayKey ? "Today" : shortDate(item.expiresOn)}
-              </Text> : null}
-            </View>;
-          })}
-        </View>
+      {useSoon.length + expired.length > 0 ? <View style={styles.expiryRow}>
+        {useSoon.length > 0 ? <ExpiryShelf title="Use soon" items={useSoon} paired={expired.length > 0} todayKey={todayKey} /> : null}
+        {expired.length > 0 ? <ExpiryShelf expired title="Expired" items={expired} paired={useSoon.length > 0} todayKey={todayKey} /> : null}
       </View> : null}
 
       {home && home.recommendations.length > 0 ? <View style={styles.section}>
         <SectionTitle title="Cook from your pantry" action="All recipes" onAction={() => router.navigate("/recipes")} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ideas} style={styles.ideasScroller}>
-          {home.recommendations.map(({ recipe, coveredCount, total }) => 
+          {home.recommendations.map(({ recipe, coveredCount, total }) =>
             <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button" accessibilityLabel={`Open ${recipe.name}, ${coveredCount} of ${total} ingredients on hand`}
               style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
-              <RecipeCover recipe={recipe} token={session.token} style={styles.ideaCover} />
-              <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
-              <Text style={coveredCount === total ? styles.ready : styles.body}>{coveredCount === total ? "Everything on hand" : `${coveredCount} of ${total} on hand`}</Text>
+              <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={session.token} style={styles.ideaCover} /></View>
+              <View style={styles.ideaCopy}>
+                <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
+                <Text style={coveredCount === total ? styles.ready : styles.body}>{coveredCount === total ? "Ready to cook" : `${coveredCount} of ${total} on hand`}</Text>
+              </View>
             </Pressable>)}
         </ScrollView>
       </View> : null}
 
-              <Pressable onPress={() => router.push("/grocery-list")} accessibilityRole="button" style={({ pressed }) => [styles.groceryRow, pressed && styles.pressed]}>
-          <View style={styles.groceryIcon}><SymbolView name={{ ios: "cart.fill", android: "shopping_cart", web: "shopping_cart" }} tintColor={colors.primary} size={18} /></View>
-          <View style={styles.emptyCopy}>
-            <Text style={styles.emptyTitle}>{home?.groceryList ? home.groceryList.name : "Groceries"}</Text>
-            <Text style={styles.body}>{home?.groceryList ? `${home.groceryList.itemCount} ${home.groceryList.itemCount === 1 ? "item" : "items"}` : "Start a shopping list"}</Text>
+      <Pressable onPress={() => router.push("/grocery-list")} accessibilityRole="button" style={({ pressed }) => [styles.groceries, pressed && styles.pressed]}>
+        <View style={styles.groceriesRow}>
+          <View style={styles.groceriesCopy}>
+            <Text numberOfLines={2} style={styles.sectionTitle}>{home?.groceryList ? home.groceryList.name : "Groceries"}</Text>
+            <Text style={styles.panelBody}>{home?.groceryList ? home.groceryList.savedToBuyCount ? `${home.groceryList.savedToBuyCount} to buy` : "Nothing left to buy" : "Start a shopping list"}</Text>
           </View>
-          <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} tintColor="#b4bcb5" size={13} weight="semibold" />
-        </Pressable>
+          <FoodRow foods={["greens", "milk", "apple"]} height={72} width={150} />
+        </View>
+        <Plank thickness={8} />
+      </Pressable>
     </ScrollView>
   </View>;
 }
 
 const card = {
-  backgroundColor: colors.surface, borderRadius: 16, elevation: 1,
+  backgroundColor: colors.surface, borderRadius: 24, elevation: 1,
   shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3,
 } as const;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { gap: 24, paddingHorizontal: 20, paddingTop: 4 },
+  content: { gap: 28, paddingHorizontal: 20, paddingTop: 22 },
   pressed: { opacity: 0.7 },
   loader: { paddingVertical: 20 },
-  section: { gap: 10 },
-  sectionHeader: { alignItems: "baseline", flexDirection: "row", justifyContent: "space-between" },
-  sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
+  section: { gap: 12 },
+  sectionHeader: { alignItems: "baseline", flexDirection: "row", gap: 12, justifyContent: "space-between" },
+  sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
+  sectionHeading: { flexShrink: 1 },
   sectionAction: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   body: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 19 },
-  ready: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  ready: { alignSelf: "flex-start", backgroundColor: colors.mustard, borderRadius: 11, color: colors.text, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 9, paddingVertical: 4 },
   emptyCard: { ...card, alignItems: "center", flexDirection: "row", gap: 12, padding: 14 },
   emptyCopy: { flex: 1, gap: 2 },
   emptyTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
@@ -177,27 +211,40 @@ const styles = StyleSheet.create({
   smallButtonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   mealCard: { ...card, gap: 12, padding: 12 },
   mealMain: { alignItems: "center", flexDirection: "row", gap: 14 },
-  mealCover: { borderRadius: 12, height: 84, width: 84 },
-  mealCopy: { flex: 1, gap: 3, minWidth: 0 },
-  mealSlot: { color: colors.accent, fontFamily: sansFont, fontSize: 12, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  mealCover: { borderRadius: 16, height: 104, width: 104 },
+  mealCopy: { flex: 1, gap: 5, minWidth: 0 },
+  mealSlot: { color: colors.accent, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
   mealName: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", lineHeight: 23 },
-  group: { ...card, overflow: "hidden" },
-  groupRow: {
-    alignItems: "center", borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row", gap: 10, minHeight: 48, paddingHorizontal: 14,
-  },
-  groupRowLast: { borderBottomWidth: 0 },
-  groupName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16 },
-  badge: { borderRadius: 6, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 7, paddingVertical: 3 },
-  badgeSoon: { backgroundColor: colors.warningSoft, color: colors.warning },
-  badgeExpired: { backgroundColor: colors.dangerSoft, color: "#9b4f40" },
-  ideasScroller: { marginHorizontal: -20 },
-  ideas: { gap: 12, paddingHorizontal: 20 },
-  idea: { gap: 6, width: 156 },
-  ideaCover: { borderRadius: 14, height: 116, width: 156 },
-  ideaName: { color: colors.text, fontFamily: serifFont, fontSize: 16, fontWeight: "700", lineHeight: 20 },
-  groceryRow: { ...card, alignItems: "center", flexDirection: "row", gap: 12, padding: 14 },
-  groceryIcon: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 12, height: 40, justifyContent: "center", width: 40 },
+  panelBody: { color: "#425347", fontFamily: sansFont, fontSize: 15 },
+  expiryRow: { flexDirection: "row", gap: 12 },
+  expiry: { backgroundColor: "#ebd5a3", borderRadius: 24, flex: 1, gap: 14, overflow: "hidden" },
+  expiryTitle: { paddingHorizontal: 16, paddingTop: 16 },
+  expiredWall: { backgroundColor: "#e8c3ad" },
+  // Each item brings its own length of shelf, so the plank runs the full width however many there are.
+  expiryItems: { flexDirection: "row" },
+  expiryItem: { flex: 1, minWidth: 0 },
+  expiryPaired: { flexGrow: 1 },
+  expiryFoods: { height: 48, justifyContent: "center" },
+  expiryList: { backgroundColor: colors.mustardSoft, flexGrow: 1, gap: 9, paddingBottom: 14, paddingHorizontal: 12, paddingTop: 12 },
+  expiryLine: { alignItems: "center", flexDirection: "row", gap: 6, justifyContent: "space-between" },
+  expiryLineName: { color: colors.text, flexShrink: 1, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  expiryFood: { height: 52, justifyContent: "center" },
+  expiryCopy: { alignItems: "center", backgroundColor: colors.mustardSoft, flexGrow: 1, gap: 6, paddingBottom: 14, paddingHorizontal: 4, paddingTop: 10 },
+  expiredCopy: { backgroundColor: "#f6e4d9" },
+  expiryName: { color: colors.text, fontFamily: sansFont, fontSize: 14, fontWeight: "700", textAlign: "center" },
+  badge: { borderRadius: 10, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3 },
+  badgeSoon: { backgroundColor: colors.mustard, color: colors.text },
+  badgeExpired: { backgroundColor: colors.accent, color: "#ffffff" },
+  ideasScroller: { marginHorizontal: -20, marginVertical: -4 },
+  ideas: { gap: 12, paddingHorizontal: 20, paddingVertical: 4 },
+  idea: { ...card, width: 176 },
+  ideaClip: { borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden" },
+  ideaCover: { borderRadius: 0, height: 124, width: 176 },
+  ideaCopy: { flexGrow: 1, gap: 8, justifyContent: "space-between", padding: 12 },
+  ideaName: { color: colors.text, fontFamily: serifFont, fontSize: 17, fontWeight: "700", lineHeight: 21 },
+  groceries: { backgroundColor: colors.sage, borderRadius: 24, overflow: "hidden" },
+  groceriesRow: { alignItems: "flex-end", flexDirection: "row", gap: 12, paddingHorizontal: 18, paddingTop: 18 },
+  groceriesCopy: { alignSelf: "center", flex: 1, gap: 4, paddingBottom: 14 },
   errorCard: { alignItems: "center", backgroundColor: "#fff3f1", borderColor: "#f1c7bd", borderRadius: 14, borderWidth: 1, flexDirection: "row", gap: 10, justifyContent: "space-between", padding: 14 },
   error: { color: "#9b4f40", flex: 1, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
 });

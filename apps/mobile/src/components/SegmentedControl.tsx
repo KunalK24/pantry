@@ -19,8 +19,8 @@ export default function SegmentedControl<T extends string>({ options, value, onC
 }
 
 const styles = StyleSheet.create({
-  track: { backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row", padding: 3 },
-  segment: { alignItems: "center", borderRadius: 8, flex: 1, justifyContent: "center", minHeight: 34 },
+  track: { backgroundColor: colors.surfaceMuted, borderRadius: 20, flexDirection: "row", padding: 3 },
+  segment: { alignItems: "center", borderRadius: 17, flex: 1, justifyContent: "center", minHeight: 34 },
   selected: {
     backgroundColor: colors.surface, elevation: 1,
     shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2,

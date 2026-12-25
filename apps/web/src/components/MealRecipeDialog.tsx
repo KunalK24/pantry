@@ -2,21 +2,27 @@
 
 import { recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
 import { useEffect, useRef, useState } from "react";
+import MealSlotChoice from "@/components/MealSlotChoice";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
+import type { MealSlot } from "@/lib/meal-slots";
 
 type MealRecipeDialogProps = {
   dayLabel: string;
+  mealSlot: MealSlot;
   open: boolean;
   recipes: RecipeSummary[];
   onAdd: (recipeId: string) => void;
+  onChangeMealSlot: (slot: MealSlot) => void;
   onClose: () => void;
 };
 
 export default function MealRecipeDialog({
   dayLabel,
+  mealSlot,
   open,
   recipes,
   onAdd,
+  onChangeMealSlot,
   onClose,
 }: MealRecipeDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -103,8 +109,9 @@ export default function MealRecipeDialog({
         </div>
 
         <div className="min-h-28 flex-1 overflow-y-auto px-5 py-4">
+          <MealSlotChoice label="Plan it for" onChange={onChangeMealSlot} value={mealSlot} />
           <label
-            className="block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]"
+            className="mt-4 block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]"
             htmlFor="meal-recipe-search"
           >
             Search recipes
@@ -122,7 +129,7 @@ export default function MealRecipeDialog({
             className="mt-4 block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]"
             htmlFor="meal-recipe-type"
           >
-            Meal type
+            Recipe type
           </label>
           <select
             className="mt-2 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] focus:border-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
@@ -130,7 +137,7 @@ export default function MealRecipeDialog({
             onChange={(event) => setMealType(event.target.value)}
             value={mealType}
           >
-            <option value="all">All meal types</option>
+            <option value="all">All recipe types</option>
             <option value="breakfast">Breakfast</option>
             <option value="lunch">Lunch</option>
             <option value="dinner">Dinner</option>
@@ -150,7 +157,7 @@ export default function MealRecipeDialog({
                   className="flex items-center gap-3 rounded-xl border border-[#e5e1d8] bg-white p-3"
                   key={recipe.id}
                 >
-                  <RecipeThumbnail className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipeImagePath(recipe, "thumb")} name={recipe.name} />
+                  <RecipeThumbnail className="h-16 w-16 shrink-0 sm:h-24 sm:w-24" id={recipe.id} imageUrl={recipeImagePath(recipe, "thumb")} name={recipe.name} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-[#24342b]">
                       {recipe.name}

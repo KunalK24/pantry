@@ -34,7 +34,7 @@ export default function ForgotPasswordForm() {
 
   return (
     <div className="space-y-6">
-      <h1 className="[font-family:Georgia,serif] text-3xl font-bold">Reset your password</h1>
+      <h1 className="[font-family:Georgia,serif] text-4xl font-bold leading-none tracking-[-0.03em]">Reset your password</h1>
       {sentTo ? (
         <p className="text-sm leading-6 text-[#4e5c52]" role="status">
           If <strong>{sentTo}</strong> has a Pantry account, we&apos;ve emailed a link to reset the

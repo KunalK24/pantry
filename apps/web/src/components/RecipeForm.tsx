@@ -597,7 +597,7 @@ export default function RecipeForm(props: RecipeFormProps) {
   return (
     <form className="w-full space-y-6" onSubmit={handleSubmit}>
       <fieldset className="space-y-6" disabled={isSubmitting || pendingImageSave}>
-        <legend className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]">
+        <legend className="sr-only">
           {mode === "edit" ? "Edit recipe" : "Create recipe"}
         </legend>
 
@@ -698,12 +698,13 @@ export default function RecipeForm(props: RecipeFormProps) {
         </fieldset>
 
         <fieldset className="space-y-4">
-          <legend className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
+          {/* Floated so the button shares its line. */}
+          <legend className="pt-2 min-[22.5rem]:float-left [font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
             Ingredients
           </legend>
           <div className="flex justify-end">
             <button
-              className="pantry-button-secondary"
+              className="pantry-button-secondary whitespace-nowrap max-sm:px-3!"
               onClick={addIngredient}
               disabled={ingredients.length >= MAX_INGREDIENTS}
               type="button"
@@ -720,7 +721,7 @@ export default function RecipeForm(props: RecipeFormProps) {
           <div className="space-y-4">
             {ingredients.map((ingredient, index) => (
               <div
-                className="grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                className="relative grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
                 key={ingredient.id}
               >
                 <div className="col-span-2 sm:col-span-1">
@@ -800,7 +801,7 @@ export default function RecipeForm(props: RecipeFormProps) {
 
                 <button
                   aria-label={`Remove ingredient ${index + 1}`}
-                  className="col-span-2 h-10 rounded-lg sm:col-span-1 border border-red-200 bg-white px-3 text-sm font-bold text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-700 transition-colors hover:bg-red-50 max-sm:absolute max-sm:right-0 max-sm:top-3 max-sm:h-9 max-sm:border-transparent max-sm:bg-transparent max-sm:pr-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={ingredients.length === 1}
                   onClick={() => removeIngredient(ingredient.id)}
                   type="button"
@@ -808,7 +809,7 @@ export default function RecipeForm(props: RecipeFormProps) {
                   Remove
                 </button>
                 <details className="col-span-2 sm:col-span-4">
-                  <summary className="cursor-pointer text-sm font-semibold text-[#35644f]">Additional Info (optional)</summary>
+                  <summary className="cursor-pointer text-sm max-sm:py-2 font-semibold text-[#35644f]">Additional Info (optional)</summary>
                   <p className="mt-2 text-xs text-[#6f7a71]">These details help compare ingredients. The name above stays as you entered it.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>
@@ -896,9 +897,9 @@ export default function RecipeForm(props: RecipeFormProps) {
                   value={step.text}
                 />
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button aria-label={`Move step ${index + 1} up`} className="pantry-button-secondary" disabled={index === 0} onClick={() => moveInstruction(index, -1)} type="button">Move up</button>
-                  <button aria-label={`Move step ${index + 1} down`} className="pantry-button-secondary" disabled={index === instructions.length - 1} onClick={() => moveInstruction(index, 1)} type="button">Move down</button>
-                  <button aria-label={`Remove step ${index + 1}`} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" disabled={instructions.length === 1} onClick={() => removeInstruction(step.id)} type="button">Remove</button>
+                  <button aria-label={`Move step ${index + 1} up`} className="pantry-button-secondary max-sm:px-3!" disabled={index === 0} onClick={() => moveInstruction(index, -1)} type="button">Move up</button>
+                  <button aria-label={`Move step ${index + 1} down`} className="pantry-button-secondary max-sm:px-3!" disabled={index === instructions.length - 1} onClick={() => moveInstruction(index, 1)} type="button">Move down</button>
+                  <button aria-label={`Remove step ${index + 1}`} className="pantry-button-secondary text-[#a74336]! max-sm:px-3!" disabled={instructions.length === 1} onClick={() => removeInstruction(step.id)} type="button">Remove</button>
                 </div>
               </li>
             ))}

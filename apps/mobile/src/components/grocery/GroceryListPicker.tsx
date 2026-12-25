@@ -70,13 +70,13 @@ export default function GroceryListPicker({ lists, currentId, currentName, disab
 
 const styles = StyleSheet.create({
   pill: {
-    alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primarySoft, borderRadius: 16, flexDirection: "row", gap: 6,
-    maxWidth: "100%", minHeight: 32, paddingHorizontal: 12,
+    alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primarySoft, borderRadius: 18, flexDirection: "row", gap: 6,
+    maxWidth: "100%", minHeight: 36, paddingHorizontal: 14,
   },
   pillText: { color: colors.primary, flexShrink: 1, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   pressed: { opacity: 0.6 },
   menu: {
-    backgroundColor: colors.surface, borderRadius: 14, overflow: "hidden", position: "absolute", width: MENU_WIDTH,
+    backgroundColor: colors.surface, borderRadius: 20, overflow: "hidden", position: "absolute", width: MENU_WIDTH,
     shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.16, shadowRadius: 18, elevation: 8,
   },
   row: { alignItems: "center", flexDirection: "row", gap: 10, height: ROW_HEIGHT, paddingHorizontal: 14 },

@@ -61,7 +61,7 @@ export default function FloatingTabBar({ state, emitter, navigateToTab, insets }
         return <Pressable key={tab.name} accessibilityRole="tab" accessibilityLabel={`${tab.label}, tab, ${index + 1} of ${tabs.length}`}
           accessibilityState={{ selected: focused }} onPress={onPress} style={styles.item}>
           <View style={[styles.pill, focused && styles.pillActive]}>
-            <SymbolView name={focused ? tab.activeIcon : tab.icon} tintColor={focused ? colors.primary : colors.textMuted} size={22} />
+            <SymbolView name={focused ? tab.activeIcon : tab.icon} tintColor={focused ? colors.primary : "#d5dfd3"} size={22} />
           </View>
           <Text numberOfLines={1} style={[styles.label, focused && styles.labelActive]}>{tab.label}</Text>
         </Pressable>;
@@ -73,13 +73,13 @@ export default function FloatingTabBar({ state, emitter, navigateToTab, insets }
 const styles = StyleSheet.create({
   wrap: { left: 16, position: "absolute", right: 16 },
   bar: {
-    alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 32, borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center", backgroundColor: colors.primary, borderRadius: 32,
     elevation: 8, flexDirection: "row", height: BAR_HEIGHT, paddingHorizontal: 4,
-    shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.12, shadowRadius: 16,
+    shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.24, shadowRadius: 16,
   },
   item: { alignItems: "center", flex: 1, gap: 2, justifyContent: "center", minHeight: 56 },
   pill: { alignItems: "center", borderRadius: 14, height: 30, justifyContent: "center", width: 46 },
-  pillActive: { backgroundColor: colors.primarySoft },
-  label: { color: colors.textMuted, fontFamily: sansFont, fontSize: 11, fontWeight: "600" },
-  labelActive: { color: colors.primary, fontWeight: "700" },
+  pillActive: { backgroundColor: colors.onPrimary },
+  label: { color: "#d5dfd3", fontFamily: sansFont, fontSize: 11, fontWeight: "600" },
+  labelActive: { color: colors.onPrimary, fontWeight: "700" },
 });

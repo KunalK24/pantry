@@ -17,7 +17,7 @@ export default function RecipesTabScreen({ session }: { session: Session }) {
   }
 
   return <View style={styles.screen}>
-    <ScreenHeader title="Recipe book" actions={<HeaderButton icon={{ ios: "plus", android: "add", web: "add" }}
+    <ScreenHeader tone="recipes" foods={["bowl", "books"]} title="Recipe book" actions={<HeaderButton icon={{ ios: "plus", android: "add", web: "add" }}
       label="Add a recipe" onPress={openAddMenu} primary />} />
     <RecipesScreen session={session} />
   </View>;
