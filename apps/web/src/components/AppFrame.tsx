@@ -15,6 +15,9 @@ export default function AppFrame({ children }: { children: ReactNode }) {
   const hideHeader =
     // The signed-in home and the landing page share this address, and each has its own header.
     normalizedPathname === "/" ||
+    // The landing page is prerendered as /welcome, then shown at "/" by the proxy. Without this, its HTML
+    // carries a second header that React leaves on screen, even after moving into the app.
+    normalizedPathname === "/welcome" ||
     normalizedPathname === "/account" ||
     normalizedPathname === "/recipes" ||
     normalizedPathname.startsWith("/recipes/") ||
