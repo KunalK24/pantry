@@ -147,8 +147,8 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
         sections={sections}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
-        onRefresh={() => void refresh()}
-        refreshing={loading && !list.isStale}
+        onRefresh={() => void list.pullToRefresh()}
+        refreshing={list.refreshing}
         onEndReached={() => { void list.loadMore(); }}
         onEndReachedThreshold={1}
         ListFooterComponent={list.loadingMore ? <ActivityIndicator accessibilityLabel="Loading more pantry items" color={colors.primary} /> : undefined}

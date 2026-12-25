@@ -78,8 +78,8 @@ export default function RecipesScreen({ session }: { session: Session }) {
         keyboardShouldPersistTaps="handled"
         keyExtractor={(recipe) => recipe.id}
         numColumns={2}
-        refreshing={loading && recipes.length > 0 && !list.isStale}
-        onRefresh={() => { if (!favoritePendingId) void list.refresh(); }}
+        refreshing={list.refreshing}
+        onRefresh={() => { if (!favoritePendingId) void list.pullToRefresh(); }}
         onEndReached={() => { void list.loadMore(); }}
         onEndReachedThreshold={1}
         ListFooterComponent={list.loadingMore ? <ActivityIndicator accessibilityLabel="Loading more recipes" color={colors.primary} /> : undefined}

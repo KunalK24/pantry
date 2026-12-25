@@ -167,7 +167,7 @@ export default function HomeScreen({ session }: { session: Session }) {
               <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={session.token} style={styles.ideaCover} /></View>
               <View style={styles.ideaCopy}>
                 <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
-                <Text style={coveredCount === total ? styles.ready : styles.body}>{coveredCount === total ? "Ready to cook" : `${coveredCount} of ${total} on hand`}</Text>
+                <Text style={recipe.availability.isReady ? styles.ready : styles.body}>{recipe.availability.isReady ? "Ready to cook" : `${coveredCount} of ${total} on hand`}</Text>
               </View>
             </Pressable>)}
         </ScrollView>

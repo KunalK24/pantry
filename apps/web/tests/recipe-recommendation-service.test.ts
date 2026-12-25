@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   listRecipes: vi.fn(),
   listPantryItems: vi.fn(),
+  getRecipeById: vi.fn(),
 }));
 
-vi.mock("@/services/recipe-service", () => ({ listRecipes: mocks.listRecipes }));
+vi.mock("@/services/recipe-service", () => ({ listRecipes: mocks.listRecipes, getRecipeById: mocks.getRecipeById }));
 vi.mock("@/services/pantry-item-service", () => ({ listPantryItems: mocks.listPantryItems }));
 
-import { listPantryRecipeRecommendations } from "@/services/recipe-recommendation-service";
+import { indexPantry, summarizeRecipeAvailability } from "@/lib/grocery-list";
+import { getRecipeIngredientAvailability, listPantryRecipeRecommendations } from "@/services/recipe-recommendation-service";
 
 const recipe = {
   id: "recipe-soup",
@@ -64,5 +66,33 @@ describe("pantry recipe recommendations", () => {
       { status: "missing" },
       { status: "missing" },
     ]);
+  });
+});
+
+describe("one recipe's availability", () => {
+  it("counts an ingredient on several lines once, as recipe lists do", async () => {
+    const twoStepSoup = {
+      ...recipe,
+      ingredients: [
+        { name: "Tomato", quantity: "1", unit: "whole" },
+        { name: "Onion", quantity: "1", unit: "whole" },
+        { name: "Tomato", quantity: "1", unit: "whole" },
+      ],
+    };
+    mocks.getRecipeById.mockResolvedValue(twoStepSoup);
+    const result = await getRecipeIngredientAvailability("user-1", twoStepSoup.id);
+
+    expect(result.ingredients.map(({ status }) => status)).toEqual(["full", "missing", "full"]);
+    expect(result).toMatchObject({ available: 1, total: 2 });
+    const { available, total } = summarizeRecipeAvailability(twoStepSoup, indexPantry([pantryItem]));
+    expect({ available: result.available, total: result.total }).toEqual({ available, total });
+  });
+
+  it("does not count an ingredient when the pantry covers only some of its lines", async () => {
+    mocks.getRecipeById.mockResolvedValue({
+      ...recipe,
+      ingredients: [{ name: "Tomato", quantity: "2", unit: "whole" }, { name: "Tomato", quantity: "1", unit: "whole" }],
+    });
+    expect(await getRecipeIngredientAvailability("user-1", recipe.id)).toMatchObject({ available: 0, total: 1 });
   });
 });

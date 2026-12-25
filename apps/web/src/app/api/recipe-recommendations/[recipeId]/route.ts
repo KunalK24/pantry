@@ -14,7 +14,7 @@ export async function GET(request: Request, context: RouteContext) {
   if (!id.success) { return Response.json({ error: "Invalid recipe ID" }, { status: 400 }); }
 
   try {
-    return Response.json({ ingredients: await getRecipeIngredientAvailability(auth.user.id, id.data) });
+    return Response.json(await getRecipeIngredientAvailability(auth.user.id, id.data));
   } catch (error) {
     if (error instanceof RecipeNotFoundError) {
       return Response.json({ error: "Recipe not found" }, { status: 404 });

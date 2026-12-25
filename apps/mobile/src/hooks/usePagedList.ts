@@ -38,6 +38,7 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
   });
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadedRef = useRef(loaded);
   const lastRequest = useRef<{ path: `/${string}`; at: number } | null>(null);
@@ -76,8 +77,14 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
 
   useFocusEffect(useCallback(() => {
     if (enabled) void load(false);
-    return () => { generation.current += 1; setLoading(false); };
+    return () => { generation.current += 1; setLoading(false); setRefreshing(false); };
   }, [enabled, load]));
+
+  async function pullToRefresh() {
+    setRefreshing(true);
+    await load(true);
+    setRefreshing(false);
+  }
 
   async function loadMore() {
     const current = loadedRef.current;
@@ -117,6 +124,12 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
     loadingMore,
     error,
     refresh: () => load(true),
+    /**
+     * True only while a pull is being answered. iOS leaves its spinner's empty space above the list
+     * when a load the user did not ask for turns this on, such as the one on returning to a tab.
+     */
+    refreshing,
+    pullToRefresh,
     loadMore,
     updatePages,
   };

@@ -39,7 +39,16 @@ export type IngredientAvailability = {
   remainingQuantity: string | null;
 };
 
+export type IngredientAvailabilityResponse = {
+  /** One row per line of the recipe. An ingredient used in several steps has several rows. */
+  ingredients: IngredientAvailability[];
+  /** Different ingredients on hand, counted as in recipe lists. Missing from servers older than this field. */
+  available?: number;
+  total?: number;
+};
+
 export type RecipeAvailabilitySummary = {
+  /** Different ingredients on hand. An ingredient on several lines of a recipe counts once. */
   available: number;
   total: number;
   /** Counted as available, but only if an unknown package size is large enough. */
@@ -109,8 +118,9 @@ export function isIngredientAvailability(value: unknown): value is IngredientAva
     isNullableString(value.availableQuantity) && isNullableString(value.remainingQuantity);
 }
 
-export function isIngredientAvailabilityResponse(value: unknown): value is { ingredients: IngredientAvailability[] } {
-  return isObject(value) && Array.isArray(value.ingredients) && value.ingredients.every(isIngredientAvailability);
+export function isIngredientAvailabilityResponse(value: unknown): value is IngredientAvailabilityResponse {
+  return isObject(value) && Array.isArray(value.ingredients) && value.ingredients.every(isIngredientAvailability) &&
+    (value.available === undefined || isCount(value.available)) && (value.total === undefined || isCount(value.total));
 }
 
 function isAvailabilitySummary(value: unknown): value is RecipeAvailabilitySummary {
@@ -132,13 +142,4 @@ export function isRecipeSummaryPage(value: unknown): value is RecipeSummaryPage 
 export function isRecipeDetail(value: unknown): value is RecipeDetail {
   return isObject(value) && isRecipeBase(value) && "ingredients" in value && Array.isArray(value.ingredients) &&
     value.ingredients.every(isRecipeIngredient) && "instructions" in value && isStringList(value.instructions);
-}
-
-/** Short pantry status for a planned recipe, such as "Need 2 ingredients". */
-export function availabilityLabel(availability: RecipeAvailabilitySummary): string {
-  if (availability.isReady) return "Ready to cook · ingredients on hand";
-  const { neededCount, unknownCount } = availability;
-  if (neededCount) return `Need ${neededCount} ${neededCount === 1 ? "ingredient" : "ingredients"}`;
-  if (unknownCount) return `${unknownCount} ${unknownCount === 1 ? "amount needs" : "amounts need"} review`;
-  return "Availability needs review";
 }

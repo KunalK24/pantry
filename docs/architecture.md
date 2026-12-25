@@ -21,7 +21,7 @@
 The server does every calculation that both apps show, so they always agree:
 
 - **Grocery lists.** `POST /api/grocery-lists/:id/preview` returns the items a list would hold for a set of recipes, with what the pantry already covers. Both apps save what it returns. Neither app calculates quantities itself.
-- **Recipe availability.** Recipe lists include a short availability summary per recipe. A recipe page asks `GET /api/recipe-recommendations/:recipeId` for its own ingredients.
+- **Recipe availability.** Recipe lists include a short availability summary per recipe. A recipe page asks `GET /api/recipe-recommendations/:recipeId` for its own ingredients, one row per line, with the same `available` and `total` counts as the lists. Those count an ingredient once, however many lines use it.
 - **Home.** `GET /api/home?date=YYYY-MM-DD` returns only what the home screen shows for that day.
 
 The pantry is read and indexed once per request, then each recipe is compared against that index.

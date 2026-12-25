@@ -1,4 +1,4 @@
-import { isIngredientAvailabilityResponse, type IngredientAvailability, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
+import { isIngredientAvailabilityResponse, type IngredientAvailabilityResponse, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
 import { router, Stack, useFocusEffect, useRouter } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
@@ -27,8 +27,8 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const { clearSession } = useAuth();
   const recipePath = `/api/recipes/${encodeURIComponent(id)}` as const;
   const [recipe, setRecipe] = useState<RecipeDetail | null>(() => peekJson(recipePath, isRecipeDetail, session.token));
-  const [ingredientAvailability, setIngredientAvailability] = useState<IngredientAvailability[] | null>(() =>
-    peekJson(`/api/recipe-recommendations/${id}`, isIngredientAvailabilityResponse, session.token)?.ingredients ?? null);
+  const [availability, setAvailability] = useState<IngredientAvailabilityResponse | null>(() =>
+    peekJson(`/api/recipe-recommendations/${id}`, isIngredientAvailabilityResponse, session.token));
   const [availabilityRecipeId, setAvailabilityRecipeId] = useState(id);
   const [availabilityError, setAvailabilityError] = useState(false);
   const [pantryVersion, setPantryVersion] = useState(0);
@@ -94,7 +94,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     void getJson(`/api/recipe-recommendations/${id}`, isIngredientAvailabilityResponse, session.token, pantryVersion > 0).then(
       (result) => {
         if (!active) return;
-        setIngredientAvailability(result.ingredients);
+        setAvailability(result);
         setAvailabilityRecipeId(id);
         setAvailabilityError(false);
       },
@@ -245,8 +245,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     ]);
   }
 
-  const rows = availabilityRecipeId === id ? ingredientAvailability : null;
-  const onHand = rows?.filter((row) => row.status === "full").length ?? 0;
+  const current = availabilityRecipeId === id ? availability : null;
+  const rows = current?.ingredients ?? null;
+  const isReady = rows !== null && rows.length > 0 && rows.every((row) => row.status === "full");
+  const onHandText = isReady ? "Everything on hand" : current?.total && current.available !== undefined ? `${current.available} of ${current.total} on hand` : null;
   const busy = favoritePending || deleting;
 
   if (invalidId || !recipe) {
@@ -279,8 +281,8 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         <Text accessibilityRole="header" style={styles.title}>{recipe.name}</Text>
         <View style={styles.facts}>
           <Fact icon={{ ios: "person.2", android: "group", web: "group" }} text={recipe.servings ? `${recipe.servings} servings` : "One batch"} />
-          {rows ? <Fact icon={{ ios: "basket", android: "shopping_basket", web: "shopping_basket" }}
-            text={onHand === rows.length ? "Everything on hand" : `${onHand} of ${rows.length} on hand`} strong={onHand === rows.length} /> : null}
+          {onHandText ? <Fact icon={{ ios: "basket", android: "shopping_basket", web: "shopping_basket" }}
+            text={onHandText} strong={isReady} /> : null}
         </View>
         {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
         {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
@@ -305,7 +307,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
 
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.heading}>Ingredients</Text>
-          <Text style={styles.count}>{recipe.ingredients.length}</Text>
         </View>
         {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
         <View style={styles.card}>
@@ -421,7 +422,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   cookMode: { alignItems: "center", backgroundColor: colors.mustard, borderRadius: 19, flexDirection: "row", gap: 6, minHeight: 38, paddingHorizontal: 16 },
   cookModeText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
-  count: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   card: { backgroundColor: colors.mustardSoft, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 4 },
   ingredient: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 10 },
   ingredientDivider: { borderTopColor: "#dccfa9", borderTopWidth: StyleSheet.hairlineWidth },

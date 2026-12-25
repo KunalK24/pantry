@@ -5,7 +5,7 @@ import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/clien
 import { shelfArt } from "@pantry/shared/food-art";
 import { isHomeResponse, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
-import { availabilityLabel, recipeImagePath } from "@pantry/shared/recipe";
+import { recipeImagePath } from "@pantry/shared/recipe";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -118,7 +118,7 @@ export default function Home() {
             {data.todayMeals.map((meal) => {
               const { recipe } = meal;
               return <li className="min-w-0" key={meal.id}>
-                {recipe ? <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "Unassigned"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : availabilityLabel(recipe.availability)} isReady={recipe.availability.isReady} actionsBelow actions={<CookedMealAction initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
+                {recipe ? <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "Unassigned"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} actionsBelow actions={<CookedMealAction initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
                   <div className="rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5"><p className="font-bold text-[#24342b]">Recipe unavailable</p><Link className="mt-2 inline-block text-sm font-bold text-[#35644f] underline" href="/meal-planner">Review meal plan</Link></div>}
               </li>;
             })}
@@ -133,7 +133,7 @@ export default function Home() {
         {data && !data.recommendations.length ? <div className="mt-5 rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5 text-base text-[#425347]">{data.hasOnlyPlannedMatches ? "Your pantry matches are already on today’s plan." : data.pantryCount === 0 ? <>Add ingredients to your <Link className="font-bold text-[#35644f] underline" href="/pantry">pantry</Link> to see recipe matches.</> : data.recipeCount === 0 ? <>Add a <Link className="font-bold text-[#35644f] underline" href="/recipes">recipe</Link> to see what you can make.</> : "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry."}</div> : null}
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
           {data?.recommendations.map(({ recipe, coveredCount, total }) => <li className="min-w-0" key={recipe.id}>
-            <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={coveredCount === total ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={coveredCount === total} />
+            <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} />
           </li>)}
         </ul>
       </section>

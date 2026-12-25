@@ -1,4 +1,6 @@
-import { calculateIngredientAvailability, calculateRecipeRecommendations, indexPantry } from "@/lib/grocery-list";
+import type { IngredientAvailabilityResponse } from "@pantry/shared/recipe";
+
+import { calculateIngredientAvailability, calculateRecipeAvailability, calculateRecipeRecommendations, indexPantry } from "@/lib/grocery-list";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { getRecipeById, listRecipes } from "@/services/recipe-service";
 
@@ -29,10 +31,12 @@ export async function listPantryRecipeRecommendations(userId: string) {
   };
 }
 
-export async function getRecipeIngredientAvailability(userId: string, recipeId: string) {
+export async function getRecipeIngredientAvailability(userId: string, recipeId: string): Promise<IngredientAvailabilityResponse> {
   const [recipe, pantryItems] = await Promise.all([
     getRecipeById(userId, recipeId),
     listPantryItems(userId),
   ]);
-  return calculateIngredientAvailability(recipe, indexPantry(pantryItems));
+  const pantry = indexPantry(pantryItems);
+  const { available, total } = calculateRecipeAvailability(recipe, pantry);
+  return { ingredients: calculateIngredientAvailability(recipe, pantry), available, total };
 }
