@@ -10,6 +10,7 @@
     "./grocery": "./src/grocery.ts",
     "./home": "./src/home.ts",
     "./pantry": "./src/pantry.ts",
+    "./photo-amounts": "./src/photo-amounts.ts",
     "./recipe": "./src/recipe.ts"
   }
 }

@@ -21,6 +21,21 @@ describe("pantry transfer review", () => {
     expect(card).not.toContain("Add as");
   });
 
+  it("keeps filling amounts from a photo as a closed, optional extra", () => {
+    const markup = renderToStaticMarkup(
+      <GroceryTransferDialog
+        busy={false}
+        error={null}
+        items={[{ lineKey: "lime", purchaseInstanceId: "purchase-1", name: "Limes", quantity: "4", unit: "" }]}
+        onClose={() => {}}
+        onSubmit={async () => {}}
+      />,
+    );
+
+    expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Use a photo<\/button>/);
+    expect(markup).not.toContain("Add photo");
+  });
+
   it("requires a quantity but not a unit, so counted items can be transferred", () => {
     const markup = renderToStaticMarkup(
       <GroceryTransferDialog

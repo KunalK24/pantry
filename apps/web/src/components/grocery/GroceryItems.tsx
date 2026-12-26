@@ -114,8 +114,12 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
     }
   }
 
+  // Goes by the ticks on screen, so the button does not wait for them to save. Opening the review does.
+  const canTransfer = items.some((item) => item.checked && !savedItems.get(item.lineKey)?.transferred);
+  // Items already in the pantry stay locked until the trip is reset, even if the list is never finished.
+  const canReset = isComplete || items.some((item) => savedItems.get(item.lineKey)?.transferred);
   // Phones show the actions two to a row, so an odd one out widens Add item.
-  const hasOddActions = !isComplete || transferItems.length > 0;
+  const hasOddActions = canTransfer === canReset;
 
   return (
     <>
@@ -135,8 +139,8 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
         </div>
       ) : null}
       <div className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-        {isComplete && transferItems.length > 0 ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={trip.openTransfer} type="button">Add to pantry</button> : null}
-        {isComplete ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
+        {canTransfer ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.reviewTransfer()} type="button">Add to pantry</button> : null}
+        {canReset ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
         <button className="pantry-button-secondary" disabled={disabled || purchasedCount === items.length} onClick={() => void shareList(list.name)} type="button">Share list</button>
         <button aria-haspopup="dialog" className={`pantry-button-primary max-sm:order-first ${hasOddActions ? "max-sm:col-span-2" : ""}`} data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
         <button className="pantry-button-primary max-sm:order-first" disabled={!isDirty || disabled} onClick={() => void editor.save()} type="button">

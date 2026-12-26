@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { matchPhotoAmounts } from "../src/grocery/photo-amounts.ts";
+import { matchPhotoAmounts, photoFillNote } from "../../../packages/shared/src/photo-amounts.ts";
 
 const trip = [
   { lineKey: "avocado", name: "Avocado" },
@@ -42,4 +42,11 @@ test("reports items seen without an amount and photo items not on the trip", () 
   assert.deepEqual(result.amounts, []);
   assert.deepEqual(result.seenWithoutAmount, ["milk"]);
   assert.deepEqual(result.notOnTrip, ["Bananas"]);
+});
+
+test("sums up what the photo filled in, missed, and showed besides", () => {
+  const photo = [{ name: "Avocado", quantity: "3" }, { name: "Milk" }, { name: "Bananas", quantity: "6" }];
+  assert.equal(photoFillNote(trip, matchPhotoAmounts(trip, photo)),
+    "Filled in amounts for Avocado. Couldn’t count Milk. Not on this trip: Bananas.");
+  assert.equal(photoFillNote(trip, matchPhotoAmounts(trip, [])), "No amounts could be read for items on this trip.");
 });

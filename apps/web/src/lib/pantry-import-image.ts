@@ -14,3 +14,17 @@ export async function preparePantryImportImage(file: File): Promise<File> {
   }
   return prepareRecipeImage(file);
 }
+
+/** The image as base64, the way import requests send it. */
+export function readImageData(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      const data = typeof reader.result === "string" ? reader.result.split(",", 2)[1] : null;
+      if (data) {resolve(data);}
+      else {reject(new Error("Unable to read that image. Please choose another file."));}
+    });
+    reader.addEventListener("error", () => reject(new Error("Unable to read that image. Please choose another file.")));
+    reader.readAsDataURL(file);
+  });
+}

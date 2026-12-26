@@ -1,5 +1,6 @@
 import type { PantryItem } from "@pantry/shared/pantry";
 import { SymbolView } from "expo-symbols";
+import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -40,12 +41,20 @@ function Choice({ label, detail, selected, disabled, onPress }: {
   </Pressable>;
 }
 
-/** Fills amounts from a photo of the groceries, so shoppers don't have to count each item. */
+/** An optional extra, closed until asked for, since each photo read costs an AI request. */
 function PhotoFill({ busy, working, onPick }: { busy: boolean; working: boolean; onPick: (source: "camera" | "library") => void }) {
   const choices = [
     { source: "camera" as const, label: "Take photo", icon: { ios: "camera", android: "photo_camera", web: "photo_camera" } as const },
     { source: "library" as const, label: "Choose photo", icon: { ios: "photo.on.rectangle", android: "photo_library", web: "photo_library" } as const },
   ];
+  const [isOpen, setIsOpen] = useState(false);
+  if (!isOpen) {
+    return <Pressable accessibilityRole="button" disabled={busy} onPress={() => setIsOpen(true)}
+      style={({ pressed }) => [styles.photoOpen, (pressed || busy) && styles.pressed]}>
+      <SymbolView name={{ ios: "camera", android: "photo_camera", web: "photo_camera" }} tintColor={colors.primary} size={16} weight="semibold" />
+      <Text style={styles.photoButtonText}>Use a photo</Text>
+    </Pressable>;
+  }
   return <View style={styles.photoCard}>
     <View style={styles.photoText}>
       <Text style={styles.photoTitle}>Fill amounts from a photo</Text>
@@ -157,6 +166,9 @@ const styles = StyleSheet.create({
   radio: { alignItems: "center", borderColor: colors.border, borderRadius: 10, borderWidth: 1.5, height: 20, justifyContent: "center", width: 20 },
   radioSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   choiceLabel: { color: colors.text, fontFamily: sansFont, fontSize: 16 },
+  photoOpen: {
+    alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.primarySoft, borderRadius: 12, flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 16,
+  },
   photoCard: { backgroundColor: colors.surface, borderRadius: 16, gap: 12, padding: 14 },
   photoText: { gap: 2 },
   photoTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },

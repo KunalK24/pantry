@@ -55,3 +55,19 @@ export function matchPhotoAmounts(items: { lineKey: string; name: string }[], ph
     notOnTrip: photo.filter((_, index) => !usedPhoto.has(index)).map((entry) => entry.name),
   };
 }
+
+function listNames(names: string[]): string {
+  if (names.length > 3) return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
+}
+
+/** Tells the shopper what the photo filled in, and what it could not. */
+export function photoFillNote(items: { lineKey: string; name: string }[], result: ReturnType<typeof matchPhotoAmounts>): string {
+  const names = (keys: string[]) => listNames(items.filter((item) => keys.includes(item.lineKey)).map((item) => item.name));
+  return [
+    result.amounts.length ? `Filled in amounts for ${names(result.amounts.map((amount) => amount.lineKey))}.`
+      : "No amounts could be read for items on this trip.",
+    result.seenWithoutAmount.length ? `Couldn’t count ${names(result.seenWithoutAmount)}.` : null,
+    result.notOnTrip.length ? `Not on this trip: ${listNames(result.notOnTrip)}.` : null,
+  ].filter(Boolean).join(" ");
+}
