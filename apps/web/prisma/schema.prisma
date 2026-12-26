@@ -213,7 +213,8 @@ model GroceryItem {
   groceryListId      String
   pantryItemId       String?
   lineKey            String
-  purchaseInstanceId String  @default(dbgenerated("gen_random_uuid()::text"))
+  // Written the way Postgres stores it. Without the parentheses, every migrate dev repeats this default.
+  purchaseInstanceId String  @default(dbgenerated("(gen_random_uuid())::text"))
   name               String
   baseQuantity       String
   baseUnit           String
