@@ -131,7 +131,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   function showMoreMenu() {
     if (!list) return;
     const options: MenuOption[] = [];
-    if (transferable.length) options.push({ label: `Move ${transferable.length} bought to pantry`, onPress: () => void transfer.openReview() });
+    if (transferable.length) options.push({ label: "Add to pantry", onPress: () => void transfer.openReview() });
     if (inCart.length) options.push({ label: "Start new trip", onPress: transfer.startNewTrip });
     if (items.length > inCart.length) options.push({ label: "Share list", onPress: () => void shareChecklist(list) });
     options.push({ label: "Rename list", onPress: () => setNameDialog("rename") });

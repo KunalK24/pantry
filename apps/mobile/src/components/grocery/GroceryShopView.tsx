@@ -120,7 +120,7 @@ export default function GroceryShopView({
       <Text style={styles.emptyTitle}>Shopping done</Text>
       <Text style={styles.muted}>{transferable.length ? "Put what you bought into your pantry, or start fresh next time." : "Start a new trip to reuse this list."}</Text>
       {transferable.length ? <Pressable accessibilityRole="button" disabled={disabled} onPress={onTransfer} style={[styles.primary, disabled && styles.dimmed]}>
-        <Text style={styles.primaryText}>Move {transferable.length} to pantry</Text>
+        <Text style={styles.primaryText}>Add to pantry</Text>
       </Pressable> : null}
       <Pressable accessibilityRole="button" disabled={disabled} onPress={onStartNewTrip} style={[styles.secondary, disabled && styles.dimmed]}>
         <Text style={styles.secondaryText}>Start new trip</Text>
@@ -133,6 +133,10 @@ export default function GroceryShopView({
         <Text style={styles.sectionTitle}>In cart · {inCart.length}</Text>
         {isComplete ? null : <Text style={styles.toggleText}>{showCart ? "Hide" : "Show"}</Text>}
       </Pressable>
+      {/* A finished list offers this in the card above. */}
+      {!isComplete && transferable.length ? <Pressable accessibilityRole="button" disabled={disabled} onPress={onTransfer} style={[styles.secondary, disabled && styles.dimmed]}>
+        <Text style={styles.secondaryText}>Add to pantry</Text>
+      </Pressable> : null}
       {showCart || isComplete ? <View style={styles.card}>{inCart.map(renderRow)}</View> : null}
     </View> : null}
   </View>;

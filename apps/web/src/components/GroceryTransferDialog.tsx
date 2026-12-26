@@ -1,8 +1,11 @@
 "use client";
 
+import { matchPhotoAmounts, photoFillNote } from "@pantry/shared/photo-amounts";
+
 import { clientFetch } from "@/lib/client-cache";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
+import { readPantryPhoto } from "@/lib/pantry-photo";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type TransferItem = {
@@ -68,6 +71,8 @@ export default function GroceryTransferDialog({
   onSubmit: (items: ReviewedTransferItem[]) => Promise<void>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const photoRequestRef = useRef<AbortController | null>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const [rows, setRows] = useState<TransferRow[]>(() => items.map((item, index) => ({
     ...item, included: index < 100 && !item.isCheck && isPositiveIngredientQuantity(item.quantity), location: "Pantry", expiresOn: "", pantryItemId: "",
@@ -75,6 +80,10 @@ export default function GroceryTransferDialog({
   const [targets, setTargets] = useState<PantryTarget[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [showPhotoFill, setShowPhotoFill] = useState(false);
+  const [isReadingPhoto, setIsReadingPhoto] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false);
 
@@ -106,6 +115,45 @@ export default function GroceryTransferDialog({
     return () => controller.abort();
   }, []);
 
+  useEffect(() => () => photoRequestRef.current?.abort(), []);
+
+  /** Reads amounts from a photo of the groceries and fills them in for the items it recognises. */
+  async function fillFromPhoto(photo: File) {
+    if (photoRequestRef.current) { return; }
+    const request = new AbortController();
+    photoRequestRef.current = request;
+    setIsReadingPhoto(true);
+    setPhotoNote(null);
+    setPhotoError(null);
+    setValidationError(null);
+    try {
+      const seen = await readPantryPhoto(photo, request.signal);
+      if (request.signal.aborted) { return; }
+      // An amount that can't be stored counts as not seen, so it never replaces a usable one.
+      const matched = matchPhotoAmounts(rows, seen.map((item) => ({
+        name: item.name, unit: item.unit,
+        quantity: item.quantity && isPositiveIngredientQuantity(item.quantity) ? item.quantity : undefined,
+      })));
+      const filled = new Map(matched.amounts.map((amount) => [amount.lineKey, amount]));
+      if (filled.size > 0) {
+        setRows((current) => current.map((row) => {
+          const amount = filled.get(row.lineKey);
+          // A photographed item with an amount was bought, even if it started out unselected.
+          return amount ? { ...row, quantity: amount.quantity, unit: amount.unit, included: true, pantryItemId: "" } : row;
+        }));
+        setIsDirty(true);
+      }
+      setPhotoNote(photoFillNote(rows, matched));
+    } catch (cause) {
+      if (!request.signal.aborted) {
+        setPhotoError(cause instanceof Error ? cause.message : "Unable to read this photo. Please try again.");
+      }
+    } finally {
+      photoRequestRef.current = null;
+      if (!request.signal.aborted) { setIsReadingPhoto(false); }
+    }
+  }
+
   function updateRow(lineKey: string, values: Partial<TransferRow>) {
     setRows((current) => current.map((row) => row.lineKey === lineKey ? { ...row, ...values } : row));
     setIsDirty(true);
@@ -120,6 +168,7 @@ export default function GroceryTransferDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isReadingPhoto) { return; }
     const selected = rows.filter((row) => row.included);
     if (selected.length === 0 || selected.length > 100 || selected.some((row) =>
       !isPositiveIngredientQuantity(row.quantity))) {
@@ -143,7 +192,12 @@ export default function GroceryTransferDialog({
     <dialog
       aria-labelledby="grocery-transfer-title"
       className="pantry-dialog"
-      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onCancel={(event) => {
+        // Closing the photo picker without a choice also sends a cancel event up from the file input.
+        if (event.target !== event.currentTarget) { return; }
+        event.preventDefault();
+        requestClose();
+      }}
       ref={dialogRef}
     >
       <form className="p-4 sm:p-7" onSubmit={(event) => void submit(event)}>
@@ -158,13 +212,35 @@ export default function GroceryTransferDialog({
         <div className="space-y-3">
           {loadError ? <p className="text-sm text-[#9b5f34]" role="status">Pantry matches are unavailable. You can still create separate items.</p> : null}
           {items.length > 100 ? <p className="text-sm text-[#9b5f34]">Select up to 100 items per transfer.</p> : null}
+          <button aria-controls="grocery-photo-fill" aria-expanded={showPhotoFill} className="pantry-button-secondary" disabled={busy || isReadingPhoto} onClick={() => setShowPhotoFill((open) => !open)} type="button">Use a photo</button>
+          {showPhotoFill ? <div className="rounded-xl bg-[#f4f6f1] p-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4" id="grocery-photo-fill">
+            <div>
+              <p className="text-sm leading-6 text-[#6f7a71]">Lay out what you bought so each item is visible. The photo is sent to Google Gemini to count what it can see.</p>
+            </div>
+            <input
+              accept="image/jpeg,image/png,image/webp"
+              aria-label="Photo of your groceries"
+              className="hidden"
+              onChange={(event) => {
+                const photo = event.target.files?.[0];
+                // Cleared so the same photo can be chosen again.
+                event.target.value = "";
+                if (photo) { void fillFromPhoto(photo); }
+              }}
+              ref={photoInputRef}
+              type="file"
+            />
+            <button className="pantry-button-secondary mt-3 shrink-0 sm:mt-0" disabled={busy || isReadingPhoto} onClick={() => photoInputRef.current?.click()} type="button">{isReadingPhoto ? "Reading photo…" : "Add photo"}</button>
+          </div> : null}
+          <p className={photoNote ? "text-sm font-semibold text-[#35644f]" : "sr-only"} role="status">{isReadingPhoto ? "Reading your photo…" : photoNote}</p>
+          {photoError ? <p className="text-sm font-semibold text-red-800" role="alert">{photoError}</p> : null}
           {rows.map((row) => {
             const matches = targets.filter((target) =>
               identifyIngredient(target.name).normalizedName === identifyIngredient(row.name).normalizedName &&
               combineCompatibleIngredientQuantities(target.quantity, target.unit, row.quantity, row.unit) !== null);
             const merging = Boolean(row.pantryItemId);
             return (
-              <fieldset className="rounded-xl border border-[#ded9cf] bg-white p-3 sm:p-4" disabled={busy} key={row.lineKey}>
+              <fieldset className="rounded-xl border border-[#ded9cf] bg-white p-3 sm:p-4" disabled={busy || isReadingPhoto} key={row.lineKey}>
                 <legend className="sr-only">{row.name}</legend>
                 <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-[#24342b]">
                   <input checked={row.included} className="mt-0.5 h-5 w-5 shrink-0 accent-[#35644f]" onChange={(event) => updateRow(row.lineKey, { included: event.target.checked })} type="checkbox" />
@@ -218,7 +294,7 @@ export default function GroceryTransferDialog({
 
         <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:flex sm:flex-wrap sm:justify-end">
           <button className="pantry-button-secondary" disabled={busy} onClick={requestClose} type="button">Cancel</button>
-          <button className="pantry-button-primary" disabled={busy || rows.every((row) => !row.included)} type="submit">{busy ? "Adding…" : "Add to pantry"}</button>
+          <button className="pantry-button-primary" disabled={busy || isReadingPhoto || rows.every((row) => !row.included)} type="submit">{busy ? "Adding…" : "Add to pantry"}</button>
         </div>
       </form>
     </dialog>

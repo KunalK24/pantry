@@ -13,12 +13,15 @@ export default function CookedMealAction({
   plannedMeal = null,
   initialCookedMealId = null,
   onPantryChange,
+  fullWidth = false,
 }: {
   recipeId: string;
   recipeName: string;
   plannedMeal?: PlannedMealToCook | null;
   initialCookedMealId?: string | null;
   onPantryChange: () => void;
+  /** Stretches the button to line up with the text around it. */
+  fullWidth?: boolean;
 }) {
   // A change made here applies until the plan reloads with its own value.
   const [localChange, setLocalChange] = useState<{ from: string | null; to: string | null } | null>(null);
@@ -59,7 +62,7 @@ export default function CookedMealAction({
           <button aria-label={`Undo cooking ${recipeName}`} className="min-h-11 rounded-lg px-2 text-sm font-bold text-[#35644f] underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" disabled={isUndoing} onClick={() => void undo()} type="button">{isUndoing ? "Undoing…" : "Undo"}</button>
         </>
       ) : (
-        <button aria-label={`Mark ${recipeName} as cooked`} className="pantry-button-secondary" onClick={() => { setMessage(null); setCookDate(formatLocalDate(new Date())); }} type="button">Mark as cooked</button>
+        <button aria-label={`Mark ${recipeName} as cooked`} className={`pantry-button-secondary ${fullWidth ? "w-full" : ""}`} onClick={() => { setMessage(null); setCookDate(formatLocalDate(new Date())); }} type="button">Mark as cooked</button>
       )}
       {message ? <p className="text-sm text-[#526354]" role="status">{message}</p> : null}
       {cookDate ? (

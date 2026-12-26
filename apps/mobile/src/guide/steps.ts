@@ -71,7 +71,7 @@ export const guideSteps: GuideStep[] = [
       { title: "Open a list", detail: "Don’t have one yet? Tap New list." },
       { title: "Tap + on Groceries", detail: "Add an item, this week’s plan, or a recipe." },
       { title: "Tick things off", detail: "Tap each item as it goes in your cart." },
-      { title: "Move it to your pantry", detail: "Once everything’s ticked, tap the Move to pantry button." },
+      { title: "Move it to your pantry", detail: "Tap Add to pantry to move what you’ve ticked, even if the list isn’t finished." },
     ],
     tip: { lead: "More than one list?", detail: "Tap the list’s name at the top to switch, or to start a new one." },
   },

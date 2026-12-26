@@ -83,7 +83,7 @@ const steps: GuideStep[] = [
       { control: "+ New list", detail: "Name a list for your trip, or open one you already have." },
       { control: "+ Add item", detail: "Type an item, or add from your recipes and pantry. Then select Save list." },
       { control: "Check items off", detail: "Select each one as it goes in your cart." },
-      { control: "Add to pantry", detail: "Once everything’s checked, move what you bought into your pantry." },
+      { control: "Add to pantry", detail: "Move what you’ve checked off into your pantry, even if the list isn’t finished." },
     ],
     tip: { lead: "Planned your week?", detail: "Add week to grocery list, in the planner, fills a list for you." },
   },

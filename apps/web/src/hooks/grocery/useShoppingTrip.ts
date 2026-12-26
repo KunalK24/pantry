@@ -28,6 +28,11 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
     setIsTransferOpen(true);
   }
 
+  /** Opens the review at any point in the trip, once the latest ticks are saved so none are left out. */
+  async function reviewTransfer() {
+    await editor.updateSaved(async () => openTransfer());
+  }
+
   async function transfer(items: ReviewedTransferItem[]) {
     setIsTripBusy(true);
     setTripError(null);
@@ -79,7 +84,7 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
     tripError,
     message,
     isTransferOpen,
-    openTransfer,
+    reviewTransfer,
     closeTransfer: () => setIsTransferOpen(false),
     toggleItem,
     transfer,

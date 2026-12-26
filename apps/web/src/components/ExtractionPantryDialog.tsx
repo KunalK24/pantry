@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from 
 import { z } from "zod";
 
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
-import { preparePantryImportImage } from "@/lib/pantry-import-image";
+import { preparePantryImportImage, readImageData } from "@/lib/pantry-import-image";
 import { pantryExtractionSchema, pantryItemInputSchema, type PantryItemInput } from "@/schemas/pantry-item";
 
 type DraftRow = {
@@ -29,19 +29,6 @@ function errorMessage(payload: unknown, fallback: string) {
     return payload.error;
   }
   return fallback;
-}
-
-function readImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
-      const data = typeof reader.result === "string" ? reader.result.split(",", 2)[1] : null;
-      if (data) {resolve(data);}
-      else {reject(new Error("Unable to read that image. Please choose another file."));}
-    });
-    reader.addEventListener("error", () => reject(new Error("Unable to read that image. Please choose another file.")));
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function ExtractionPantryDialog({ onPantryItemsCreated, openRequest = 0 }: { onPantryItemsCreated: () => void; openRequest?: number }) {
@@ -149,7 +136,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
       }
       if (!isCurrent()) {return;}
       setStage("Reading image...");
-      const data = await readImage(preparedImage);
+      const data = await readImageData(preparedImage);
       if (!isCurrent()) {return;}
       setStage("Importing items...");
       const response = await clientFetch("/api/pantry-extractions", {
