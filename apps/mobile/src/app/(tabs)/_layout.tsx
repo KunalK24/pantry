@@ -3,6 +3,7 @@ import { Tabs } from "expo-router/js-tabs";
 
 import { useAuth } from "@/auth/session";
 import FloatingTabBar from "@/components/FloatingTabBar";
+import { useProfileCheck } from "@/hooks/useProfileCheck";
 import { colors, shelfTones } from "@/theme/colors";
 
 /** Which shelf colour each tab's header has, so the status bar can stay readable over it. */
@@ -17,6 +18,7 @@ const tabTones = {
 export default function TabLayout() {
   const { session } = useAuth();
   const tab = useSegments().find((segment): segment is keyof typeof tabTones => segment in tabTones) ?? "home";
+  useProfileCheck(session?.token ?? null);
   if (!session) return <Redirect href="/" />;
 
   return <>

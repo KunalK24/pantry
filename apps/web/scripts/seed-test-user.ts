@@ -50,7 +50,7 @@ async function run() {
       }
 
       await transaction.user.create({
-        data: { id: TEST_USER_ID, email: TEST_USER_EMAIL, passwordHash },
+        data: { id: TEST_USER_ID, email: TEST_USER_EMAIL, name: "Test Cook", passwordHash },
       });
 
       await transaction.approvedEmail.upsert({

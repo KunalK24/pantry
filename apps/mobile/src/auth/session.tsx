@@ -1,12 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { isAccountUser, type AccountUser } from "@pantry/shared/account";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import * as SecureStore from "expo-secure-store";
 import { Alert, AppState, Platform } from "react-native";
 
 import { ApiError, clearApiCache, postJson, postNoContent } from "@/api/client";
 import { clearRecipeImportWork } from "@/recipes/import";
 
-export type PublicUser = { id: string; email: string };
-export type Session = { user: PublicUser; token: string; expiresAt: string };
+export type Session = { user: AccountUser; token: string; expiresAt: string };
 type SignOutNotice = { kind: "confirmed" | "unconfirmed"; message: string };
 
 type AuthContextValue = {
@@ -14,7 +14,9 @@ type AuthContextValue = {
   signOutNotice: SignOutNotice | null;
   signIn: (email: string, password: string) => Promise<void>;
   /** Open sign-up; the server decides whether new accounts are allowed. */
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
+  /** Shows and stores a saved change to the name or photo. */
+  updateUser: (user: AccountUser) => void;
   signOut: () => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
   clearSession: () => void;
@@ -37,15 +39,19 @@ function writeStoredSession(session: Session | null) {
 
 function isSessionResponse(value: unknown): value is Session {
   if (typeof value !== "object" || value === null) return false;
-  if (!("user" in value) || typeof value.user !== "object" || value.user === null) return false;
-  const user = value.user;
   return (
-    "id" in user && typeof user.id === "string" &&
-    "email" in user && typeof user.email === "string" &&
+    "user" in value && isAccountUser(value.user) &&
     "token" in value && typeof value.token === "string" && value.token.length > 0 &&
     "expiresAt" in value && typeof value.expiresAt === "string" &&
     Number.isFinite(Date.parse(value.expiresAt))
   );
+}
+
+/** Sign-ins saved before accounts had names and photos are kept, and filled in from the server. */
+function withProfile(stored: unknown): unknown {
+  if (typeof stored !== "object" || stored === null || !("user" in stored)) return stored;
+  if (typeof stored.user !== "object" || stored.user === null) return stored;
+  return { ...stored, user: { name: null, photoVersion: null, ...stored.user } };
 }
 
 function restoreSession(): Session | null {
@@ -58,7 +64,7 @@ function restoreSession(): Session | null {
   }
   if (!stored) return null;
   try {
-    const parsed: unknown = JSON.parse(stored);
+    const parsed = withProfile(JSON.parse(stored));
     if (isSessionResponse(parsed) && Date.parse(parsed.expiresAt) > Date.now()) return parsed;
   } catch { /* Remove corrupt stored sessions below. */ }
   void writeStoredSession(null).catch(() => undefined);
@@ -68,6 +74,8 @@ function restoreSession(): Session | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(restoreSession);
   const [signOutNotice, setSignOutNotice] = useState<SignOutNotice | null>(null);
+  const sessionRef = useRef(session);
+  useEffect(() => { sessionRef.current = session; }, [session]);
 
   const clearSession = useCallback(() => {
     clearApiCache();
@@ -110,6 +118,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
+  const updateUser = useCallback((user: AccountUser) => {
+    // Read when the change arrives: this person may have signed out while it was being saved.
+    const current = sessionRef.current;
+    if (!current || current.user.id !== user.id) return;
+    const next = { ...current, user };
+    setSession(next);
+    // The server has the change, so a failed write only means it is fetched again next time.
+    void writeStoredSession(next).catch(() => undefined);
+  }, []);
+
   async function signIn(email: string, password: string) {
     clearApiCache();
     clearRecipeImportWork();
@@ -127,12 +145,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(result);
   }
 
-  async function signUp(email: string, password: string) {
+  async function signUp(name: string, email: string, password: string) {
     clearApiCache();
     clearRecipeImportWork();
     const result = await postJson(
       "/api/mobile/auth/sign-up",
-      { email, password },
+      { name, email, password },
       isSessionResponse,
     );
     try {
@@ -200,7 +218,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, signOutNotice, signIn, signUp, signOut, deleteAccount, clearSession }}>
+    <AuthContext.Provider value={{ session, signOutNotice, signIn, signUp, updateUser, signOut, deleteAccount, clearSession }}>
       {children}
     </AuthContext.Provider>
   );

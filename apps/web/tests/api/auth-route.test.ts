@@ -6,6 +6,7 @@ const {
   InvalidInvitationErrorMock,
   clearSessionCookieMock,
   getAuthenticatedUserMock,
+  getProfileMock,
   getSessionTokenMock,
   sessionCookieMock,
   signInMock,
@@ -23,6 +24,7 @@ const {
     InvalidInvitationErrorMock,
     clearSessionCookieMock: vi.fn(),
     getAuthenticatedUserMock: vi.fn(),
+    getProfileMock: vi.fn(),
     getSessionTokenMock: vi.fn(),
     sessionCookieMock: vi.fn(),
     signInMock: vi.fn(),
@@ -40,6 +42,8 @@ vi.mock("@/services/auth-service", () => ({
   signOut: signOutMock,
   signUp: signUpMock,
 }));
+
+vi.mock("@/services/profile-service", () => ({ getProfile: getProfileMock }));
 
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
@@ -62,6 +66,8 @@ import { POST as signUpPOST } from "@/app/api/auth/sign-up/route";
 const user = {
   id: "cm12345678901234567890123",
   email: "cook@example.com",
+  name: "Sam",
+  photoVersion: null,
 };
 const session = {
   token: "raw-token",
@@ -95,6 +101,7 @@ describe("POST /api/auth/sign-up", () => {
 
     const response = await signUpPOST(
       jsonRequest("/api/auth/sign-up", {
+        name: "Sam",
         email: " Cook@Example.COM ",
         password: "password123",
         inviteToken,
@@ -107,6 +114,7 @@ describe("POST /api/auth/sign-up", () => {
       "pantry_session=raw-token; Path=/; HttpOnly",
     );
     expect(signUpMock).toHaveBeenCalledWith({
+      name: "Sam",
       email: user.email,
       password: "password123",
       inviteToken,
@@ -149,6 +157,7 @@ describe("POST /api/auth/sign-up", () => {
 
   it("rejects sign-up without an invitation", async () => {
     const response = await signUpPOST(jsonRequest("/api/auth/sign-up", {
+      name: "Sam",
       email: user.email,
       password: "password123",
     }));
@@ -159,6 +168,7 @@ describe("POST /api/auth/sign-up", () => {
   it("returns 403 for an expired or consumed invitation", async () => {
     signUpMock.mockRejectedValue(new InvalidInvitationErrorMock());
     const response = await signUpPOST(jsonRequest("/api/auth/sign-up", {
+      name: "Sam",
       email: user.email,
       password: "password123",
       inviteToken,
@@ -172,6 +182,7 @@ describe("POST /api/auth/sign-up", () => {
 
     const response = await signUpPOST(
       jsonRequest("/api/auth/sign-up", {
+        name: "Sam",
         email: user.email,
         password: "password123",
         inviteToken,
@@ -192,6 +203,7 @@ describe("POST /api/auth/sign-up", () => {
 
     const response = await signUpPOST(
       jsonRequest("/api/auth/sign-up", {
+        name: "Sam",
         email: user.email,
         password: "password123",
         inviteToken,
@@ -355,7 +367,8 @@ describe("auth mutation origins", () => {
 
 describe("GET /api/auth/me", () => {
   it("returns the authenticated user", async () => {
-    getAuthenticatedUserMock.mockResolvedValue(user);
+    getAuthenticatedUserMock.mockResolvedValue({ id: user.id, email: user.email });
+    getProfileMock.mockResolvedValue(user);
 
     const response = await meGET(
       new Request("http://localhost:3000/api/auth/me"),

@@ -278,6 +278,8 @@ model AiJob {
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
+  /// The name other people will see. Null for accounts created before sign-up asked for one.
+  name         String?
   passwordHash String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -292,6 +294,16 @@ model User {
 
   passwordResetToken PasswordResetToken?
   plusGrant          PlusGrant?
+  photo              UserPhoto?
+}
+
+/// A profile photo, kept only as a small square WebP without the original's metadata.
+model UserPhoto {
+  userId    String   @id
+  data      Bytes
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Free Pantry Plus access given to one account until a date, such as for beta testers.

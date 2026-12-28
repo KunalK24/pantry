@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./account": "./src/account.ts",
     "./aisle": "./src/aisle.ts",
     "./check-sync": "./src/check-sync.ts",
     "./food-art": "./src/food-art.ts",

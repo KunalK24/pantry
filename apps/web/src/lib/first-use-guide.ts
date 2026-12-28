@@ -1,4 +1,17 @@
 const GUIDE_COMPLETE_PREFIX = "pantry.first-use-guide.complete.";
+/** Set in session storage until the guide is finished or skipped. */
+export const GUIDE_ACTIVE_KEY = "pantry.first-use-guide.active";
+
+export function isGuideActive(): boolean {
+  if (new URLSearchParams(window.location.search).has("guide")) {
+    return true;
+  }
+  try {
+    return window.sessionStorage.getItem(GUIDE_ACTIVE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 export function postAuthDestination(payload: unknown, forceGuide = false) {
   if (forceGuide) {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import FirstUseGuide from "@/components/FirstUseGuide";
+import ProfilePrompt from "@/components/ProfilePrompt";
 
 type Section = "home" | "recipes" | "pantry" | "grocery-list" | "meal-planner" | "account";
 type Tab = "home" | "recipes" | "pantry" | "planner" | "groceries";
@@ -114,6 +115,7 @@ export default function SignedInShell({
 
       {/* Clips the full-width shelf header where a scrollbar takes up room, without stopping sticky panels. */}
       <main className="min-w-0 overflow-x-clip px-5 pb-32 sm:px-8 md:pb-16">
+        {activeSection === "account" ? null : <ProfilePrompt />}
         {activeSection === "account" ? null : <Suspense fallback={null}>
           <FirstUseGuide section={activeSection === "home" ? "/" : `/${activeSection}`} />
         </Suspense>}

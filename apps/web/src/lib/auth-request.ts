@@ -7,15 +7,16 @@ export const noStore = { "Cache-Control": "no-store" };
 
 type ParsedRequest<T> = { data: T; response: null } | { data: null; response: Response };
 
-/** Reads and validates a small JSON body shared by the account routes. */
+/** Reads and validates a JSON body, small unless `maxBytes` says otherwise. Shared by the account routes. */
 export async function readAuthRequest<T>(
   request: Request,
   schema: z.ZodType<T>,
   invalidMessage: string,
+  maxBytes = 8 * 1024,
 ): Promise<ParsedRequest<T>> {
   let input: unknown;
   try {
-    input = await readBoundedJson(request, 8 * 1024);
+    input = await readBoundedJson(request, maxBytes);
   } catch (error) {
     const isTooLarge = error instanceof RequestTooLargeError;
     return {

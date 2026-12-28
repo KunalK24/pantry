@@ -77,6 +77,10 @@ const user = {
   id: "cm12345678901234567890123",
   email: "cook@example.com",
 };
+// What the database returns for an account, and what callers get back.
+const storedUser = { ...user, name: "Sam", photo: null };
+const accountUser = { ...user, name: "Sam", photoVersion: null };
+const accountSelect = { id: true, email: true, name: true, photo: { select: { updatedAt: true } } };
 const inviteToken = "a-valid-invitation-token";
 
 function duplicateError() {
@@ -101,27 +105,26 @@ beforeEach(() => {
 
 describe("signUp", () => {
   it("creates a user with a scrypt password hash and opaque session", async () => {
-    createUserMock.mockResolvedValue(user);
+    createUserMock.mockResolvedValue(storedUser);
     createSessionMock.mockResolvedValue({ id: "session-1" });
 
     const result = await signUp({
+      name: "Sam",
       email: user.email,
       password: "correct horse battery staple",
       inviteToken,
     });
 
-    expect(result.user).toEqual(user);
+    expect(result.user).toEqual(accountUser);
     expect(result.session.token).toEqual(expect.any(String));
     expect(result.session.expiresAt).toBeInstanceOf(Date);
     expect(createUserMock).toHaveBeenCalledWith({
       data: {
         email: user.email,
+        name: "Sam",
         passwordHash: expect.stringMatching(/^scrypt\$/),
       },
-      select: {
-        id: true,
-        email: true,
-      },
+      select: accountSelect,
     });
     expect(createUserMock.mock.calls[0][0].data.passwordHash).not.toContain(
       "correct horse battery staple",
@@ -148,7 +151,7 @@ describe("signUp", () => {
   it("rejects an expired, used, or wrong-email invitation before account creation", async () => {
     consumeInvitationMock.mockResolvedValue({ count: 0 });
 
-    await expect(signUp({ email: user.email, password: "password123", inviteToken }))
+    await expect(signUp({ name: "Sam", email: user.email, password: "password123", inviteToken }))
       .rejects.toBeInstanceOf(InvalidInvitationError);
     expect(createUserMock).not.toHaveBeenCalled();
     expect(createSessionMock).not.toHaveBeenCalled();
@@ -158,12 +161,12 @@ describe("signUp", () => {
     consumeInvitationMock
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
-    createUserMock.mockResolvedValue(user);
+    createUserMock.mockResolvedValue(storedUser);
     createSessionMock.mockResolvedValue({ id: "session-1" });
 
-    await expect(signUp({ email: user.email, password: "password123", inviteToken }))
-      .resolves.toMatchObject({ user });
-    await expect(signUp({ email: user.email, password: "password123", inviteToken }))
+    await expect(signUp({ name: "Sam", email: user.email, password: "password123", inviteToken }))
+      .resolves.toMatchObject({ user: accountUser });
+    await expect(signUp({ name: "Sam", email: user.email, password: "password123", inviteToken }))
       .rejects.toBeInstanceOf(InvalidInvitationError);
     expect(createUserMock).toHaveBeenCalledOnce();
   });
@@ -173,6 +176,7 @@ describe("signUp", () => {
 
     await expect(
       signUp({
+        name: "Sam",
         email: user.email,
         password: "password123",
         inviteToken,
@@ -181,7 +185,7 @@ describe("signUp", () => {
   });
 
   it("propagates session creation failure from the signup transaction", async () => {
-    const transactionUserCreate = vi.fn().mockResolvedValue(user);
+    const transactionUserCreate = vi.fn().mockResolvedValue(storedUser);
     let didCommit = false;
     transactionMock.mockImplementation(async (operation) => {
       const result = await operation({
@@ -196,6 +200,7 @@ describe("signUp", () => {
 
     await expect(
       signUp({
+        name: "Sam",
         email: user.email,
         password: "password123",
         inviteToken,
@@ -210,12 +215,12 @@ describe("signUp", () => {
 
 describe("signUpWithoutInvitation", () => {
   it("approves the email with a spent token and creates the account", async () => {
-    createUserMock.mockResolvedValue(user);
+    createUserMock.mockResolvedValue(storedUser);
     createSessionMock.mockResolvedValue({ id: "session-1" });
 
-    const result = await signUpWithoutInvitation({ email: user.email, password: "password123" });
+    const result = await signUpWithoutInvitation({ name: "Sam", email: user.email, password: "password123" });
 
-    expect(result.user).toEqual(user);
+    expect(result.user).toEqual(accountUser);
     expect(consumeInvitationMock).not.toHaveBeenCalled();
     const upsert = upsertApprovalMock.mock.calls[0][0];
     expect(upsert.where).toEqual({ email: user.email });
@@ -227,16 +232,17 @@ describe("signUpWithoutInvitation", () => {
   it("translates duplicate emails to a domain error", async () => {
     createUserMock.mockRejectedValue(duplicateError());
 
-    await expect(signUpWithoutInvitation({ email: user.email, password: "password123" }))
+    await expect(signUpWithoutInvitation({ name: "Sam", email: user.email, password: "password123" }))
       .rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
   });
 });
 
 describe("signIn", () => {
   it("verifies credentials and creates a fresh session", async () => {
-    createUserMock.mockResolvedValue(user);
+    createUserMock.mockResolvedValue(storedUser);
     createSessionMock.mockResolvedValue({ id: "session-1" });
     await signUp({
+      name: "Sam",
       email: user.email,
       password: "password123",
       inviteToken,
@@ -245,7 +251,7 @@ describe("signIn", () => {
 
     vi.clearAllMocks();
     findUserMock.mockResolvedValue({
-      ...user,
+      ...storedUser,
       passwordHash,
     });
     createSessionMock.mockResolvedValue({ id: "session-2" });
@@ -256,16 +262,12 @@ describe("signIn", () => {
       password: "password123",
     });
 
-    expect(result.user).toEqual(user);
+    expect(result.user).toEqual(accountUser);
     expect(findUserMock).toHaveBeenCalledWith({
       where: {
         email: user.email,
       },
-      select: {
-        id: true,
-        email: true,
-        passwordHash: true,
-      },
+      select: { ...accountSelect, passwordHash: true },
     });
     expect(createSessionMock).toHaveBeenCalledOnce();
   });
@@ -288,9 +290,10 @@ describe("signIn", () => {
   });
 
   it("uses a generic error for wrong passwords", async () => {
-    createUserMock.mockResolvedValue(user);
+    createUserMock.mockResolvedValue(storedUser);
     createSessionMock.mockResolvedValue({ id: "session-1" });
     await signUp({
+      name: "Sam",
       email: user.email,
       password: "password123",
       inviteToken,
@@ -299,7 +302,7 @@ describe("signIn", () => {
 
     vi.clearAllMocks();
     findUserMock.mockResolvedValue({
-      ...user,
+      ...storedUser,
       passwordHash,
     });
 
@@ -314,7 +317,7 @@ describe("signIn", () => {
 
   it("rejects malformed stored password hashes without creating a session", async () => {
     findUserMock.mockResolvedValue({
-      ...user,
+      ...storedUser,
       passwordHash: "scrypt$salt$invalid",
     });
 
@@ -328,11 +331,11 @@ describe("signIn", () => {
   });
 
   it("rejects correct credentials when approval is missing", async () => {
-    createUserMock.mockResolvedValue(user);
-    await signUp({ email: user.email, password: "password123", inviteToken });
+    createUserMock.mockResolvedValue(storedUser);
+    await signUp({ name: "Sam", email: user.email, password: "password123", inviteToken });
     const passwordHash = createUserMock.mock.calls[0][0].data.passwordHash;
     vi.clearAllMocks();
-    findUserMock.mockResolvedValue({ ...user, passwordHash });
+    findUserMock.mockResolvedValue({ ...storedUser, passwordHash });
     findApprovalMock.mockResolvedValue(null);
 
     await expect(signIn({ email: user.email, password: "password123" }))

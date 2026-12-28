@@ -38,7 +38,7 @@ import { POST as signOutPOST } from "@/app/api/mobile/auth/sign-out/route";
 
 const bearerToken = "a".repeat(43);
 const inviteToken = "b".repeat(43);
-const user = { id: "cm12345678901234567890123", email: "cook@example.com" };
+const user = { id: "cm12345678901234567890123", email: "cook@example.com", name: "Sam", photoVersion: null };
 const session = { token: bearerToken, expiresAt: new Date("2026-12-24T00:00:00.000Z") };
 
 function jsonRequest(body: unknown, headers: Record<string, string> = {}) {
@@ -60,27 +60,29 @@ beforeEach(() => {
 
 describe("POST /api/mobile/auth/sign-up", () => {
   it("creates an account and returns an uncached bearer session without a cookie", async () => {
-    const response = await signUpPOST(jsonRequest({ email: " Cook@Example.COM ", password: "password123", inviteToken }));
+    const response = await signUpPOST(jsonRequest({ name: " Sam ", email: " Cook@Example.COM ", password: "password123", inviteToken }));
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("set-cookie")).toBeNull();
     await expect(response.json()).resolves.toEqual({
       user, token: bearerToken, expiresAt: "2026-12-24T00:00:00.000Z",
     });
-    expect(signUpMock).toHaveBeenCalledWith({ email: user.email, password: "password123", inviteToken });
+    expect(signUpMock).toHaveBeenCalledWith({ name: "Sam", email: user.email, password: "password123", inviteToken });
     expect(checkAuthRateLimitMock).toHaveBeenCalledWith("sign-up", user.email, expect.any(Request));
   });
 
   it("rejects hostile origins and invalid requests before creating an account", async () => {
     const hostile = await signUpPOST(jsonRequest(
-      { email: user.email, password: "password123", inviteToken }, { origin: "https://evil.example" },
+      { name: "Sam", email: user.email, password: "password123", inviteToken }, { origin: "https://evil.example" },
     ));
     expect(hostile.status).toBe(403);
-    const missingInvitation = await signUpPOST(jsonRequest({ email: user.email, password: "password123" }));
+    const missingInvitation = await signUpPOST(jsonRequest({ name: "Sam", email: user.email, password: "password123" }));
     expect(missingInvitation.status).toBe(403);
     expect(await missingInvitation.json()).toMatchObject({ code: "INVITATION_REQUIRED" });
     const invalid = await signUpPOST(jsonRequest({ email: "bad", password: "short" }));
     expect(invalid.status).toBe(400);
+    const nameless = await signUpPOST(jsonRequest({ email: user.email, password: "password123", inviteToken }));
+    expect(nameless.status).toBe(400);
     const missingType = await signUpPOST(new Request("http://localhost:3000/api/mobile/auth/sign-up", {
       method: "POST", body: "{}",
     }));
@@ -92,24 +94,24 @@ describe("POST /api/mobile/auth/sign-up", () => {
   it("creates an account without an invitation only when open sign-ups are on", async () => {
     vi.stubEnv("MOBILE_OPEN_SIGNUPS", "true");
     signUpWithoutInvitationMock.mockResolvedValueOnce({ user, session });
-    const response = await signUpPOST(jsonRequest({ email: " Cook@Example.COM ", password: "password123" }));
+    const response = await signUpPOST(jsonRequest({ name: " Sam ", email: " Cook@Example.COM ", password: "password123" }));
 
     expect(response.status).toBe(201);
-    expect(signUpWithoutInvitationMock).toHaveBeenCalledWith({ email: user.email, password: "password123" });
+    expect(signUpWithoutInvitationMock).toHaveBeenCalledWith({ name: "Sam", email: user.email, password: "password123" });
     expect(signUpMock).not.toHaveBeenCalled();
 
     // An invitation still goes through the invitation check.
-    await signUpPOST(jsonRequest({ email: user.email, password: "password123", inviteToken }));
-    expect(signUpMock).toHaveBeenCalledWith({ email: user.email, password: "password123", inviteToken });
+    await signUpPOST(jsonRequest({ name: "Sam", email: user.email, password: "password123", inviteToken }));
+    expect(signUpMock).toHaveBeenCalledWith({ name: "Sam", email: user.email, password: "password123", inviteToken });
   });
 
   it("reports duplicate accounts and rate limiting", async () => {
     signUpMock.mockRejectedValueOnce(new EmailAlreadyRegisteredErrorMock());
-    const duplicate = await signUpPOST(jsonRequest({ email: user.email, password: "password123", inviteToken }));
+    const duplicate = await signUpPOST(jsonRequest({ name: "Sam", email: user.email, password: "password123", inviteToken }));
     expect(duplicate.status).toBe(409);
     await expect(duplicate.json()).resolves.toEqual({ error: "Email already registered" });
     checkAuthRateLimitMock.mockResolvedValueOnce({ status: "limited", retryAfterSeconds: 42 });
-    const limited = await signUpPOST(jsonRequest({ email: user.email, password: "password123", inviteToken }));
+    const limited = await signUpPOST(jsonRequest({ name: "Sam", email: user.email, password: "password123", inviteToken }));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("42");
     expect(signUpMock).toHaveBeenCalledTimes(1);
@@ -117,7 +119,7 @@ describe("POST /api/mobile/auth/sign-up", () => {
 
   it("rejects an invalid or expired invitation without creating a session", async () => {
     signUpMock.mockRejectedValueOnce(new InvalidInvitationErrorMock());
-    const response = await signUpPOST(jsonRequest({ email: user.email, password: "password123", inviteToken }));
+    const response = await signUpPOST(jsonRequest({ name: "Sam", email: user.email, password: "password123", inviteToken }));
     expect(response.status).toBe(403);
     expect(response.headers.get("cache-control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual({ error: "Invitation is invalid or expired" });

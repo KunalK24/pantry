@@ -6,6 +6,8 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 
+import type { AccountUser } from "@pantry/shared/account";
+
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { type OpenSignUpInput, type SignInInput, type SignUpInput } from "@/schemas/auth";
@@ -27,6 +29,18 @@ export type PublicUser = {
   id: string;
   email: string;
 };
+
+export const accountUserSelect = {
+  ...userSelect,
+  name: true,
+  photo: { select: { updatedAt: true } },
+} as const satisfies Prisma.UserSelect;
+
+type AccountUserRow = Prisma.UserGetPayload<{ select: typeof accountUserSelect }>;
+
+export function toAccountUser({ id, email, name, photo }: AccountUserRow): AccountUser {
+  return { id, email, name, photoVersion: photo ? photo.updatedAt.getTime().toString(36) : null };
+}
 
 export type CreatedSession = {
   token: string;
@@ -121,16 +135,21 @@ async function createSession(
   };
 }
 
-async function createAccount(tx: Prisma.TransactionClient, email: string, passwordHash: string) {
-  let user: PublicUser;
+async function createAccount(
+  tx: Prisma.TransactionClient,
+  { email, name }: Pick<OpenSignUpInput, "email" | "name">,
+  passwordHash: string,
+) {
+  let user: AccountUser;
   try {
-    user = await tx.user.create({
+    user = toAccountUser(await tx.user.create({
       data: {
         email,
+        name,
         passwordHash,
       },
-      select: userSelect,
-    });
+      select: accountUserSelect,
+    }));
   } catch (error) {
     if (isKnownPrismaError(error, "P2002")) {
       throw new EmailAlreadyRegisteredError(email);
@@ -159,7 +178,7 @@ export async function signUp(input: SignUpInput) {
       throw new InvalidInvitationError();
     }
 
-    return createAccount(tx, input.email, passwordHash);
+    return createAccount(tx, input, passwordHash);
   });
 }
 
@@ -183,7 +202,7 @@ export async function signUpWithoutInvitation(input: OpenSignUpInput) {
       update: { tokenUsedAt: now },
     });
 
-    return createAccount(tx, input.email, passwordHash);
+    return createAccount(tx, input, passwordHash);
   });
 }
 
@@ -193,8 +212,7 @@ export async function signIn(input: SignInInput) {
       email: input.email,
     },
     select: {
-      id: true,
-      email: true,
+      ...accountUserSelect,
       passwordHash: true,
     },
   });
@@ -218,10 +236,7 @@ export async function signIn(input: SignInInput) {
   const session = await createSession(user.id);
 
   return {
-    user: {
-      id: user.id,
-      email: user.email,
-    },
+    user: toAccountUser(user),
     session,
   };
 }

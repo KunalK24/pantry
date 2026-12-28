@@ -8,9 +8,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Plank, ScaledFoodRow, type ShelfTone } from "@/components/Shelf";
-import { markGuideComplete } from "@/lib/first-use-guide";
-
-const GUIDE_ACTIVE_KEY = "pantry.first-use-guide.active";
+import { GUIDE_ACTIVE_KEY, markGuideComplete } from "@/lib/first-use-guide";
 
 const quietLink = "rounded-md py-2 text-sm font-bold text-[#1d4435] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4435]";
 

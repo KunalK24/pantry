@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import DeleteAccountSection from "@/components/DeleteAccountSection";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import ProfileForm from "@/components/ProfileForm";
 import { ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
 import SignOutButton from "@/components/SignOutButton";
@@ -11,6 +13,7 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { getKitchenCounts } from "@/services/account-service";
 import { getSessionUser } from "@/services/auth-service";
+import { getProfile } from "@/services/profile-service";
 
 const headingClasses = "[font-family:Georgia,serif] text-2xl font-bold tracking-[-0.02em] text-[#1c2c24]";
 const rowClasses = "flex items-center justify-between gap-3 px-5 py-4 sm:px-6";
@@ -20,7 +23,8 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 
 export default async function AccountPage() {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const user = token ? await getSessionUser(token) : null;
+  const sessionUser = token ? await getSessionUser(token) : null;
+  const user = sessionUser ? await getProfile(sessionUser.id) : null;
   if (!user) {
     redirect("/sign-in");
   }
@@ -42,12 +46,10 @@ export default async function AccountPage() {
         <div className="pantry-page-content space-y-8">
           <section aria-label="Your profile" className="rounded-[1.75rem] bg-[#cfdccb] p-4 sm:p-6">
             <div className="flex items-center gap-4">
-              <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-[#1d4435] [font-family:Georgia,serif] text-2xl font-bold text-[#fff4df]">
-                {user.email.slice(0, 1).toUpperCase()}
-              </span>
+              <ProfileAvatar className="size-16 text-3xl" user={user} />
               <div className="min-w-0">
-                <p className="text-sm text-[#34463a]">Signed in as</p>
-                <p className="text-lg font-bold leading-6 text-[#1c2c24] [overflow-wrap:anywhere]">{user.email}</p>
+                {user.name ? <p className={`${headingClasses} [overflow-wrap:anywhere]`}>{user.name}</p> : null}
+                <p className="text-base leading-6 text-[#34463a] [overflow-wrap:anywhere]">{user.email}</p>
               </div>
             </div>
             <ul className="mt-5 grid grid-cols-2 gap-2 sm:gap-3">
@@ -65,8 +67,21 @@ export default async function AccountPage() {
           <section aria-labelledby="account-settings-title">
             <h2 className={headingClasses} id="account-settings-title">Settings</h2>
             <div className="mt-4 divide-y divide-[#e5e1d8] rounded-[1.75rem] border border-[#e5e1d8] bg-white">
-              <details className="group">
+              <details className="group/profile">
                 <summary className={`${rowClasses} cursor-pointer list-none rounded-t-[1.75rem] [&::-webkit-details-marker]:hidden ${focusRing}`}>
+                  <span>
+                    <span className={`block ${rowTitle}`}>Profile</span>
+                    <span className={`block ${rowDetail}`}>{user.name ? "Your name and photo." : "Add your name and a photo."}</span>
+                  </span>
+                  <span className="pantry-button-secondary shrink-0">
+                    <span className="group-open/profile:hidden">Edit</span>
+                    <span className="hidden group-open/profile:inline">Close</span>
+                  </span>
+                </summary>
+                <div className="px-5 pb-6 pt-1 sm:px-6"><ProfileForm user={user} /></div>
+              </details>
+              <details className="group">
+                <summary className={`${rowClasses} cursor-pointer list-none [&::-webkit-details-marker]:hidden ${focusRing}`}>
                   <span>
                     <span className={`block ${rowTitle}`}>Password</span>
                     <span className={`block ${rowDetail}`}>Changing it signs out your other devices.</span>

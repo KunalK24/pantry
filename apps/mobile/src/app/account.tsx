@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth } from "@/auth/session";
+import ProfileAvatar from "@/components/ProfileAvatar";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import { localDateKey } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
@@ -90,13 +91,15 @@ export default function AccountScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.profile}>
           <View style={styles.identity}>
-            <View style={styles.avatar}>
-              <Text maxFontSizeMultiplier={1.2} style={styles.avatarText}>{session.user.email.slice(0, 1).toUpperCase()}</Text>
-            </View>
+            <ProfileAvatar user={session.user} token={session.token} size={56} />
             <View style={styles.grow}>
-              <Text style={styles.muted}>Signed in as</Text>
-              <Text numberOfLines={2} style={styles.email}>{session.user.email}</Text>
+              <Text numberOfLines={2} style={styles.name}>{session.user.name ?? "Add your name"}</Text>
+              <Text numberOfLines={2} style={styles.muted}>{session.user.email}</Text>
             </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" hitSlop={6} onPress={() => router.push("/edit-profile")}
+              style={({ pressed }) => [styles.edit, pressed && styles.pressed]}>
+              <Text maxFontSizeMultiplier={1.4} style={styles.editText}>Edit</Text>
+            </Pressable>
           </View>
           <View style={styles.stats}>
             <Stat count={home?.recipeCount ?? null} label="Recipes" href="/recipes" />
@@ -136,11 +139,11 @@ const styles = StyleSheet.create({
   stat: { alignItems: "center", backgroundColor: "#edf3ea", borderRadius: 16, flex: 1, gap: 1, paddingHorizontal: 6, paddingVertical: 10 },
   statCount: { color: colors.text, fontFamily: serifFont, fontSize: 24, fontWeight: "700" },
   statLabel: { color: "#425347", fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
-  avatar: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 24, height: 48, justifyContent: "center", width: 48 },
-  avatarText: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 22, fontWeight: "700" },
   grow: { flex: 1 },
   muted: { color: "#425347", fontFamily: sansFont, fontSize: 13 },
-  email: { color: colors.text, fontFamily: sansFont, fontSize: 17, fontWeight: "600" },
+  name: { color: colors.text, fontFamily: serifFont, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
+  edit: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 18, justifyContent: "center", minHeight: 36, paddingHorizontal: 16 },
+  editText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   section: { gap: 8 },
   sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", letterSpacing: -0.3, paddingHorizontal: 4 },
   card: { backgroundColor: colors.surface, borderRadius: 20, paddingLeft: 14 },
