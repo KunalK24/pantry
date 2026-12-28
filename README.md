@@ -44,15 +44,22 @@ The same database stores accounts, sessions, recipes, pantry items, meal plans, 
 
 Pantry is available for testing by invitation. Visitors can request access from the sign-in or sign-up page by providing their name, email address, and why they want to try Pantry. Requests are emailed to the configured owner address for manual review. Pantry is in very early testing, and submitting a request does not grant access.
 
-After approving a request, run the following command with `APP_ORIGIN` and the intended deployment database configured:
+After approving a request, give the person access from the repository folder:
 
 ```bash
-pnpm --filter @pantry/web invite:create --email person@example.com
+pnpm invite person@example.com
 ```
 
-The command stores the approved email and prints a single-use sign-up link that expires after seven days. Send that link privately to the applicant. The command does not email them. If the email already has an account, the command approves it for sign-in and no link is needed. Sign-in and existing sessions require an approved email.
+The command prints the database it is using, stores the approved email, and prints a single-use sign-up link that expires after seven days. Send that link privately to the applicant. The command does not email them. Running it again makes a new link and stops the earlier one. If the person already has an account, no link is needed. Sign-in and existing sessions require an approved email.
 
-For deployment, first apply the new migration to the intended production database, then run `invite:create` for each existing account that should keep access, and only then deploy the gated application. Confirm that the command is connected to the intended database before approving an address. Protect older generated and preview deployment URLs at the Vercel project level so an older deployment with open sign-up and paid import routes cannot be used to bypass the new gate.
+| Command | What it does |
+| --- | --- |
+| `pnpm invite --list` | Shows who has joined, who is invited, and whose link expired |
+| `pnpm invite --revoke person@example.com` | Removes access and signs the person out, after asking. Their saved data is kept |
+
+These commands use production, whatever `apps/web/.env` contains. Set them up once with `pnpm invite --setup`, which creates `~/.pantry-production.env` outside the repository. Fill in the production `DATABASE_URL` and the live site's `APP_ORIGIN`. If that file points at the same database as `apps/web/.env`, the commands stop without changing anything. Add `--dev` to use the database in `apps/web/.env` instead.
+
+For deployment, first apply the new migration to the intended production database, then run `pnpm invite` for each existing account that should keep access, and only then deploy the gated application. Protect older generated and preview deployment URLs at the Vercel project level so an older deployment with open sign-up and paid import routes cannot be used to bypass the new gate.
 
 Access request delivery requires `RESEND_API_KEY`, `ACCESS_REQUEST_FROM_EMAIL` (a verified sender), and `ACCESS_REQUEST_TO_EMAIL` in the web app's server-side environment. Recipe and pantry AI imports also have a shared limit of 100 attempts per rolling 24 hours by default; set `IMPORT_GLOBAL_DAILY_LIMIT` to adjust it. The existing per-user limit still applies.
 
@@ -60,13 +67,13 @@ Password reset emails use the same `RESEND_API_KEY` and `ACCESS_REQUEST_FROM_EMA
 
 ### Pantry Plus access
 
-Recipe and pantry imports can be limited to accounts with Pantry Plus by setting `PLUS_REQUIRED_FOR_IMPORTS=true`. Leave it unset until people can buy Plus. To give a tester free access through the end of a date (UTC), run this against the intended database after they sign up:
+Recipe and pantry imports can be limited to accounts with Pantry Plus by setting `PLUS_REQUIRED_FOR_IMPORTS=true`. Leave it unset until people can buy Plus. To give a tester free access through the end of a date (UTC), run this after they sign up. It uses production, like `pnpm invite`:
 
 ```bash
-pnpm --filter @pantry/web plus:grant --email person@example.com --until 2027-04-30
+pnpm plus person@example.com 2027-04-30
 ```
 
-Run it again with a new date to change the end, or with `--revoke` in place of `--until` to end access now.
+Run it again with a new date to change the end, or run `pnpm plus --revoke person@example.com` to end access now.
 
 If something feels confusing or breaks, I would love to hear about it. Early feedback is helping me make Pantry useful in a real kitchen.
 

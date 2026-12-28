@@ -1,0 +1,85 @@
+import type { Metadata } from "next";
+
+import LegalPage, { Detail, LegalLink, LegalSection, SupportEmail } from "@/components/legal/LegalPage";
+
+export const metadata: Metadata = {
+  title: "Privacy policy | Pantry",
+  description: "What Pantry collects, who it is shared with, and how to delete it.",
+};
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage dated title="Privacy policy" intro={
+      <p>Pantry keeps your recipes, food, meal plans and grocery lists so you can cook from them. We don’t sell your data, show ads or track you across other apps and websites.</p>
+    }>
+      <LegalSection title="Who we are">
+        <p>Pantry is run by <Detail name="operatorName" />. For anything about your data, email <SupportEmail />.</p>
+      </LegalSection>
+
+      <LegalSection title="What we collect">
+        <ul>
+          <li><strong>Your account:</strong> your email address and a scrambled (hashed) form of your password. We can’t read the password itself.</li>
+          <li><strong>What you save:</strong> recipes and their photos, pantry items, meal plans, grocery lists and the meals you mark as cooked.</li>
+          <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. For links, we may keep the imported result for a short time so that its picture can be saved.</li>
+          <li><strong>Access requests:</strong> if you ask to test Pantry, your name, email address and what you tell us.</li>
+          <li><strong>Subscriptions:</strong> if you subscribe, whether your subscription is active and when it ends. Apple takes the payment, so we never see your card.</li>
+          <li><strong>Technical records:</strong> error reports, how long imports take, and counts that limit repeated sign-in attempts and imports. The sign-in counts use hashed forms of your email and internet address. Our hosting provider also records ordinary request details, such as internet addresses.</li>
+        </ul>
+        <p>The iPhone app uses your camera or photos only when you take or choose a picture.</p>
+      </LegalSection>
+
+      <LegalSection title="How we use it">
+        <p>We use this information to run Pantry, keep accounts secure, fix problems, answer you, and send emails you need, such as a password reset. We don’t use it for advertising.</p>
+      </LegalSection>
+
+      <LegalSection title="AI imports">
+        <p>Imports use Google Gemini, an AI service run by Google, to turn what you share into a recipe or a list of food:</p>
+        <ul>
+          <li><strong>Recipe text and photos</strong>, and <strong>photos of your food</strong>, are sent to Google.</li>
+          <li><strong>YouTube links</strong> are sent to Google, which reviews the public video.</li>
+          <li><strong>Other recipe links</strong> are opened by Pantry. If we can’t read the recipe directly, the link goes to Firecrawl, a service that reads web pages, and the page’s contents go to Google.</li>
+        </ul>
+        <p>We don’t send your email address or account details with an import. Please avoid photos that show people or private information.</p>
+        <p>Google doesn’t use these imports to improve its products. It may keep them for a limited time to detect abuse, under the <LegalLink href="https://ai.google.dev/gemini-api/terms">Gemini API terms</LegalLink>.</p>
+        <p>The iPhone app asks for your permission before the first import, and you can withdraw it in Account. Everything else in Pantry works without AI imports.</p>
+      </LegalSection>
+
+      <LegalSection title="Who else handles your data">
+        <p>These companies process data for us so that Pantry can work:</p>
+        <ul>
+          <li><strong>Vercel</strong> hosts the website and service.</li>
+          <li><strong>Neon</strong> hosts the database.</li>
+          <li><strong>Google</strong> and <strong>Firecrawl</strong> process imports, as described above.</li>
+          <li><strong>Resend</strong> delivers our emails.</li>
+          <li><strong>Apple</strong> distributes the iPhone app and handles subscriptions.</li>
+        </ul>
+        <p>They may process data in the United States and other countries. We may also share information when the law requires it, or to protect people or Pantry from harm.</p>
+      </LegalSection>
+
+      <LegalSection title="How long we keep it">
+        <p>We keep your account and what you save until you delete it. Sign-ins last up to 30 days. Copies in backups and provider logs can remain for a limited time after deletion.</p>
+      </LegalSection>
+
+      <LegalSection title="Your choices">
+        <ul>
+          <li><strong>Delete your account</strong> from the Account page in the app or on the website. This permanently deletes your recipes, pantry, plans and lists.</li>
+          <li><strong>See, correct or export your data</strong> by emailing us. Depending on where you live, you may also have the right to object to or limit how we use it, or to complain to your local data protection authority.</li>
+          <li><strong>Turn off camera or photo access</strong> in your iPhone’s Settings.</li>
+        </ul>
+        <p>Deleting your Pantry account doesn’t cancel an Apple subscription. Cancel that in your Apple Account settings.</p>
+      </LegalSection>
+
+      <LegalSection title="Cookies and storage">
+        <p>The website uses one cookie to keep you signed in. Your browser also stores small notes, such as an import you haven’t finished. We don’t use advertising or analytics cookies.</p>
+      </LegalSection>
+
+      <LegalSection title="Age">
+        <p>Pantry is for adults aged 18 and over. If you think a child has given us information, email us and we’ll delete it.</p>
+      </LegalSection>
+
+      <LegalSection title="Changes">
+        <p>If we change this policy, we’ll update this page and its date. We’ll tell you in the app or by email about important changes.</p>
+      </LegalSection>
+    </LegalPage>
+  );
+}

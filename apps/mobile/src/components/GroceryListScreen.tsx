@@ -40,7 +40,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const tabBarTop = useTabBarTop();
   const { token } = session;
   const groceries = useGroceryList({ token, initialListId, onUnauthorized: clearSession });
-  const transfer = useGroceryTransfer(groceries, { token, onUnauthorized: clearSession });
+  const transfer = useGroceryTransfer(groceries, { userId: session.user.id, token, onUnauthorized: clearSession });
   const undo = useGroceryUndo(groceries, token);
   const { list, lists, busy, conflict, error, setError } = groceries;
   const handoffWeek = initialWeekStart && isWeekStart(initialWeekStart) ? initialWeekStart : undefined;
