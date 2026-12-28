@@ -3,12 +3,15 @@ import Constants from "expo-constants";
 import { Redirect, router, Stack, useFocusEffect } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth } from "@/auth/session";
+import AiConsentSheet from "@/components/AiConsentSheet";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
+import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
+import { openLegalPage } from "@/privacy/legal-links";
 import { localDateKey } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -53,6 +56,7 @@ function closeAccount() {
 export default function AccountScreen() {
   const { session, signOut, clearSession } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [showAiConsent, setShowAiConsent] = useState(false);
   const insets = useSafeAreaInsets();
   const token = session?.token;
   // The same request as Home, so the counts are usually here already.
@@ -70,6 +74,13 @@ export default function AccountScreen() {
   }, [clearSession, path, token]));
 
   if (!session) return <Redirect href="/" />;
+
+  const userId = session.user.id;
+  function answerAiConsent(allowed: boolean) {
+    const saved = setAiConsent(userId, allowed);
+    setShowAiConsent(false);
+    if (!saved) Alert.alert("Your answer couldn’t be saved", "Pantry will use it until you close the app. Check it again next time.");
+  }
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -108,9 +119,19 @@ export default function AccountScreen() {
           <Text accessibilityRole="header" style={styles.sectionTitle}>Settings</Text>
           <View style={styles.card}>
             <Row first icon={{ ios: "key", android: "key", web: "key" }} label="Change password" onPress={() => router.push("/change-password")} />
+            <Row icon={{ ios: "sparkles", android: "auto_awesome", web: "auto_awesome" }} label="AI imports" onPress={() => setShowAiConsent(true)} />
             <Row icon={{ ios: "questionmark", android: "question_mark", web: "question_mark" }} label="How to use Pantry" onPress={() => router.push("/guide")} />
             <Row icon={{ ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" }} label="Sign out" chevron={false}
               busy={signingOut} onPress={() => void handleSignOut()} />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Help and privacy</Text>
+          <View style={styles.card}>
+            <Row first icon={{ ios: "envelope", android: "mail", web: "mail" }} label="Get support" onPress={() => void openLegalPage("/support")} />
+            <Row icon={{ ios: "hand.raised", android: "privacy_tip", web: "privacy_tip" }} label="Privacy policy" onPress={() => void openLegalPage("/privacy")} />
+            <Row icon={{ ios: "doc.text", android: "description", web: "description" }} label="Terms of use" onPress={() => void openLegalPage("/terms")} />
           </View>
         </View>
 
@@ -123,6 +144,8 @@ export default function AccountScreen() {
 
         {version ? <Text style={styles.version}>Pantry {version}</Text> : null}
       </ScrollView>
+      {showAiConsent ? <AiConsentSheet allowed={hasAiConsent(userId)} onAllow={() => answerAiConsent(true)}
+        onDecline={() => answerAiConsent(false)} onClose={() => setShowAiConsent(false)} /> : null}
     </View>
   );
 }

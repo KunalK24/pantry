@@ -7,6 +7,7 @@ import AccessRequestButton from "@/components/AccessRequestButton";
 import { BrowserFrame, PhoneFrame } from "@/components/landing/DeviceFrame";
 import LoopingVideo from "@/components/landing/LoopingVideo";
 import { FoodRow, Plank } from "@/components/Shelf";
+import { canShowLegalPages, legalLinks } from "@/lib/legal";
 
 const title = "Pantry: cook what you have";
 const description =
@@ -33,6 +34,8 @@ const sectionLinks = [
   { href: "#pantry", label: "Track your pantry" },
   { href: "#cook", label: "Find dinner" },
 ];
+
+const footerLinks = [...(canShowLegalPages() ? legalLinks : []), { href: "/sign-in", label: "Sign in" }];
 
 /** A picture from the running app, stored in public/landing. */
 function Capture({ name, alt, width, height, sizes, priority = false }: { name: string; alt: string; width: number; height: number; sizes: string; priority?: boolean }) {
@@ -241,12 +244,13 @@ export default function LandingPage() {
         </section>
       </main>
 
-      {/* Privacy, terms and support links belong in this list once those pages exist. */}
       <footer className="bg-[#1d4435] text-[#fff4df]">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-8 sm:px-8">
           <p className="[font-family:Georgia,serif] text-xl font-bold">Pantry</p>
           <nav aria-label="Footer">
-            <ul className="flex flex-wrap gap-6"><li><Link className={headerLinkClasses} href="/sign-in">Sign in</Link></li></ul>
+            <ul className="flex flex-wrap gap-6">
+              {footerLinks.map((link) => <li key={link.href}><Link className={headerLinkClasses} href={link.href}>{link.label}</Link></li>)}
+            </ul>
           </nav>
         </div>
       </footer>

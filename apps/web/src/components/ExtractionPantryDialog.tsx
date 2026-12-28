@@ -303,7 +303,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
             </div>
             {rows === null ? (
               <form onSubmit={handleExtract}>
-                <p className="mb-4 text-sm leading-6 text-[#6f7a71]">Upload a photo of your groceries. Review the suggested items before adding them to your pantry.</p>
+                <p className="mb-4 text-sm leading-6 text-[#6f7a71]">Upload a photo of your groceries. It’s sent to Google Gemini to find the items in it. Review the suggestions before adding them to your pantry.</p>
                 <label className="block text-sm font-bold" htmlFor="pantry-import-image">Pantry image</label>
                 <input accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full rounded-xl border border-[#d8d3c8] bg-white p-3 text-sm" disabled={isExtracting} id="pantry-import-image" onChange={handleImageChange} ref={fileInputRef} type="file" />
                 <p className="mt-2 text-xs text-[#6f7a71]">JPEG, PNG, or WebP, up to 20 MiB. Large images are resized before import.</p>

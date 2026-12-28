@@ -11,6 +11,7 @@ import type { GroceryListApi } from "@/hooks/grocery/useGroceryList";
 import { prepareImportPhoto } from "@/images/photo";
 import { isPantryExtractionResponse } from "@/pantry/extraction";
 import { isValidPantryDate } from "@/pantry/item";
+import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
 
 const PHOTO_TIMEOUT_MS = 100_000;
 
@@ -35,13 +36,16 @@ function startsSkipped(item: GroceryItem): boolean {
 }
 
 /** The end of a shopping trip: moving purchases to the pantry, then starting again. */
-export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnauthorized }: { token: string; onUnauthorized: () => void }) {
+export function useGroceryTransfer(groceries: GroceryListApi, { userId, token, onUnauthorized }: {
+  userId: string; token: string; onUnauthorized: () => void;
+}) {
   const [drafts, setDrafts] = useState<TransferDraft[]>([]);
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [askingConsent, setAskingConsent] = useState(false);
   const photoRef = useRef(false);
 
   const [loading, setLoading] = useState(false);
@@ -54,6 +58,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
     if (groceries.busy) { groceries.setError("Still saving your last change. Try again in a moment."); return false; }
     setError(null);
     setPhotoNote(null);
+    setAskingConsent(false);
     setDrafts([]);
     setLoading(true);
     setIsOpen(true);
@@ -89,6 +94,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
   /** Reads amounts from a photo of the groceries and fills them in for the items it recognises. */
   async function fillFromPhoto(source: "camera" | "library") {
     if (photoRef.current) return;
+    if (!hasAiConsent(userId)) { setError(null); setAskingConsent(true); return; }
     photoRef.current = true;
     setPhotoBusy(true);
     setError(null);
@@ -123,6 +129,13 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
       photoRef.current = false;
       setPhotoBusy(false);
     }
+  }
+
+  /** iOS can't open the camera while the consent sheet is still closing, so the shopper taps again. */
+  function allowPhotos() {
+    setAiConsent(userId, true);
+    setAskingConsent(false);
+    setPhotoNote("Photos are allowed. Take or choose one to fill in your amounts.");
   }
 
   async function confirm() {
@@ -178,6 +191,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { token, onUnautho
   }
 
   return { isOpen, loading, drafts, pantryItems, error, photoBusy, photoNote, fillFromPhoto,
+    askingConsent, allowPhotos, closeConsent: () => setAskingConsent(false),
     openReview, updateDraft, confirm, close: () => setIsOpen(false), startNewTrip };
 }
 

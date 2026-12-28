@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import AiConsentSheet from "@/components/AiConsentSheet";
 import ExpirationDateField from "@/components/ExpirationDateField";
 import { Banner, Field, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
 import OptionPicker from "@/components/ui/OptionPicker";
@@ -145,6 +146,7 @@ export default function GroceryTransferSheet({ transfer, busy }: { transfer: Gro
           </View>;
         })}
       </ScrollView>}
+      {transfer.askingConsent ? <AiConsentSheet onAllow={transfer.allowPhotos} onClose={transfer.closeConsent} /> : null}
     </SafeAreaView>
   </Modal>;
 }

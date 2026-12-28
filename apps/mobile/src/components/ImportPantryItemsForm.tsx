@@ -5,11 +5,13 @@ import { useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ApiError, postJson } from "@/api/client";
+import AiConsentSheet from "@/components/AiConsentSheet";
 import { Banner, FormButton, FormSection, formStyles, IconButton, placeholderColor } from "@/components/ui/form";
 import OptionPicker from "@/components/ui/OptionPicker";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { isPantryExtractionResponse, type PantrySuggestion } from "@/pantry/extraction";
 import { commonPantryUnits } from "@/pantry/item";
+import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -26,7 +28,8 @@ type DraftRow = {
   error: string | null;
 };
 
-export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized }: {
+export default function ImportPantryItemsForm({ userId, token, onCreated, onUnauthorized }: {
+  userId: string;
   token: string;
   onCreated: (items: PantryItem[]) => void;
   onUnauthorized: () => void;
@@ -39,6 +42,7 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [askingConsent, setAskingConsent] = useState(false);
   const busyRef = useRef(false);
   const busy = preparing || extracting || saving;
 
@@ -71,6 +75,7 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
   async function extract() {
     if (busyRef.current) return;
     if (!photo) { setError("Choose or take a pantry photo first."); return; }
+    if (!hasAiConsent(userId)) { setError(null); setAskingConsent(true); return; }
     busyRef.current = true;
     setExtracting(true);
     setError(null);
@@ -95,6 +100,12 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
       busyRef.current = false;
       setExtracting(false);
     }
+  }
+
+  function allowAndExtract() {
+    setAiConsent(userId, true);
+    setAskingConsent(false);
+    void extract();
   }
 
   function updateRow(id: number, changes: Partial<DraftRow>) {
@@ -233,6 +244,7 @@ export default function ImportPantryItemsForm({ token, onCreated, onUnauthorized
           <FormButton label="Choose another photo" variant="secondary" disabled={busy} onPress={startOver} />
         </>}
     </View>
+    {askingConsent ? <AiConsentSheet onAllow={allowAndExtract} onClose={() => setAskingConsent(false)} /> : null}
   </View>;
 }
 
