@@ -232,6 +232,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
               left={{ label: "Done", accessibilityLabel: "Close pantry form", onPress: () => setShowImportForm(false) }} />
             <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
               <ImportPantryItemsForm
+                userId={session.user.id}
                 token={session.token}
                 onUnauthorized={clearSession}
                 onCreated={() => { void refresh(); }}

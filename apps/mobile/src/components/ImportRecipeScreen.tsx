@@ -7,11 +7,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { leaveRecipeScreen } from "@/navigation/back";
+import AiConsentSheet from "@/components/AiConsentSheet";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
 import SegmentedControl from "@/components/SegmentedControl";
 import { Banner, FormButton, FormSection, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
 import { clearRecipeImportWork, getRecipeImportWork, isRecipeImportResponse, setRecipeImportWork, type RecipeEditorDraft, type RecipeImportResponse } from "@/recipes/import";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
+import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
 import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
@@ -32,6 +34,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
   const [loading, setLoading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askingConsent, setAskingConsent] = useState(false);
   const loadingRef = useRef(false);
   const preparingRef = useRef(false);
   const busy = loading || preparing;
@@ -101,6 +104,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
       if (!valid) { setError("Enter an http or https recipe URL of up to 2,048 characters."); return; }
     }
     if (mode === "photo" && !photo) { setError("Choose or take a recipe photo first."); return; }
+    if (!hasAiConsent(session.user.id)) { setError(null); setAskingConsent(true); return; }
     loadingRef.current = true;
     setLoading(true);
     setError(null);
@@ -126,6 +130,12 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
     onImportedSave={() => clearRecipeImportWork(sessionKey)}
     importNeedsInput={draft.status === "needs_input"}
     imageCandidateAvailable={draft.imageCandidate !== null} onBack={() => setReviewing(false)} />;
+
+  function allowAndImport() {
+    setAiConsent(session.user.id, true);
+    setAskingConsent(false);
+    void importSource();
+  }
 
   function confirmDiscardImport() {
     Alert.alert("Discard this import?", "The source and any edits to the draft will be removed.", [
@@ -177,6 +187,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
           <Text style={styles.discardText}>Discard import</Text>
         </Pressable> : null}
       </ScrollView>
+      {askingConsent ? <AiConsentSheet onAllow={allowAndImport} onClose={() => setAskingConsent(false)} /> : null}
     </SafeAreaView>
   );
 }

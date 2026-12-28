@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/session";
 import { AccountButton, AccountField, AccountFields, AccountForm, AccountLink, AccountMessage } from "@/components/AccountForm";
+import { openLegalPage } from "@/privacy/legal-links";
 import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
@@ -92,6 +93,11 @@ export default function SignUpScreen() {
         />
       </AccountFields>
       {error ? <AccountMessage kind="error">{error}</AccountMessage> : null}
+      <Text style={styles.agreement}>
+        By creating an account, you confirm you’re 18 or over and agree to the{" "}
+        <Text accessibilityRole="link" onPress={() => void openLegalPage("/terms")} style={styles.agreementLink}>terms</Text> and{" "}
+        <Text accessibilityRole="link" onPress={() => void openLegalPage("/privacy")} style={styles.agreementLink}>privacy policy</Text>.
+      </Text>
       <AccountButton busy={submitting} label="Create account" onPress={() => void submit()} />
     </AccountForm>
   );
@@ -100,4 +106,6 @@ export default function SignUpScreen() {
 const styles = StyleSheet.create({
   footer: { alignItems: "center", flexDirection: "row", gap: 6 },
   footerText: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15 },
+  agreement: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
+  agreementLink: { color: colors.primary, fontWeight: "600" },
 });

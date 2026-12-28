@@ -8,7 +8,6 @@
     "scheme": "pantry",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.anonymous.pantry-mobile"
     },
     "plugins": [
