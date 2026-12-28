@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "invite": "pnpm --silent --dir apps/web invite",
+    "plus": "pnpm --silent --dir apps/web plus"
   },
   "keywords": [],
   "author": "",
