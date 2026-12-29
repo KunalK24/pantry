@@ -18,7 +18,8 @@ export default function PrivacyPage() {
 
       <LegalSection title="What we collect">
         <ul>
-          <li><strong>Your account:</strong> your email address and a scrambled (hashed) form of your password. We can’t read the password itself.</li>
+          <li><strong>Your account:</strong> your name, your email address and a scrambled (hashed) form of your password. We can’t read the password itself.</li>
+          <li><strong>Your profile photo:</strong> only if you add one. We keep a small copy without hidden details such as where it was taken. You can change or remove it in Account.</li>
           <li><strong>What you save:</strong> recipes and their photos, pantry items, meal plans, grocery lists and the meals you mark as cooked.</li>
           <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. For links, we may keep the imported result for a short time so that its picture can be saved.</li>
           <li><strong>Access requests:</strong> if you ask to test Pantry, your name, email address and what you tell us.</li>

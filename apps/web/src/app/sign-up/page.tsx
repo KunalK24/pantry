@@ -12,7 +12,8 @@ export default async function SignUpPage({
 
   return (
     <AuthShelf>
-      <div className="rounded-[1.75rem] bg-white p-6 sm:p-8">
+      {/* Someone who has just joined doesn't need the request form below the card. */}
+      <div className="rounded-[1.75rem] bg-white p-6 sm:p-8 [&:has([data-signed-up])+*]:hidden">
         <SignUpForm inviteToken={inviteToken} />
       </div>
       <AccessRequestSection />

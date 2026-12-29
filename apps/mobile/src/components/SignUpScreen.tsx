@@ -1,3 +1,4 @@
+import { accountNameError, cleanAccountName } from "@pantry/shared/account";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -11,6 +12,7 @@ import { sansFont } from "@/theme/typography";
 
 export default function SignUpScreen() {
   const { signUp } = useAuth();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -19,6 +21,11 @@ export default function SignUpScreen() {
 
   async function submit() {
     if (submitting) return;
+    const nameError = accountNameError(name);
+    if (nameError) {
+      setError(nameError);
+      return;
+    }
     const normalizedEmail = email.trim();
     if (!normalizedEmail || !normalizedEmail.includes("@")) {
       setError("Enter a valid email address.");
@@ -35,7 +42,7 @@ export default function SignUpScreen() {
     setSubmitting(true);
     setError(null);
     try {
-      await signUp(normalizedEmail, password);
+      await signUp(cleanAccountName(name), normalizedEmail, password);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) {
         setError("New accounts aren’t open yet. Check back soon.");
@@ -61,6 +68,16 @@ export default function SignUpScreen() {
       </View>}
     >
       <AccountFields>
+        <AccountField
+          autoCapitalize="words"
+          autoComplete="name"
+          label="Name"
+          onChangeText={(value) => { setName(value); setError(null); }}
+          placeholder="What should we call you?"
+          returnKeyType="next"
+          textContentType="name"
+          value={name}
+        />
         <AccountField
           autoComplete="email"
           keyboardType="email-address"

@@ -1,9 +1,11 @@
 import { getAuthenticatedUser } from "@/lib/auth";
 import { logger } from "@/lib/logger";
+import { getProfile } from "@/services/profile-service";
 
 export async function GET(request: Request) {
   try {
-    const user = await getAuthenticatedUser(request);
+    const sessionUser = await getAuthenticatedUser(request);
+    const user = sessionUser ? await getProfile(sessionUser.id) : null;
 
     if (!user) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });

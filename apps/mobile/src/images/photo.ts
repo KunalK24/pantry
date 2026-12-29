@@ -32,3 +32,17 @@ export async function prepareImportPhoto(uri: string, width: number, height: num
 
   throw new Error("This photo is too large after resizing. Choose a smaller photo.");
 }
+
+/** Shorter side of a profile photo, matching the size the server keeps. */
+const PROFILE_PHOTO_SIDE = 512;
+
+export async function prepareProfilePhoto(uri: string, width: number, height: number): Promise<{ data: string; mimeType: "image/jpeg" }> {
+  if (!width || !height) throw new Error("This photo has no usable dimensions. Choose another photo.");
+  const context = ImageManipulator.manipulate(uri);
+  const scale = Math.min(1, PROFILE_PHOTO_SIDE / Math.min(width, height));
+  if (scale < 1) context.resize({ width: Math.round(width * scale), height: Math.round(height * scale) });
+  const image = await context.renderAsync();
+  const { base64 } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85, base64: true });
+  if (!base64) throw new Error("Could not read the selected photo. Choose another photo.");
+  return { data: base64, mimeType: "image/jpeg" };
+}
