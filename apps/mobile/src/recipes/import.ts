@@ -2,6 +2,8 @@ import type { RecipeSummary } from "@pantry/shared/recipe";
 import type { PreparedPhoto } from "@/images/photo";
 
 export type RecipeImportDraft = {
+  /** The page it came from. Added here, not by the server. */
+  sourceUrl?: string | null;
   name: string;
   description?: string;
   mealType?: RecipeSummary["mealType"];

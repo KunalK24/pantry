@@ -1,7 +1,7 @@
 import { recipeMealTypes } from "@pantry/shared/recipe";
 import { z } from "zod";
 
-const pageFields = {
+export const pageFields = {
   limit: z.coerce.number().int().min(1).max(200).optional(),
   cursor: z.string().min(1).max(1000).optional(),
   q: z.string().trim().max(200).optional(),
@@ -13,6 +13,7 @@ export const recipeSummaryQuerySchema = z.object({
   ...pageFields,
   mealType: z.enum(recipeMealTypes).optional(),
   favorite: flag,
+  shared: flag,
   ready: flag,
 });
 export type RecipeSummaryQuery = z.infer<typeof recipeSummaryQuerySchema>;

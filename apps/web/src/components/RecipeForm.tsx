@@ -23,6 +23,8 @@ export type RecipeFormValues = {
   mealType?: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
   timeMinutes?: number | null;
   servings?: number | null;
+  /** The page an imported recipe came from. Saved with a new recipe, and not editable. */
+  sourceUrl?: string | null;
   ingredients: RecipeIngredientValue[];
 };
 
@@ -505,6 +507,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       mealType: mealType || null,
       timeMinutes: parsedTimeMinutes,
       servings: parsedServings,
+      ...(mode === "create" && props.initialValues?.sourceUrl ? { sourceUrl: props.initialValues.sourceUrl } : {}),
       ingredients: normalizedIngredients,
     };
     let wasSuccessful = false;

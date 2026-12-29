@@ -43,6 +43,16 @@ describe("proxy page auth redirects", () => {
     expect(getSessionUserMock).not.toHaveBeenCalled();
   });
 
+  it("opens a friend's invite signed out or in, but keeps Friends for people signed in", async () => {
+    for (const cookie of [undefined, "session=anything"]) {
+      const response = await proxy(request("/friends/invite", cookie));
+      expect(response.headers.get("location")).toBeNull();
+      expect(rewritePath(response)).toBeNull();
+    }
+    expect(locationPath(await proxy(request("/friends")))).toBe("/sign-in");
+    expect(locationPath(await proxy(request("/friends/recipes/r")))).toBe("/sign-in");
+  });
+
   it("shows the landing page at / to signed-out visitors", async () => {
     const response = await proxy(request("/"));
 

@@ -3,8 +3,11 @@ import { homeMealSlots, splitExpiring, type HomeGroceryList, type HomeResponse }
 
 import { calculateRecipeRecommendations, indexPantry } from "@/lib/grocery-list";
 import { addCalendarDays, calendarDayOffset } from "@/lib/calendar-date";
+import { logger } from "@/lib/logger";
 import { isMealSlot } from "@/lib/meal-slots";
 import { buildGroceryListPreview, GroceryListPreviewLimitError, GroceryListPreviewReferenceError } from "@/services/grocery-list-preview-service";
+import { listFriendDates } from "@/services/friend-service";
+import { listUnsavedFriendRecipes } from "@/services/shared-recipe-service";
 import { getGroceryList, listGroceryLists } from "@/services/named-grocery-list-service";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
@@ -15,6 +18,9 @@ const EXPIRING_DAYS = 3;
 /** For each of expired and expiring soon, so a pile of old food cannot hide what still needs using. */
 const MAX_EXPIRING = 6;
 const MAX_RECOMMENDATIONS = 4;
+const MAX_FRIEND_RECOMMENDATIONS = 2;
+const MAX_NEW_FROM_FRIENDS = 4;
+const NEW_FROM_FRIENDS_MS = 7 * 24 * 60 * 60 * 1000;
 
 type SavedGroceryList = NonNullable<Awaited<ReturnType<typeof getGroceryList>>>;
 
@@ -56,11 +62,20 @@ function summarizeGroceryList(
 /** Everything the Home screen shows for one calendar day, in a single small response. */
 export async function getHome(userId: string, date: string): Promise<HomeResponse> {
   const todayOffset = calendarDayOffset(date);
-  const [recipes, pantryItems, plan, groceryList] = await Promise.all([
+  const [recipes, pantryItems, plan, groceryList, friendDates, friendRecipes] = await Promise.all([
     listRecipes(userId),
     listPantryItems(userId),
     getWeeklyPlan(userId, addCalendarDays(date, -todayOffset)),
     getLatestGroceryList(userId),
+    // Friends are a nicety: without them the rest of Home still works.
+    listFriendDates(userId).catch((error: unknown) => {
+      logger.error("home.friends_failed", error);
+      return null;
+    }),
+    listUnsavedFriendRecipes(userId).catch((error: unknown) => {
+      logger.error("home.friend_recipes_failed", error);
+      return [];
+    }),
   ]);
   const pantry = indexPantry(pantryItems);
   const recipeById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
@@ -70,8 +85,16 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
     .sort((left, right) => slotOrder(left.mealSlot) - slotOrder(right.mealSlot) || left.position - right.position);
   const plannedIds = new Set(plannedToday.map((meal) => meal.recipeId));
   // Suggest only recipes with more than half of their ingredients on hand.
-  const matches = calculateRecipeRecommendations(recipes, pantry, [], new Set<string>())
-    .filter(({ pantryCoveredNames, total }) => pantryCoveredNames.length * 2 > total);
+  const pantryMatches = <T extends (typeof recipes)[number]>(candidates: T[]) =>
+    calculateRecipeRecommendations(candidates, pantry, [], new Set<string>())
+      .filter(({ pantryCoveredNames, total }) => pantryCoveredNames.length * 2 > total);
+  const toFriendSummary = (recipe: (typeof friendRecipes)[number]) =>
+    ({ ...summarizeRecipe(recipe, pantry), owner: recipe.owner, isNew: recipe.isNew });
+  // A new friend's older recipes are new to you too, so either date counts.
+  const weekAgo = Date.now() - NEW_FROM_FRIENDS_MS;
+  const newFromFriends = !friendDates ? [] : friendRecipes.filter(({ owner, sharedAt }) =>
+    Math.max(sharedAt.getTime(), friendDates.get(owner.id)?.getTime() ?? 0) > weekAgo).slice(0, MAX_NEW_FROM_FRIENDS);
+  const matches = pantryMatches(recipes);
   const recommendations = matches.filter(({ recipe }) => !plannedIds.has(recipe.id)).slice(0, MAX_RECOMMENDATIONS);
   const lastExpiringDate = addCalendarDays(date, EXPIRING_DAYS);
   const { expired, useSoon } = splitExpiring(
@@ -99,6 +122,9 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
       coveredCount: pantryCoveredNames.length,
       total,
     })),
+    friendRecommendations: pantryMatches(friendRecipes.filter((recipe) => !newFromFriends.includes(recipe))).slice(0, MAX_FRIEND_RECOMMENDATIONS)
+      .map(({ recipe }) => toFriendSummary(recipe)),
+    friends: friendDates ? { hasFriends: friendDates.size > 0, recipes: newFromFriends.map(toFriendSummary) } : undefined,
     hasOnlyPlannedMatches: matches.length > 0 && recommendations.length === 0,
     expiring: [...expired.slice(0, MAX_EXPIRING), ...useSoon.slice(0, MAX_EXPIRING)],
     groceryList: groceryList ? summarizeGroceryList(groceryList, recipes, pantryItems) : null,

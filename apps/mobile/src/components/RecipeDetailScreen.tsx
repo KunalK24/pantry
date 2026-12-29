@@ -1,6 +1,6 @@
 import { isIngredientAvailabilityResponse, type IngredientAvailabilityResponse, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
 import { router, Stack, useFocusEffect, useRouter } from "expo-router";
-import { SymbolView, type SymbolViewProps } from "expo-symbols";
+import { SymbolView } from "expo-symbols";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,11 +12,12 @@ import { showActionMenu } from "@/components/actionMenu";
 import { colors } from "@/theme/colors";
 import CookedMealAction from "@/components/CookedMealAction";
 import CookingMode from "@/components/CookingMode";
+import ShareWithFriends from "@/components/friends/ShareWithFriends";
 import RecipeCover from "@/components/RecipeCover";
+import { Fact, IngredientsCard, RecipeSource, RecipeStepList, RoundButton } from "@/components/RecipeParts";
 import { Plank } from "@/components/Shelf";
 import { getActiveGroceryListId } from "@/grocery/api";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@pantry/shared/grocery";
-import { availabilityNote } from "@/recipes/availability";
 import { formatMealType } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -280,11 +281,13 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         <Text style={styles.eyebrow}>{[formatMealType(recipe.mealType), recipe.timeMinutes ? `${recipe.timeMinutes} min` : null].filter(Boolean).join(" · ") || "Recipe"}</Text>
         <Text accessibilityRole="header" style={styles.title}>{recipe.name}</Text>
         <View style={styles.facts}>
-          <Fact icon={{ ios: "person.2", android: "group", web: "group" }} text={recipe.servings ? `${recipe.servings} servings` : "One batch"} />
+          <Fact icon={{ ios: "fork.knife", android: "restaurant", web: "restaurant" }} text={recipe.servings ? `${recipe.servings} servings` : "One batch"} />
           {onHandText ? <Fact icon={{ ios: "basket", android: "shopping_basket", web: "shopping_basket" }}
             text={onHandText} strong={isReady} /> : null}
         </View>
         {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
+        {recipe.savedFromName ? <Text style={styles.savedFrom}>Saved from {recipe.savedFromName}. Your changes stay in your copy.</Text> : null}
+        <RecipeSource sourceUrl={recipe.sourceUrl} />
         {favoriteError ? <Text accessibilityRole="alert" style={styles.error}>{favoriteError}</Text> : null}
         {deleteError ? <Text accessibilityRole="alert" style={styles.error}>{deleteError}</Text> : null}
 
@@ -304,25 +307,14 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
             </>}
           </Pressable>
         </View>
+        <ShareWithFriends key={recipe.id} recipeId={recipe.id} isShared={recipe.isShared ?? false} session={session}
+          onChange={(isShared) => setRecipe((current) => current?.id === recipe.id ? { ...current, isShared } : current)} />
 
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.heading}>Ingredients</Text>
         </View>
         {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
-        <View style={styles.card}>
-          {recipe.ingredients.map((ingredient, index) => {
-            const row = rows?.[index] ?? null;
-            const amount = [ingredient.quantity, ingredient.unit].filter(Boolean).join(" ");
-            return <View key={`${index}-${ingredient.name}`} style={[styles.ingredient, index > 0 && styles.ingredientDivider]}>
-              <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.dot, row ? dotStyles[row.status] : styles.dotPending]} />
-              <View style={styles.ingredientText}>
-                <Text style={styles.ingredientName}>{ingredient.name}</Text>
-                {row ? <Text style={[styles.note, noteStyles[row.status]]}>{row.status === "missing" ? "Not in your pantry" : availabilityNote(row)}</Text> : null}
-              </View>
-              {amount ? <Text style={styles.amount}>{amount}</Text> : null}
-            </View>;
-          })}
-        </View>
+        <IngredientsCard ingredients={recipe.ingredients} rows={rows} />
 
         <View style={[styles.sectionHeading, styles.stepsHeading]}>
           <Text accessibilityRole="header" style={[styles.heading, styles.grow]}>Steps</Text>
@@ -333,10 +325,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
             <Text style={styles.cookModeText}>Start cooking</Text>
           </Pressable> : null}
         </View>
-        {recipe.instructions.map((step, index) => <View key={index} style={styles.step}>
-          <Text style={styles.stepNumber}>{index + 1}</Text>
-          <Text style={styles.stepText}>{step}</Text>
-        </View>)}
+        <RecipeStepList steps={recipe.instructions} />
 
         <View style={styles.cookedCard}>
           <Text style={styles.cookedTitle}>Finished cooking?</Text>
@@ -367,22 +356,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
 
 const HERO_HEIGHT = 240;
 
-function RoundButton({ icon, label, onPress, disabled = false, busy = false, selected, tint = colors.text }: {
-  icon: SymbolViewProps["name"]; label: string; onPress: () => void; disabled?: boolean; busy?: boolean; selected?: boolean; tint?: string;
-}) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy, selected }}
-    disabled={disabled || busy} hitSlop={4} onPress={onPress} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
-    {busy ? <ActivityIndicator color={colors.danger} /> : <SymbolView name={icon} size={18} tintColor={tint} weight="semibold" />}
-  </Pressable>;
-}
-
-function Fact({ icon, text, strong = false }: { icon: SymbolViewProps["name"]; text: string; strong?: boolean }) {
-  return <View style={[styles.fact, strong && styles.factStrong]}>
-    <SymbolView name={icon} size={14} tintColor={colors.primary} />
-    <Text style={styles.factText}>{text}</Text>
-  </View>;
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   plainBar: { flexDirection: "row", paddingHorizontal: 16 },
@@ -398,18 +371,12 @@ const styles = StyleSheet.create({
   topBarTitle: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 17, fontWeight: "700", left: 120, position: "absolute", right: 120, textAlign: "center" },
   floatingBar: { flexDirection: "row", justifyContent: "space-between", left: 16, position: "absolute", right: 16 },
   floatingRight: { flexDirection: "row", gap: 10 },
-  round: {
-    alignItems: "center", backgroundColor: "rgba(255, 255, 255, 0.94)", borderRadius: 20, height: 40, justifyContent: "center", width: 40,
-    shadowColor: "#000000", shadowOffset: { height: 2, width: 0 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
-  },
   pressed: { opacity: 0.75 },
   sheet: { backgroundColor: colors.background, gap: 12, paddingHorizontal: 20, paddingTop: 22 },
   eyebrow: { color: colors.accent, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   title: { color: colors.text, fontFamily: serifFont, fontSize: 38, fontWeight: "700", letterSpacing: -1, lineHeight: 42, marginTop: -4 },
   facts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  fact: { alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, flexDirection: "row", gap: 6, minHeight: 28, paddingHorizontal: 10 },
-  factStrong: { backgroundColor: colors.mustard },
-  factText: { color: colors.text, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  savedFrom: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   description: { color: colors.textMuted, fontFamily: sansFont, fontSize: 16, lineHeight: 24 },
   actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   primaryAction: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 24, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
@@ -422,34 +389,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   cookMode: { alignItems: "center", backgroundColor: colors.mustard, borderRadius: 19, flexDirection: "row", gap: 6, minHeight: 38, paddingHorizontal: 16 },
   cookModeText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
-  card: { backgroundColor: colors.mustardSoft, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 4 },
-  ingredient: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 10 },
-  ingredientDivider: { borderTopColor: "#dccfa9", borderTopWidth: StyleSheet.hairlineWidth },
-  ingredientText: { flex: 1, gap: 2 },
-  ingredientName: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 21 },
-  amount: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, fontWeight: "600", maxWidth: "40%", textAlign: "right" },
-  note: { fontFamily: sansFont, fontSize: 13, lineHeight: 17 },
-  dot: { borderRadius: 4, height: 8, width: 8 },
-  dotPending: { backgroundColor: "#dccfa9" },
-  step: { flexDirection: "row", gap: 8, paddingBottom: 6 },
-  // Wide enough for "10" so step text lines up.
-  stepNumber: { color: colors.accent, fontFamily: serifFont, fontSize: 24, fontWeight: "700", lineHeight: 28, minWidth: 34 },
-  stepText: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, lineHeight: 25 },
   cookedCard: { backgroundColor: colors.sage, borderRadius: 24, gap: 6, marginTop: 18, padding: 18 },
   cookedTitle: { color: colors.text, fontFamily: serifFont, fontSize: 22, letterSpacing: -0.4, fontWeight: "700" },
   cookedBody: { color: "#425347", fontFamily: sansFont, fontSize: 15, lineHeight: 21, marginBottom: 6 },
-});
-
-const dotStyles = StyleSheet.create({
-  full: { backgroundColor: colors.primary },
-  partial: { backgroundColor: colors.warning },
-  missing: { backgroundColor: colors.danger },
-  unknown: { backgroundColor: colors.textMuted },
-});
-
-const noteStyles = StyleSheet.create({
-  full: { color: colors.primary },
-  partial: { color: colors.warning },
-  missing: { color: colors.danger },
-  unknown: { color: colors.textMuted },
 });

@@ -24,8 +24,8 @@ export function HeaderButton({ icon, label, onPress, disabled, primary }: {
 }
 
 /** The shelf at the top of each tab: its title and actions, with food standing on the plank. Children sit below the plank. */
-export default function ScreenHeader({ tone, foods, title, subtitle, actions, children }: {
-  tone: ShelfTone; foods: readonly FoodArtName[]; title: string; subtitle?: string; actions?: ReactNode; children?: ReactNode;
+export default function ScreenHeader({ tone, foods, title, subtitle, actions, onBack, children }: {
+  tone: ShelfTone; foods: readonly FoodArtName[]; title: string; subtitle?: string; actions?: ReactNode; onBack?: () => void; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -33,7 +33,8 @@ export default function ScreenHeader({ tone, foods, title, subtitle, actions, ch
   return <View>
     <View style={[styles.wall, { backgroundColor: wall, paddingTop: insets.top + 4 }]}>
       <View style={[styles.disc, { backgroundColor: disc, height: width * 0.8, width: width * 0.8 }]} />
-      {subtitle || actions ? <View style={styles.topRow}>
+      {subtitle || actions || onBack ? <View style={styles.topRow}>
+        {onBack ? <HeaderButton icon={{ ios: "chevron.left", android: "arrow_back", web: "arrow_back" }} label="Back" onPress={onBack} /> : null}
         {subtitle ? <Text style={[styles.subtitle, { color: text }]}>{subtitle}</Text> : null}
         {actions ? <ToneContext value={tone}><View style={styles.actions}>{actions}</View></ToneContext> : null}
       </View> : null}

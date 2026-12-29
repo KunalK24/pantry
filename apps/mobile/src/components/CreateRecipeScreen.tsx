@@ -122,7 +122,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         await putJson(`/api/recipes/${encodeURIComponent(initialRecipe.id)}`, body, isRecipeDetail, session.token);
         router.dismissTo({ pathname: "/recipes/[id]", params: { id: initialRecipe.id } });
       } else {
-        const created = await postJson("/api/recipes", body, isRecipeDetail, session.token);
+        const created = await postJson("/api/recipes", { ...body, ...(importDraft?.sourceUrl ? { sourceUrl: importDraft.sourceUrl } : {}) }, isRecipeDetail, session.token);
         if (importDraft) onImportedSave?.();
         router.replace({ pathname: "/recipes/[id]", params: { id: created.id } });
       }

@@ -5,3 +5,9 @@ export function leaveRecipeScreen() {
   if (router.canGoBack()) router.back();
   else router.replace("/recipes");
 }
+
+/** Leaves a friends screen. An invite can be opened from a link, with nothing behind it. */
+export function leaveFriendsScreen() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/home");
+}

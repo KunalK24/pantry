@@ -36,6 +36,7 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
     const page = peekJson(`${path}&limit=${pageSize}`, isPage, token);
     return page ? { path, pages: [page] } : null;
   });
+  const [isFetched, setIsFetched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -66,6 +67,7 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
       lastRequest.current = { path: requestPath, at: Date.now() };
       loadedRef.current = { path, pages: [page] };
       setLoaded(loadedRef.current);
+      setIsFetched(true);
       setError(null);
     } catch (caught) {
       if (request !== generation.current) return;
@@ -118,6 +120,8 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
     items,
     /** The newest page, for totals and counts. Null until the first load finishes. */
     latest: loaded?.pages.at(-1) ?? null,
+    /** False while only a remembered copy is shown. */
+    isFetched,
     /** True while the shown items belong to the previous filter. */
     isStale: loaded !== null && loaded.path !== path,
     loading: loading || (enabled && loaded === null && error === null),

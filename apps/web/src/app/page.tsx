@@ -3,20 +3,21 @@
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import { shelfArt } from "@pantry/shared/food-art";
-import { isHomeResponse, splitExpiring, type HomeResponse } from "@pantry/shared/home";
+import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
 import { recipeImagePath } from "@pantry/shared/recipe";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import CookedMealAction from "@/components/CookedMealAction";
+import FriendRecipeCard from "@/components/friends/FriendRecipeCard";
+import HomeFriends from "@/components/friends/HomeFriends";
+import HomePanel, { HomeCardShelf, homeSectionTitle as sectionTitle } from "@/components/HomePanel";
 import RecipeCard from "@/components/RecipeCard";
 import { Plank, ScaledFoodRow, ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
 import { mealSlotLabel } from "@/lib/meal-slots";
 import { formatLocalDate } from "@/lib/week";
-
-const sectionTitle = "[font-family:Georgia,serif] text-[clamp(1.9rem,4vw,2.75rem)] font-bold leading-none tracking-[-0.03em] text-[#1c2c24]";
 
 function dateLabel(value: string) {
   const [year, month, day] = value.split("-").map(Number);
@@ -87,6 +88,8 @@ export default function Home() {
   }, [path, reload]);
 
   const { expired, useSoon } = splitExpiring(data?.expiring ?? [], todayKey);
+  const ideas = pantryIdeas({ recommendations: data?.recommendations ?? [], friendRecommendations: data?.friendRecommendations });
+  const noIdeas = data && !ideas.own.length && !ideas.friends.length ? emptyIdeas(data) : null;
   const hasBothShelves = useSoon.length > 0 && expired.length > 0;
   const hasShelf = useSoon.length > 0 || expired.length > 0;
 
@@ -107,54 +110,61 @@ export default function Home() {
       {!data && !hasError ? <p role="status" className="pantry-loading">Loading your kitchen...</p> : null}
       {hasError ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert"><p>{data ? "Home could not be refreshed." : "Home could not load."}</p><button className="mt-2 font-bold underline" onClick={() => { invalidateClientCache(["/api/home"]); setReload((value) => value + 1); }} type="button">Try again</button></div> : null}
 
-      <section aria-labelledby="home-today-title">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className={`${sectionTitle} w-fit rounded-lg`} data-first-use-target="home" id="home-today-title" tabIndex={-1}>What to cook today</h2>
-          <Link className="pantry-button-secondary" href="/meal-planner">Open meal plan →</Link>
-        </div>
-        {!data ? !hasError ? <p className="pantry-loading mt-4" role="status">Loading today’s meals...</p> : <p className="mt-5 rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5 text-base text-[#425347]">Today’s plan is unavailable. Try again or open your meal plan.</p> :
-          data.todayMeals.length === 0 ? <div className="mt-5 rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5 text-base text-[#425347]">{data.recipeCount === 0 ? "Nothing planned for today. Import a recipe, then plan when to cook it." : "Nothing planned for today."}</div> :
-          <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),23rem))] gap-4 sm:gap-5">
-            {data.todayMeals.map((meal) => {
-              const { recipe } = meal;
-              return <li className="min-w-0" key={meal.id}>
-                {recipe ? <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "Unassigned"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} actionsBelow actions={<CookedMealAction fullWidth initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
-                  <div className="rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5"><p className="font-bold text-[#24342b]">Recipe unavailable</p><p className="mt-1 text-sm text-[#425347]">Open your meal plan to choose another.</p></div>}
-              </li>;
-            })}
-          </ul>}
-      </section>
+      {data?.todayMeals.length ? <HomeCardShelf
+        action={<Link className="pantry-button-secondary" href="/meal-planner">Open meal plan →</Link>}
+        id="home-today-title"
+        title="What to cook today"
+        titleTarget="home"
+        tone="today"
+      >
+        {data.todayMeals.map((meal) => {
+          const { recipe } = meal;
+          return recipe ? <RecipeCard key={meal.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "Unassigned"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} compact actionsBelow actions={<CookedMealAction fullWidth initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
+            <div className="h-full rounded-[1.5rem] bg-(--recipe-card) p-5" key={meal.id}><p className="font-bold">Recipe unavailable</p><p className="mt-1 text-sm text-[#425347]">Open your meal plan to choose another.</p></div>;
+        })}
+      </HomeCardShelf> : <HomePanel
+        actions={data?.recipeCount === 0 ? <Link className="pantry-button-primary" href="/recipes?import=1">Import a recipe →</Link> : <Link className="pantry-button-primary" href="/meal-planner">{data ? "Plan a meal →" : "Open meal plan →"}</Link>}
+        foods={["bottle", "carrots", "bowl"]}
+        id="home-today-title"
+        title="What to cook today"
+        titleTarget="home"
+        tone="today"
+      >{!data ? hasError ? "Today’s plan is unavailable. Try again or open your meal plan." : "Loading today’s meals..." : data.recipeCount === 0 ? "Nothing planned yet. Import a recipe, then plan when to cook it." : "Nothing planned yet. Pick something to cook."}</HomePanel>}
 
-      <section aria-labelledby="home-recipes-title">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className={sectionTitle} id="home-recipes-title">Cook from your pantry</h2>
-          <Link className="pantry-button-secondary" href="/recipes">Browse recipes →</Link>
-        </div>
-        {data && !data.recommendations.length ? <div className="mt-5 rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5 text-base text-[#425347]">{data.hasOnlyPlannedMatches ? "Your pantry matches are already on today’s plan." : data.pantryCount === 0 ? "Add ingredients to your pantry to see recipe matches." : data.recipeCount === 0 ? "Add a recipe to see what you can make." : "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry."}</div> : null}
-        <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-          {data?.recommendations.map(({ recipe, coveredCount, total }) => <li className="min-w-0" key={recipe.id}>
-            <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} />
-          </li>)}
-        </ul>
-      </section>
+      {noIdeas ? <HomePanel
+        actions={noIdeas.next === "pantry" ? <Link className="pantry-button-primary" href="/pantry/new">Add ingredients →</Link>
+          : noIdeas.next === "import" ? <Link className="pantry-button-primary" href="/recipes?import=1">Import a recipe →</Link>
+            : <Link className="pantry-button-primary" href="/recipes">Browse recipes →</Link>}
+        foods={["pasta", "oil", "tomatoes"]}
+        id="home-recipes-title"
+        title="Cook from your pantry"
+        tone="recipes"
+      >{noIdeas.message}</HomePanel> : data ? <HomeCardShelf
+        action={<Link className="pantry-button-secondary" href="/recipes">Browse recipes →</Link>}
+        id="home-recipes-title"
+        title="Cook from your pantry"
+        tone="recipes"
+      >
+        {ideas.own.map(({ recipe, coveredCount, total }) => <RecipeCard key={recipe.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} />)}
+        {ideas.friends.map((recipe) => <FriendRecipeCard fromHome key={recipe.id} recipe={recipe} />)}
+      </HomeCardShelf> : null}
 
       {/* Two shelves share a row above the grocery list. A single one shares its row with the list, and with none the list has it all. */}
       <div className={`grid gap-3 sm:gap-5 ${hasBothShelves ? "grid-cols-2" : hasShelf ? "lg:grid-cols-2" : ""}`}>
       {useSoon.length ? <ExpiryShelf id="home-expiring-title" items={useSoon} paired={hasBothShelves} title="Use soon" tone="soon" todayKey={todayKey} /> : null}
       {expired.length ? <ExpiryShelf id="home-expired-title" items={expired} paired={hasBothShelves} title="Expired" tone="expired" todayKey={todayKey} /> : null}
 
-      <section aria-labelledby="home-shop-title" className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-[2rem] bg-[#cfdccb] ${hasBothShelves ? "col-span-2" : ""}`}>
-        <div className="flex flex-1 items-end justify-between gap-6 px-5 sm:px-8">
-          <div className="min-w-0 self-start py-5 sm:py-6">
-            <h2 className={sectionTitle} id="home-shop-title">Grocery list</h2>
-            <p className="mt-2 text-base text-[#34463a]">{data?.groceryList ? `${data.groceryList.toBuyCount ? `${data.groceryList.toBuyCount} to buy` : "Nothing left to buy"} · ${data.groceryList.name}` : hasError ? "List details unavailable" : "Build your next list"}</p>
-            <Link className="pantry-button-primary mt-5" href="/grocery-list">Open grocery list →</Link>
-          </div>
-          <ScaledFoodRow className="h-24 shrink-0 gap-3 max-sm:hidden sm:h-32" foods={hasBothShelves || !hasShelf ? ["greens", "bread", "milk", "apple"] : ["greens", "milk"]} />
-        </div>
-        <Plank />
-      </section>
+      <HomePanel
+        actions={<Link className="pantry-button-primary" href="/grocery-list">Open grocery list →</Link>}
+        className={hasBothShelves ? "col-span-2" : ""}
+        foods={hasBothShelves || !hasShelf ? ["greens", "bread", "milk", "apple"] : ["greens", "milk"]}
+        id="home-shop-title"
+        title="Grocery list"
+        tone="groceries"
+      >{data?.groceryList ? `${data.groceryList.toBuyCount ? `${data.groceryList.toBuyCount} to buy` : "Nothing left to buy"} · ${data.groceryList.name}` : hasError ? "List details unavailable" : "Build your next list"}</HomePanel>
       </div>
+
+      {data ? <HomeFriends friends={data.friends} onAdded={() => { invalidateClientCache(["/api/home"]); setReload((value) => value + 1); }} /> : null}
       </div>
     </div>
   </SignedInShell>;

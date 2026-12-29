@@ -7,9 +7,11 @@ Pantry looks like a kitchen shelf on web and mobile: colour-block walls, a woode
 | Section | Shelf | Text on it |
 | --- | --- | --- |
 | Home, account, sign-in | Forest green `#1d4435` | Cream |
-| Recipes | Terracotta `#a04d38` | White |
+| Recipes, and Cook from your pantry on Home | Terracotta `#a04d38` | White |
 | Pantry | Mustard cream `#ebd5a3` | Ink |
 | Planner | Plum `#5d3e48` | Cream |
+| Today, on Home | Linen `#ebe3d0` | Ink |
+| Friends, on Home | Clay pink `#e8c3ad` | Ink |
 | Groceries | Sage `#cfdccb` | Ink |
 
 - Drawings follow real data where they can: a location's shelf shows what is stored there, a recipe without a photo shows its main ingredients, and the grocery shelf fills as items are ticked. `packages/shared/src/food-art.ts` picks the drawing for a name.
@@ -17,7 +19,9 @@ Pantry looks like a kitchen shelf on web and mobile: colour-block walls, a woode
 - "Use soon" and "Expired" are separate shelves: mustard for food that is still good, blush for food past its date. Split them with `splitExpiring`.
 - Fresh vegetables, herbs and fruit are the exception: they borrow the closest drawing, such as leafy greens for celery.
 - The web planner is a shelf for each day, read across in pairs (Monday and Tuesday, then Wednesday and Thursday), with Sunday centered under them, in one column below 64rem. Each day lists its meals in one column, with the meal type as a label. Do not draw a slot for every meal type: most days have one or two meals.
-- Account opens with who is signed in and what they have saved, then **Settings**, then Delete account on its own. Web and mobile keep the same order.
+- Home sections keep their coloured wall and plank whether empty or full. Recipe cards stand on the plank in a cream frame. Recipe cards are warm cream (`--recipe-card` on the web, `colors.recipeCard` on mobile) everywhere; fields, forms and dialogs stay white. On the web there is no food beside them, and `HomeFoodRow` draws the food in empty sections at the size it has in the Home header.
+- Friends have no page of their own. Home shows what they shared in the last week, Recipes has a **My recipes / From friends** switch, and Account is where people are added and removed. Sharing is a switch on each recipe's own page, and the **Shared with friends** filter finds what is shared. Say "shared with friends", never "public".
+- Account opens with who is signed in and what they have saved, then **Friends**, then **Settings**, then Delete account on its own. Web and mobile keep the same order.
 - The guide (web `FirstUseGuide.tsx`, mobile `guide/steps.ts`) names controls by their exact labels. When a label or flow changes, update its step on that platform. Number only what is done in order; put another way to do it, or something worth knowing, in the step’s tip.
 - Recipes on a grocery list are names and amounts only, without drawings.
 - Drawings are decoration. Hide them from screen readers and never use one as the only label.

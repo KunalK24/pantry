@@ -21,7 +21,7 @@ describe("recipe library UI", () => {
     const markup = renderToStaticMarkup(<RecipeLibrary />);
 
     expect(markup).toContain('aria-label="Filter recipes"');
-    for (const label of ["All recipes", "breakfast", "lunch", "dinner", "snack", "dessert", "favorites", "Ready to cook"]) {
+    for (const label of ["All recipes", "breakfast", "lunch", "dinner", "snack", "dessert", "favorites", "Shared with friends", "Ready to cook"]) {
       expect(markup).toContain(`>${label}</button>`);
     }
   });
@@ -31,5 +31,6 @@ describe("recipe library UI", () => {
     expect(recipeListPath(" tomato & basil ", "lunch", false))
       .toBe("/api/recipes?view=summary&q=tomato%20%26%20basil&mealType=lunch");
     expect(recipeListPath("", "favorites", true)).toBe("/api/recipes?view=summary&favorite=true&ready=true");
+    expect(recipeListPath("", "shared", false)).toBe("/api/recipes?view=summary&shared=true");
   });
 });

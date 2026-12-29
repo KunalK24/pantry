@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import DeleteAccountSection from "@/components/DeleteAccountSection";
+import AccountFriends from "@/components/friends/AccountFriends";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import ProfileForm from "@/components/ProfileForm";
 import { ShelfHeader } from "@/components/Shelf";
@@ -63,6 +64,8 @@ export default async function AccountPage() {
               ))}
             </ul>
           </section>
+
+          <AccountFriends headingClassName={headingClasses} />
 
           <section aria-labelledby="account-settings-title">
             <h2 className={headingClasses} id="account-settings-title">Settings</h2>

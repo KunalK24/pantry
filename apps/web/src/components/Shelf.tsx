@@ -34,6 +34,26 @@ function shelfHeight(name: FoodArtName) {
   return 70 + drawings[name].height * 0.5;
 }
 
+// Heights in the Home header (`shelfFoods.home`), in rem. Everything else is drawn at about the same scale.
+const homeHeights: Partial<Record<FoodArtName, number>> = { pasta: 9, tomatoes: 5, oil: 11, pot: 7, basil: 9, garlic: 3.5 };
+
+/** Food for Home's sections, always the size it has in the header. */
+export function HomeFoodRow({ foods, className = "" }: { foods: readonly FoodArtName[]; className?: string }) {
+  return (
+    <div aria-hidden="true" className={`${styles.shelfRow} flex items-end [--food-scale:0.65] sm:[--food-scale:1] ${className}`}>
+      {foods.map((name) => (
+        <svg className="block h-auto shrink-0" focusable="false" key={name} preserveAspectRatio="xMidYMax meet" style={{ width: `calc(${homeHeight(name) * drawings[name].width / drawings[name].height}rem * var(--food-scale))` }} viewBox={`0 0 ${drawings[name].width} ${drawings[name].height}`}>
+          <g>{drawings[name].art}</g>
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function homeHeight(name: FoodArtName) {
+  return homeHeights[name] ?? drawings[name].height * 0.044;
+}
+
 export function Plank({ slim = false }: { slim?: boolean }) {
   return <div aria-hidden="true" className={`relative border-[#a9643a] bg-[#d18d55] ${slim ? "h-2.5 border-b-4" : "h-4 border-b-[6px] sm:h-5"}`} />;
 }

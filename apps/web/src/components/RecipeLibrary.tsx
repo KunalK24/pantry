@@ -4,7 +4,7 @@ import { clientFetch } from "@/lib/client-cache";
 
 import { isRecipeSummaryPage, recipeImagePath, recipeMealTypes, type RecipeMealType, type RecipeSummary, type RecipeSummaryPage } from "@pantry/shared/recipe";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
 import CreateRecipeDialog from "@/components/CreateRecipeDialog";
@@ -22,7 +22,7 @@ const filterChip = "min-h-10 shrink-0 rounded-full border px-4 text-sm font-bold
 const chipOn = "border-[#1d4435] bg-[#1d4435] text-[#fff4df]";
 const chipOff = "border-[#cfc9ba] bg-white text-[#425347] hover:bg-[#edf3ed]";
 
-type MealFilter = "all" | "favorites" | RecipeMealType;
+type MealFilter = "all" | "favorites" | "shared" | RecipeMealType;
 
 const recipesOf = (page: RecipeSummaryPage) => page.recipes;
 
@@ -31,16 +31,17 @@ export function recipeListPath(searchQuery: string, mealFilter: MealFilter, read
   return [
     BASE_PATH,
     query && `q=${encodeURIComponent(query)}`,
-    mealFilter === "favorites" ? "favorite=true" : mealFilter !== "all" && `mealType=${mealFilter}`,
+    mealFilter === "favorites" ? "favorite=true" : mealFilter === "shared" ? "shared=true" : mealFilter !== "all" && `mealType=${mealFilter}`,
     readyOnly && "ready=true",
   ].filter(Boolean).join("&");
 }
 
-export default function RecipeLibrary() {
+/** `sides` switches between your recipes and friends'. */
+export default function RecipeLibrary({ sides, initialFilter = "all" }: { sides?: ReactNode; initialFilter?: MealFilter }) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [mealFilter, setMealFilter] = useState<MealFilter>("all");
+  const [mealFilter, setMealFilter] = useState<MealFilter>(initialFilter);
   const [readyOnly, setReadyOnly] = useState(false);
   const [compactView, setCompactView] = useState(true);
   const [importRequested, setImportRequested] = useState(false);
@@ -195,10 +196,11 @@ export default function RecipeLibrary() {
       </EmptyShelf>
     );
   } else if (recipes.length === 0 && !list.isRefreshing) {
+    const hasSharedNone = mealFilter === "shared" && !readyOnly && !settledQuery.trim();
     libraryContent = (
-      <EmptyShelf foods={["jar"]} title="No recipes found.">
+      <EmptyShelf foods={["jar"]} title={hasSharedNone ? "Nothing shared yet." : "No recipes found."}>
         <p className="mt-3 text-sm text-[#6f7a71]">
-          Try another filter or search by recipe name, description, or ingredient.
+          {hasSharedNone ? "Open a recipe and turn on “Share with friends”." : "Try another filter or search by recipe name, description, or ingredient."}
         </p>
         <button className="mt-4 rounded-lg px-3 py-2 text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" onClick={() => { setSearchQuery(""); setMealFilter("all"); setReadyOnly(false); }} type="button">
           Clear filters
@@ -289,6 +291,7 @@ export default function RecipeLibrary() {
       />
 
       <div className="pantry-page-content space-y-4 pb-2">
+        {sides}
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 sm:max-w-md">
             <label className="sr-only" htmlFor="recipe-search">
@@ -314,8 +317,8 @@ export default function RecipeLibrary() {
         </div>
         {/* On a phone the filters are one sideways-scrolling row. */}
         <div aria-label="Filter recipes" className="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group">
-          {(["all", ...recipeMealTypes, "favorites"] as const).map((filter) => (
-            <button aria-pressed={mealFilter === filter} className={`${filterChip} capitalize ${mealFilter === filter ? chipOn : chipOff}`} key={filter} onClick={() => setMealFilter(filter)} type="button">{filter === "all" ? "All recipes" : filter}</button>
+          {(["all", ...recipeMealTypes, "favorites", "shared"] as const).map((filter) => (
+            <button aria-pressed={mealFilter === filter} className={`${filterChip} ${filter === "shared" ? "" : "capitalize"} ${mealFilter === filter ? chipOn : chipOff}`} key={filter} onClick={() => setMealFilter(filter)} type="button">{filter === "all" ? "All recipes" : filter === "shared" ? "Shared with friends" : filter}</button>
           ))}
           <button aria-pressed={readyOnly} className={`${filterChip} ${readyOnly ? "border-[#ecc068] bg-[#ecc068] text-[#1c2c24]" : chipOff}`} onClick={() => setReadyOnly((current) => !current)} type="button">Ready to cook</button>
         </div>

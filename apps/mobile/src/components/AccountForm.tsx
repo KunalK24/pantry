@@ -47,7 +47,7 @@ export function AccountForm({ title, description, onBack, foods, children, foote
         <ScrollView bounces={false} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
           <View style={[styles.wall, { paddingTop: insets.top + 36 }]}>
             <View style={styles.disc} />
-            <Text accessibilityRole="header" style={styles.wallTitle}>{title}</Text>
+            <Text accessibilityRole="header" style={[styles.wallTitle, title.length > 20 && styles.wallTitleLong]}>{title}</Text>
             {description ? <Text style={styles.wallDescription}>{description}</Text> : null}
             <FoodRow foods={foods} height={132} width={320} settle style={styles.wallFoods} />
           </View>
@@ -136,6 +136,7 @@ const styles = StyleSheet.create({
   wall: { backgroundColor: colors.primary, overflow: "hidden", paddingHorizontal: 24 },
   disc: { backgroundColor: shelfTones.home.disc, borderRadius: 999, height: 380, position: "absolute", right: -110, top: "40%", width: 380 },
   wallTitle: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 56, fontWeight: "700", letterSpacing: -2 },
+  wallTitleLong: { fontSize: 36, letterSpacing: -1, lineHeight: 42, marginBottom: 6 },
   wallDescription: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 18, lineHeight: 26, maxWidth: 280 },
   wallFoods: { justifyContent: "center", marginTop: 28 },
   wallForm: { gap: 24, paddingHorizontal: 20, paddingTop: 24 },

@@ -62,7 +62,7 @@ export default function CookedMealAction({
           <button aria-label={`Undo cooking ${recipeName}`} className="min-h-11 rounded-lg px-2 text-sm font-bold text-[#35644f] underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]" disabled={isUndoing} onClick={() => void undo()} type="button">{isUndoing ? "Undoing…" : "Undo"}</button>
         </>
       ) : (
-        <button aria-label={`Mark ${recipeName} as cooked`} className={`pantry-button-secondary ${fullWidth ? "w-full" : ""}`} onClick={() => { setMessage(null); setCookDate(formatLocalDate(new Date())); }} type="button">Mark as cooked</button>
+        <button aria-label={`Mark ${recipeName} as cooked`} className={`pantry-button-secondary ${fullWidth ? "w-full px-2! max-sm:px-1! max-sm:text-[0.8125rem]!" : ""}`} onClick={() => { setMessage(null); setCookDate(formatLocalDate(new Date())); }} type="button">Mark as cooked</button>
       )}
       {message ? <p className="text-sm text-[#526354]" role="status">{message}</p> : null}
       {cookDate ? (

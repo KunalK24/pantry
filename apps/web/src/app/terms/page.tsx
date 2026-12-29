@@ -21,6 +21,12 @@ export default function TermsPage() {
         <p>Import only recipes, photos and links that you’re allowed to use, and keep to the rules of the sites they come from.</p>
       </LegalSection>
 
+      <LegalSection title="Sharing with friends">
+        <p>When you show a recipe to friends, you let them see it and save their own copy to cook from and change. Those copies stay with them if you stop sharing.</p>
+        <p>Share only what you have the right to share. Don’t share anything unlawful, hateful, threatening, sexual or misleading, and don’t use invites for spam or to bother people. We don’t allow abusive content or behaviour.</p>
+        <p>You can report a recipe or a person in Pantry, and block anyone you’re friends with. We review reports, and may remove content or close the accounts of people who break these rules. If something of yours was shared without permission, email <SupportEmail />.</p>
+      </LegalSection>
+
       <LegalSection title="Imports and food safety">
         <p>Imports use AI and can be wrong. Amounts, ingredients or steps may be missing or misread, so check every recipe before you cook it.</p>
         <p><strong>Don’t rely on Pantry for allergies, medical diets or deciding whether food is safe to eat.</strong> Check labels, dates and the original recipe yourself.</p>

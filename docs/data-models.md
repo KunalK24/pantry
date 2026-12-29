@@ -9,12 +9,20 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 - **PasswordResetToken**: a one-time, short-lived link sent by email.
 - **AuthRateLimit**: counts attempts at sign-in, sign-up, and password reset.
 
+## Friends
+
+- **Friendship**: two rows per pair, one for each person, so "my friends" is always a lookup by `userId`.
+- **FriendInvite**: a one-time link that expires after 7 days. Only a hash of its token is stored. Each person has at most 20 open, and a new one replaces the oldest.
+- **UserBlock**: someone who can no longer connect with the person who blocked them.
+- **ContentReport**: a reported recipe or person, with a copy of the content as it was. It outlives the recipe and the accounts.
+
 ## Recipes
 
 - **Recipe**: name, description, meal type, time, servings, instructions, favorite.
+- **RecipeShare**: exists while friends can see the recipe. It is separate so sharing does not change when the recipe was last edited.
 - **RecipeIngredient**: one line of a recipe, in order (`position`), with quantity, unit, brand, modifiers, and package size. Points to an **Ingredient**.
 - **Ingredient**: a normalized ingredient name shared across recipes, so "Scallions" and "green onion" match.
-- **RecipeImage**: the recipe's photo and its small WebP copy (`thumbnail`, empty for older photos).
+- **RecipeImage**: the recipe's photo and its small WebP copy (`thumbnail`, empty for older photos). `isFromSource` marks a picture copied from an imported page, which friends do not see.
 
 ## Pantry
 

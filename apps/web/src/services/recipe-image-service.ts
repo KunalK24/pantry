@@ -1,12 +1,13 @@
 import http from "node:http";
 import https from "node:https";
-import { AiJobStatus, AiJobType } from "@/generated/prisma/client";
+import { AiJobStatus, AiJobType, type Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 import { recipeImageFields, recipeImageVersion } from "@/lib/recipe-image-version";
-import { isWorthStoring, makeRecipeThumbnail, THUMBNAIL_MIME } from "@/lib/recipe-thumbnail";
+import { isWorthStoring, makeRecipeThumbnail, THUMBNAIL_MIME, withoutPhotoMetadata } from "@/lib/recipe-thumbnail";
 import { recipeInputSchema } from "@/schemas/recipe";
 import { RecipeNotFoundError } from "@/services/recipe-service";
+import { sharedWith } from "@/services/friend-service";
 import { pinAddress, validateUrl } from "@/services/recipe-url-acquisition-service";
 import { z } from "zod";
 
@@ -37,21 +38,22 @@ async function ownedRecipe(userId: string, recipeId: string) {
   if (!recipe) {throw new RecipeNotFoundError(recipeId);}
 }
 
+/** Photos of your own recipes, and of friends' shared ones unless the photo belongs to the site they imported from. */
+const visibleImage = (userId: string) => ({
+  OR: [{ recipe: { userId } }, { isFromSource: false, recipe: sharedWith(userId) }],
+}) satisfies Prisma.RecipeImageWhereInput;
+
 /** The current photo version, read without loading the photo itself. */
 export async function getRecipeImageVersion(userId: string, recipeId: string) {
-  const recipe = await prisma.recipe.findFirst({
-    where: { id: recipeId, userId },
-    select: { image: { select: { updatedAt: true } } },
-  });
-  if (!recipe) {throw new RecipeNotFoundError(recipeId);}
-  return recipe.image ? recipeImageVersion(recipe.image.updatedAt) : null;
+  const image = await prisma.recipeImage.findFirst({ where: { recipeId, ...visibleImage(userId) }, select: { updatedAt: true } });
+  return image ? recipeImageVersion(image.updatedAt) : null;
 }
 
 export type RecipeImageSize = "full" | "thumb";
 
 /** The photo, or its small copy. A photo saved before thumbnails existed is served in full. */
 export async function getRecipeImage(userId: string, recipeId: string, size: RecipeImageSize = "full") {
-  const where = { recipeId, recipe: { userId } };
+  const where = { recipeId, ...visibleImage(userId) };
   const version = (image: { updatedAt: Date }) => recipeImageVersion(image.updatedAt);
   if (size === "thumb") {
     const image = await prisma.recipeImage.findFirst({ where, select: { thumbnail: true, updatedAt: true } });
@@ -59,11 +61,13 @@ export async function getRecipeImage(userId: string, recipeId: string, size: Rec
       return { data: image.thumbnail, mimeType: THUMBNAIL_MIME, version: version(image) };
     }
   }
-  const image = await prisma.recipeImage.findFirst({ where, select: { data: true, mimeType: true, updatedAt: true } });
-  return image ? { data: image.data, mimeType: image.mimeType, version: version(image) } : null;
+  const image = await prisma.recipeImage.findFirst({ where, select: { data: true, mimeType: true, updatedAt: true, recipe: { select: { userId: true } } } });
+  if (!image) {return null;}
+  const data = image.recipe.userId === userId ? image.data : await withoutPhotoMetadata(image.data);
+  return { data, mimeType: image.mimeType, version: version(image) };
 }
 
-export async function saveRecipeImage(userId: string, recipeId: string, data: Buffer, mimeType: string) {
+export async function saveRecipeImage(userId: string, recipeId: string, data: Buffer, mimeType: string, isFromSource = false) {
   const type = validateImage(data, mimeType);
   await ownedRecipe(userId, recipeId);
   const copy = await makeRecipeThumbnail(data).catch(() => {
@@ -73,8 +77,8 @@ export async function saveRecipeImage(userId: string, recipeId: string, data: Bu
   const thumbnail = isWorthStoring(copy, data) ? Uint8Array.from(copy) : null;
   const image = await prisma.recipeImage.upsert({
     where: { recipeId },
-    create: { recipeId, data: Uint8Array.from(data), mimeType: type, thumbnail },
-    update: { data: Uint8Array.from(data), mimeType: type, thumbnail },
+    create: { recipeId, data: Uint8Array.from(data), mimeType: type, thumbnail, isFromSource },
+    update: { data: Uint8Array.from(data), mimeType: type, thumbnail, isFromSource },
     select: { updatedAt: true },
   });
   return recipeImageFields({ id: recipeId, image });
@@ -162,7 +166,7 @@ export async function saveImportedRecipeImage(userId: string, recipeId: string, 
   if (!result.success) {throw new RecipeImageError("invalid_candidate");}
   try {
     const image = await fetchImage(result.data.imageCandidate.url);
-    return saveRecipeImage(userId, recipeId, image.data, image.mimeType);
+    return saveRecipeImage(userId, recipeId, image.data, image.mimeType, true);
   } catch (error) {
     if (error instanceof RecipeImageError) {throw error;}
     throw new RecipeImageError("source_unavailable");
