@@ -1,6 +1,6 @@
 "use client";
 
-import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, peekClientCache, rememberClientCache } from "@/lib/client-cache";
 
 import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
 import Link from "next/link";
@@ -355,6 +355,7 @@ export default function MealPlanner() {
         throw new Error("Unable to save weekly plan");
       }
 
+      rememberClientCache(`/api/weekly-plans/${weekStart}`, payload);
       setDraftMeals(toDraftMeals(payload.plan));
       setServingsInputs({});
       setPlanRevision(payload.plan.revision);

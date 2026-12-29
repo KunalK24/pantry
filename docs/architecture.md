@@ -42,4 +42,4 @@ If photo storage grows, photos can move to object storage without changing these
 
 ## Caching in the apps
 
-Both apps keep recent API responses in memory for a couple of minutes, and drop the affected ones after any change (`apps/web/src/lib/client-cache.ts`, `apps/mobile/src/api/client.ts`).
+Both apps keep recent API responses in memory for a couple of minutes, and drop the affected ones after any change (`apps/web/src/lib/client-cache.ts`, `apps/mobile/src/api/client.ts`). A copy that is only old is shown while it refreshes; one that a change made wrong is not.

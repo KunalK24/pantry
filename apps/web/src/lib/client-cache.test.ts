@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearClientCache, clientFetch, peekClientCache, setClientCacheUser } from "./client-cache";
+import { clearClientCache, clientFetch, peekClientCache, rememberClientCache, setClientCacheUser } from "./client-cache";
 
 describe("clientFetch", () => {
   beforeEach(() => {
@@ -32,7 +32,7 @@ describe("clientFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("shows stale cached data while refreshing after a successful write", async () => {
+  it("stops showing cached data that a successful write made wrong", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ items: ["old"] }))
       .mockResolvedValueOnce(Response.json({ items: ["new"] }))
@@ -41,9 +41,35 @@ describe("clientFetch", () => {
 
     await clientFetch("/api/pantry-items");
     await clientFetch("/api/pantry-items", { method: "POST" });
-    expect(peekClientCache("/api/pantry-items", (value): value is object => typeof value === "object" && value !== null)).toEqual({ items: ["old"] });
+    expect(peekClientCache("/api/pantry-items", (value): value is object => typeof value === "object" && value !== null)).toBeNull();
     await clientFetch("/api/pantry-items");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows a saved plan straight away and never the meals it removed", async () => {
+    const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+    const planPath = "/api/weekly-plans/2026-12-28";
+    const homePath = "/api/home?date=2026-12-29";
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) =>
+      Response.json({ meals: init?.method === "PUT" ? [] : ["Tacos"] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await clientFetch(planPath);
+    await clientFetch(homePath);
+    const saved: unknown = await (await clientFetch(planPath, { method: "PUT" })).json();
+    rememberClientCache(planPath, saved);
+
+    expect(peekClientCache(homePath, isObject)).toBeNull();
+    expect(peekClientCache(planPath, isObject)).toEqual({ meals: [] });
+    expect(await (await clientFetch(planPath)).json()).toEqual({ meals: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("still shows old but unchanged data while it refreshes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: ["saved"] })));
+    await clientFetch("/api/pantry-items");
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(peekClientCache("/api/pantry-items", (value): value is object => typeof value === "object" && value !== null)).toEqual({ items: ["saved"] });
   });
 
   it("refetches a read invalidated by a write before resolving the waiting page", async () => {

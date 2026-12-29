@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 const {
+  createIngredientsMock,
+  transactionCreateIngredientsMock,
   createRecipeMock,
   findManyRecipesMock,
   findRecipeByIdMock,
@@ -13,6 +15,8 @@ const {
   transactionClearPlannedServingsMock,
 } = vi.hoisted(() => ({
   transactionClearPlannedServingsMock: vi.fn(),
+  createIngredientsMock: vi.fn(),
+  transactionCreateIngredientsMock: vi.fn(),
   createRecipeMock: vi.fn(),
   findManyRecipesMock: vi.fn(),
   findRecipeByIdMock: vi.fn(),
@@ -26,6 +30,7 @@ const {
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    ingredient: { createMany: createIngredientsMock },
     recipe: {
       create: createRecipeMock,
       findMany: findManyRecipesMock,
@@ -117,7 +122,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 
   transactionMock.mockImplementation(async (operation) =>
-    operation({
+    Array.isArray(operation) ? Promise.all(operation) : operation({
       recipe: {
         findUnique: transactionFindRecipeMock,
         update: transactionUpdateRecipeMock,
@@ -127,6 +132,7 @@ beforeEach(() => {
         deleteMany: transactionDeleteRecipeIngredientsMock,
       },
       ingredient: {
+        createMany: transactionCreateIngredientsMock,
         deleteMany: transactionDeleteIngredientsMock,
       },
       plannedMeal: {
@@ -137,6 +143,16 @@ beforeEach(() => {
 });
 
 const ingredientOrder = [{ position: "asc" }, { ingredientId: "asc" }];
+
+/** All ingredients are saved by one statement, and each link points at its own ingredient in order. */
+function expectIngredientBatch(createIngredients: Mock, saveRecipe: Mock, names: [name: string, normalizedName: string][]) {
+  expect(createIngredients).toHaveBeenCalledOnce();
+  const { data } = createIngredients.mock.calls[0][0] as { data: { id: string; name: string; normalizedName: string }[] };
+  expect(data.map(({ name, normalizedName }) => [name, normalizedName])).toEqual(names);
+  expect(new Set(data.map(({ id }) => id)).size).toBe(names.length);
+  const links = saveRecipe.mock.calls[0][0].data.ingredients.createMany.data as { ingredientId: string }[];
+  expect(links.map(({ ingredientId }) => ingredientId)).toEqual(data.map(({ id }) => id));
+}
 
 describe("createRecipe", () => {
   it("stores ingredient names in title case and decimal quantities as fractions", async () => {
@@ -158,12 +174,10 @@ describe("createRecipe", () => {
     });
     expect(createRecipeMock).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
-        ingredients: { create: [expect.objectContaining({
-          quantity: "3/4",
-          ingredient: { create: { name: "Olive Oil", normalizedName: "olive oil" } },
-        })] },
+        ingredients: { createMany: { data: [expect.objectContaining({ quantity: "3/4" })] } },
       }),
     }));
+    expectIngredientBatch(createIngredientsMock, createRecipeMock, [["Olive Oil", "olive oil"]]);
   });
 
   it("creates and flattens a recipe with ingredients", async () => {
@@ -293,7 +307,7 @@ describe("createRecipe", () => {
         servings: null,
         sourceUrl: null,
         ingredients: {
-          create: [
+          createMany: { data: [
             {
               position: 0,
               quantity: "2",
@@ -302,12 +316,7 @@ describe("createRecipe", () => {
               modifiers: [],
               packageQuantity: null,
               packageUnit: null,
-              ingredient: {
-                create: {
-                  name: "Tomatoes",
-                  normalizedName: "tomatoes",
-                },
-              },
+              ingredientId: expect.any(String),
             },
             {
               position: 1,
@@ -317,12 +326,7 @@ describe("createRecipe", () => {
               modifiers: [],
               packageQuantity: null,
               packageUnit: null,
-              ingredient: {
-                create: {
-                  name: "Stock",
-                  normalizedName: "stock",
-                },
-              },
+              ingredientId: expect.any(String),
             },
             {
               position: 2,
@@ -332,12 +336,7 @@ describe("createRecipe", () => {
               modifiers: [],
               packageQuantity: null,
               packageUnit: null,
-              ingredient: {
-                create: {
-                  name: "Simmer Time",
-                  normalizedName: "simmer time",
-                },
-              },
+              ingredientId: expect.any(String),
             },
             {
               position: 3,
@@ -347,14 +346,9 @@ describe("createRecipe", () => {
               modifiers: [],
               packageQuantity: null,
               packageUnit: null,
-              ingredient: {
-                create: {
-                  name: "Salt",
-                  normalizedName: "salt",
-                },
-              },
+              ingredientId: expect.any(String),
             },
-          ],
+          ] },
         },
       },
       include: {
@@ -369,6 +363,8 @@ describe("createRecipe", () => {
         },
       },
     });
+    expectIngredientBatch(createIngredientsMock, createRecipeMock,
+      [["Tomatoes", "tomatoes"], ["Stock", "stock"], ["Simmer Time", "simmer time"], ["Salt", "salt"]]);
   });
 });
 
@@ -563,7 +559,7 @@ describe("updateRecipe", () => {
         timeMinutes: input.timeMinutes,
         ingredients: {
           deleteMany: {},
-          create: [
+          createMany: { data: [
             {
               position: 0,
               quantity: "2",
@@ -572,7 +568,7 @@ describe("updateRecipe", () => {
               modifiers: [],
               packageQuantity: null,
               packageUnit: null,
-              ingredient: { create: { name: "Tomatoes", normalizedName: "tomatoes" } },
+              ingredientId: expect.any(String),
             },
             {
               position: 1,
@@ -582,9 +578,9 @@ describe("updateRecipe", () => {
               modifiers: [],
               packageQuantity: null,
               packageUnit: null,
-              ingredient: { create: { name: "Salt", normalizedName: "salt" } },
+              ingredientId: expect.any(String),
             },
-          ],
+          ] },
         },
       },
       include: {
@@ -597,6 +593,7 @@ describe("updateRecipe", () => {
         },
       },
     });
+    expectIngredientBatch(transactionCreateIngredientsMock, transactionUpdateRecipeMock, [["Tomatoes", "tomatoes"], ["Salt", "salt"]]);
     expect(transactionDeleteIngredientsMock).toHaveBeenCalledWith({
       where: {
         id: { in: ["ingredient_old_1", "ingredient_old_2"] },

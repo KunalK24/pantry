@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma } from "@/lib/prisma";
 import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { formatIngredientQuantity } from "@/lib/grocery-list";
@@ -55,10 +57,22 @@ function flattenRecipe(recipe: CompleteRecipe) {
   };
 }
 
-function ingredientCreates(input: RecipeInput) {
-  return input.ingredients.map((ingredient, position) => {
+/**
+ * Rows for a recipe's ingredients. Their IDs are made here so each table can be filled with one
+ * statement: a statement per ingredient made long recipes slow to save, or time out.
+ */
+function ingredientRows(input: RecipeInput) {
+  const ingredients: Prisma.IngredientCreateManyInput[] = [];
+  const recipeIngredients = input.ingredients.map((ingredient, position) => {
     const parsed = parseIngredientDetails(ingredient.name, ingredient);
+    const ingredientId = randomUUID();
+    ingredients.push({
+      id: ingredientId,
+      name: titleCaseIngredientName(ingredient.name),
+      normalizedName: parsed.normalizedName,
+    });
     return {
+      ingredientId,
       position,
       quantity: formatIngredientQuantity(parsed.quantity),
       unit: parsed.unit,
@@ -66,14 +80,9 @@ function ingredientCreates(input: RecipeInput) {
       modifiers: parsed.modifiers,
       packageQuantity: parsed.packageQuantity,
       packageUnit: parsed.packageUnit,
-      ingredient: {
-        create: {
-          name: titleCaseIngredientName(ingredient.name),
-          normalizedName: parsed.normalizedName,
-        },
-      },
     };
   });
+  return { ingredients, recipeIngredients };
 }
 
 export class RecipeNotFoundError extends Error {
@@ -90,7 +99,8 @@ function isKnownPrismaError(error: unknown, code: string) {
 }
 
 export async function createRecipe(userId: string, input: RecipeInput) {
-  const recipe = await prisma.recipe.create({
+  const { ingredients, recipeIngredients } = ingredientRows(input);
+  const [, recipe] = await prisma.$transaction([prisma.ingredient.createMany({ data: ingredients }), prisma.recipe.create({
     data: {
       userId,
       name: input.name,
@@ -101,11 +111,11 @@ export async function createRecipe(userId: string, input: RecipeInput) {
       servings: input.servings ?? null,
       sourceUrl: input.sourceUrl ?? null,
       ingredients: {
-        create: ingredientCreates(input),
+        createMany: { data: recipeIngredients },
       },
     },
     include: recipeWithIngredients,
-  });
+  })]);
 
   return flattenRecipe(recipe);
 }
@@ -220,6 +230,8 @@ export async function updateRecipe(
         ({ ingredientId }) => ingredientId,
       );
 
+      const { ingredients, recipeIngredients } = ingredientRows(input);
+      await transaction.ingredient.createMany({ data: ingredients });
       const recipe = await transaction.recipe.update({
         where: {
           id,
@@ -235,7 +247,7 @@ export async function updateRecipe(
           ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
           ingredients: {
             deleteMany: {},
-            create: ingredientCreates(input),
+            createMany: { data: recipeIngredients },
           },
         },
         include: recipeWithIngredients,

@@ -76,13 +76,29 @@ function pathVersion(path: string) {
   return version;
 }
 
+/** A remembered copy to show while the page refreshes. Null once a change has made it wrong. */
 export function peekClientCache<T>(path: string, isValue: (value: unknown) => value is T): T | null {
   watchAuthChanges();
   if (!userId) {
     return null;
   }
   const entry = entries.get(key(path));
-  return entry && isValue(entry.value) ? structuredClone(entry.value) : null;
+  return entry && !entry.invalidated && isValue(entry.value) ? structuredClone(entry.value) : null;
+}
+
+function remember(cacheKey: string, value: unknown) {
+  entries.delete(cacheKey);
+  entries.set(cacheKey, { value, savedAt: Date.now(), invalidated: false });
+  if (entries.size > MAX_ENTRIES) {
+    entries.delete(entries.keys().next().value!);
+  }
+}
+
+/** Keeps what a save returned, so the next read of `path` is current without a request. */
+export function rememberClientCache(path: string, value: unknown) {
+  if (userId) {
+    remember(key(path), structuredClone(value));
+  }
 }
 
 function shouldCache(path: string) {
@@ -194,11 +210,7 @@ export async function clientFetch(input: string, init?: RequestInit): Promise<Re
   } else if (cacheable && scopedKey && response.ok && response.headers.get("content-type")?.includes("application/json") && requestGeneration === generation && requestPathVersion === pathVersion(input) && requestUserId === userId) {
     const value: unknown = await response.clone().json().catch(() => null);
     if (value !== null && requestGeneration === generation && requestPathVersion === pathVersion(input) && requestUserId === userId) {
-      entries.delete(scopedKey);
-      entries.set(scopedKey, { value, savedAt: Date.now(), invalidated: false });
-      if (entries.size > MAX_ENTRIES) {
-        entries.delete(entries.keys().next().value!);
-      }
+      remember(scopedKey, value);
     }
   } else if (cacheable && scopedKey && response.status === 404) {
     entries.delete(scopedKey);

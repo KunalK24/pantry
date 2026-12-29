@@ -13,6 +13,7 @@ import { useTabBarSpace } from "@/components/FloatingTabBar";
 import RecipeCover from "@/components/RecipeCover";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import { FoodRow, Plank } from "@/components/Shelf";
+import { hasPendingPlanSave, planSavesFinished } from "@/meal-planner/pending-save";
 import { friendsRecipesHref } from "@/navigation/friends";
 import { localDateKey } from "@/recipes/cooking";
 import { colors, shelfTones, type ShelfTone } from "@/theme/colors";
@@ -157,7 +158,9 @@ export default function HomeScreen({ session }: { session: Session }) {
     let active = true;
     setLoading(true);
     setError(false);
-    getJson(path, isHomeResponse, session.token, force).then((result) => {
+    // A change elsewhere clears the cache. Show loading then, not meals that may have been removed.
+    if (!force && (hasPendingPlanSave() || !peekJson(path, isHomeResponse, session.token))) setHome(null);
+    planSavesFinished().then(() => getJson(path, isHomeResponse, session.token, force)).then((result) => {
       if (!active) return;
       setHome(result);
       setLoading(false);
