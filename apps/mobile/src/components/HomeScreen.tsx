@@ -1,5 +1,5 @@
 import { foodArtFor, shelfArt, unknownFoodArt } from "@pantry/shared/food-art";
-import { isHomeResponse, splitExpiring, type HomeResponse } from "@pantry/shared/home";
+import { isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -112,6 +112,7 @@ export default function HomeScreen({ session }: { session: Session }) {
 
   // With nothing to plan yet, the first step is a recipe.
   const needsRecipe = home !== null && home.recipeCount === 0 && home.todayMeals.length === 0;
+  const ideas = home ? pantryIdeas(home) : { own: [], friends: [] };
   const { expired, useSoon } = splitExpiring(home?.expiring ?? [], todayKey);
 
   return <View style={styles.screen}>
@@ -164,10 +165,10 @@ export default function HomeScreen({ session }: { session: Session }) {
         {expired.length > 0 ? <ExpiryShelf expired title="Expired" items={expired} paired={useSoon.length > 0} todayKey={todayKey} /> : null}
       </View> : null}
 
-      {home && home.recommendations.length > 0 ? <View style={styles.section}>
+      {ideas.own.length + ideas.friends.length > 0 ? <View style={styles.section}>
         <SectionTitle title="Cook from your pantry" action="Recipes" actionLabel="Browse all recipes" onAction={() => router.navigate("/recipes")} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ideas} style={styles.ideasScroller}>
-          {home.recommendations.map(({ recipe, coveredCount, total }) =>
+          {ideas.own.map(({ recipe, coveredCount, total }) =>
             <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button" accessibilityLabel={`Open ${recipe.name}, ${coveredCount} of ${total} ingredients on hand`}
               style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
               <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={session.token} style={styles.ideaCover} /></View>
@@ -176,6 +177,21 @@ export default function HomeScreen({ session }: { session: Session }) {
                 <Text style={recipe.availability.isReady ? styles.ready : styles.body}>{recipe.availability.isReady ? "Ready to cook" : `${coveredCount} of ${total} on hand`}</Text>
               </View>
             </Pressable>)}
+          {ideas.friends.map((recipe) => {
+            const { available, isReady, total } = recipe.availability;
+            const onHand = isReady ? "Ready to cook" : `${available} of ${total} on hand`;
+            return <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/friends/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button"
+              accessibilityLabel={`Open ${recipe.name}, from ${recipe.owner.name}, ${onHand}`} style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
+              <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={session.token} style={styles.ideaCover} /></View>
+              <View style={styles.ideaCopy}>
+                <View style={styles.ideaHeading}>
+                  <Text numberOfLines={1} style={styles.ideaFrom}>From {recipe.owner.name}</Text>
+                  <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
+                </View>
+                <Text style={isReady ? styles.ready : styles.body}>{onHand}</Text>
+              </View>
+            </Pressable>;
+          })}
         </ScrollView>
       </View> : null}
 
@@ -246,6 +262,8 @@ const styles = StyleSheet.create({
   ideaClip: { borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden" },
   ideaCover: { borderRadius: 0, height: 124, width: 176 },
   ideaCopy: { flexGrow: 1, gap: 8, justifyContent: "space-between", padding: 12 },
+  ideaHeading: { gap: 2 },
+  ideaFrom: { color: colors.accent, fontFamily: sansFont, fontSize: 12, fontWeight: "700" },
   ideaName: { color: colors.text, fontFamily: serifFont, fontSize: 17, fontWeight: "700", lineHeight: 21 },
   groceries: { backgroundColor: colors.sage, borderRadius: 24, overflow: "hidden" },
   groceriesRow: { alignItems: "flex-end", flexDirection: "row", gap: 12, paddingHorizontal: 18, paddingTop: 18 },

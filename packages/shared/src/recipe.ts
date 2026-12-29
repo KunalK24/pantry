@@ -27,6 +27,8 @@ type RecipeBase = RecipeImage & {
   timeMinutes: number | null;
   servings: number | null;
   isFavorite: boolean;
+  /** Whether friends can see it. Missing from servers older than friends. */
+  isShared?: boolean;
 };
 
 export type IngredientAvailability = {
@@ -72,7 +74,14 @@ export type RecipeSummaryPage = {
   total: number;
 };
 
-export type RecipeDetail = RecipeBase & { ingredients: RecipeIngredient[]; instructions: string[] };
+export type RecipeDetail = RecipeBase & {
+  ingredients: RecipeIngredient[];
+  instructions: string[];
+  /** The page an imported recipe came from. */
+  sourceUrl?: string | null;
+  /** The friend whose recipe this was copied from. */
+  savedFromName?: string | null;
+};
 
 export function isSafeRecipeId(value: string): boolean {
   return value.length <= 100 && /^[A-Za-z0-9_-]+$/.test(value);
@@ -108,6 +117,7 @@ function isRecipeBase(value: unknown): value is RecipeBase {
     (value.mealType === null || recipeMealTypes.some((mealType) => mealType === value.mealType)) &&
     (value.timeMinutes === null || (isCount(value.timeMinutes) && value.timeMinutes > 0)) &&
     (value.servings === null || isServings(value.servings)) && typeof value.isFavorite === "boolean" &&
+    (value.isShared === undefined || typeof value.isShared === "boolean") &&
     isRecipeImage(value, value.id);
 }
 
@@ -141,5 +151,7 @@ export function isRecipeSummaryPage(value: unknown): value is RecipeSummaryPage 
 
 export function isRecipeDetail(value: unknown): value is RecipeDetail {
   return isObject(value) && isRecipeBase(value) && "ingredients" in value && Array.isArray(value.ingredients) &&
-    value.ingredients.every(isRecipeIngredient) && "instructions" in value && isStringList(value.instructions);
+    value.ingredients.every(isRecipeIngredient) && "instructions" in value && isStringList(value.instructions) &&
+    (!("sourceUrl" in value) || value.sourceUrl === undefined || isNullableString(value.sourceUrl)) &&
+    (!("savedFromName" in value) || value.savedFromName === undefined || isNullableString(value.savedFromName));
 }

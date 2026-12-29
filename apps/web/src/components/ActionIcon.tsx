@@ -1,5 +1,5 @@
 type ActionIconProps = {
-  action: "edit" | "delete";
+  action: "edit" | "delete" | "friends";
   className?: string;
 };
 
@@ -15,7 +15,14 @@ export default function ActionIcon({ action, className }: ActionIconProps) {
       strokeWidth="1.8"
       viewBox="0 0 24 24"
     >
-      {action === "edit" ? (
+      {action === "friends" ? (
+        <>
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+          <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4" />
+          <path d="M17.5 14a6.5 6.5 0 0 1 4 6" />
+        </>
+      ) : action === "edit" ? (
         <>
           <path d="M12 20h9" />
           <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" />

@@ -102,6 +102,9 @@ const flattenedRecipe = {
   mealType: completeRecipe.mealType,
   timeMinutes: completeRecipe.timeMinutes,
   isFavorite: completeRecipe.isFavorite,
+  isShared: false,
+  savedFromName: null,
+  sourceUrl: null,
   createdAt: completeRecipe.createdAt,
   updatedAt: completeRecipe.updatedAt,
   ingredients: [
@@ -266,6 +269,9 @@ describe("createRecipe", () => {
       mealType: "lunch",
       timeMinutes: 30,
       isFavorite: false,
+      isShared: false,
+      savedFromName: null,
+      sourceUrl: null,
       createdAt,
       updatedAt,
       ingredients: [
@@ -285,6 +291,7 @@ describe("createRecipe", () => {
         mealType: "lunch",
         timeMinutes: 30,
         servings: null,
+        sourceUrl: null,
         ingredients: {
           create: [
             {
@@ -352,6 +359,8 @@ describe("createRecipe", () => {
       },
       include: {
         image: { select: { updatedAt: true } },
+        savedFromUser: { select: { name: true } },
+        share: { select: { recipeId: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: {
@@ -421,6 +430,7 @@ describe("listRecipes", () => {
         mealType: "breakfast",
         timeMinutes: 10,
         isFavorite: true,
+        isShared: false,
         updatedAt: new Date("2026-09-25T12:00:00.000Z"),
         ingredients: [{ name: "Eggs", normalizedName: "eggs", quantity: "2", unit: "large", brand: null, modifiers: [], packageQuantity: null, packageUnit: null }],
       },
@@ -433,6 +443,7 @@ describe("listRecipes", () => {
         mealType: null,
         timeMinutes: null,
         isFavorite: false,
+        isShared: false,
         updatedAt: new Date("2026-09-24T12:00:00.000Z"),
         ingredients: [{ name: "Salt", normalizedName: "salt", quantity: "to taste", unit: null, brand: null, modifiers: [], packageQuantity: null, packageUnit: null }],
       },
@@ -453,6 +464,7 @@ describe("listRecipes", () => {
         isFavorite: true,
         updatedAt: true,
         image: { select: { updatedAt: true } },
+        share: { select: { recipeId: true } },
         ingredients: {
           orderBy: ingredientOrder,
           select: {
@@ -483,6 +495,8 @@ describe("getRecipeById", () => {
       where: { id: completeRecipe.id, userId },
       include: {
         image: { select: { updatedAt: true } },
+        savedFromUser: { select: { name: true } },
+        share: { select: { recipeId: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: {
@@ -575,6 +589,8 @@ describe("updateRecipe", () => {
       },
       include: {
         image: { select: { updatedAt: true } },
+        savedFromUser: { select: { name: true } },
+        share: { select: { recipeId: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: { ingredient: true },
@@ -699,6 +715,8 @@ describe("deleteRecipe", () => {
       where: { id: completeRecipe.id, userId },
       include: {
         image: { select: { updatedAt: true } },
+        savedFromUser: { select: { name: true } },
+        share: { select: { recipeId: true } },
         ingredients: {
           orderBy: ingredientOrder,
           include: { ingredient: true },

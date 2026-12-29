@@ -3,13 +3,14 @@
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
 import { shelfArt } from "@pantry/shared/food-art";
-import { isHomeResponse, splitExpiring, type HomeResponse } from "@pantry/shared/home";
+import { isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
 import { recipeImagePath } from "@pantry/shared/recipe";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import CookedMealAction from "@/components/CookedMealAction";
+import FriendRecipeCard from "@/components/friends/FriendRecipeCard";
 import RecipeCard from "@/components/RecipeCard";
 import { Plank, ScaledFoodRow, ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
@@ -87,6 +88,7 @@ export default function Home() {
   }, [path, reload]);
 
   const { expired, useSoon } = splitExpiring(data?.expiring ?? [], todayKey);
+  const ideas = pantryIdeas({ recommendations: data?.recommendations ?? [], friendRecommendations: data?.friendRecommendations });
   const hasBothShelves = useSoon.length > 0 && expired.length > 0;
   const hasShelf = useSoon.length > 0 || expired.length > 0;
 
@@ -130,11 +132,12 @@ export default function Home() {
           <h2 className={sectionTitle} id="home-recipes-title">Cook from your pantry</h2>
           <Link className="pantry-button-secondary" href="/recipes">Browse recipes →</Link>
         </div>
-        {data && !data.recommendations.length ? <div className="mt-5 rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5 text-base text-[#425347]">{data.hasOnlyPlannedMatches ? "Your pantry matches are already on today’s plan." : data.pantryCount === 0 ? "Add ingredients to your pantry to see recipe matches." : data.recipeCount === 0 ? "Add a recipe to see what you can make." : "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry."}</div> : null}
+        {data && !ideas.own.length && !ideas.friends.length ? <div className="mt-5 rounded-[1.5rem] border border-[#e5e1d8] bg-white p-5 text-base text-[#425347]">{data.hasOnlyPlannedMatches ? "Your pantry matches are already on today’s plan." : data.pantryCount === 0 ? "Add ingredients to your pantry to see recipe matches." : data.recipeCount === 0 ? "Add a recipe to see what you can make." : "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry."}</div> : null}
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-          {data?.recommendations.map(({ recipe, coveredCount, total }) => <li className="min-w-0" key={recipe.id}>
+          {ideas.own.map(({ recipe, coveredCount, total }) => <li className="min-w-0" key={recipe.id}>
             <RecipeCard id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} />
           </li>)}
+          {ideas.friends.map((recipe) => <li className="min-w-0" key={recipe.id}><FriendRecipeCard recipe={recipe} /></li>)}
         </ul>
       </section>
 

@@ -2,7 +2,7 @@
 
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
-import { isRecipeDetail, recipeImagePath, type RecipeDetail as RecipeDetailData, type RecipeIngredient } from "@pantry/shared/recipe";
+import { isRecipeDetail, recipeImagePath, type RecipeDetail as RecipeDetailData } from "@pantry/shared/recipe";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -11,40 +11,14 @@ import { useEffect, useRef, useState } from "react";
 import ActionIcon from "@/components/ActionIcon";
 import CookedMealAction from "@/components/CookedMealAction";
 import FavoriteHeart from "@/components/FavoriteHeart";
-import IngredientAvailabilityNote from "@/components/IngredientAvailabilityNote";
+import { RecipeIngredients, RecipeSource, RecipeSteps, sectionHeading } from "@/components/RecipeContents";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
+import ShareRecipeDialog from "@/components/friends/ShareRecipeDialog";
 import { useRecipeAvailability } from "@/hooks/useRecipeAvailability";
 import { addRecipeToGroceryList, listGroceryChoices, type GroceryListChoice } from "@/lib/recipe-grocery-handoff";
 import { formatLocalDate, getLocalWeekStart } from "@/lib/week";
 
-const ABBREVIATED_UNITS: Readonly<Record<string, string>> = {
-  tablespoon: "tbsp",
-  tablespoons: "tbsp",
-  teaspoon: "tsp",
-  teaspoons: "tsp",
-  ounce: "oz",
-  ounces: "oz",
-  pound: "lb",
-  pounds: "lb",
-  gram: "g",
-  grams: "g",
-  kilogram: "kg",
-  kilograms: "kg",
-  milliliter: "ml",
-  milliliters: "ml",
-  liter: "L",
-  liters: "L",
-};
-
-function displayIngredientAmount(ingredient: RecipeIngredient): string {
-  const unit = ingredient.unit?.trim() ?? "";
-  return [ingredient.quantity?.trim(), ABBREVIATED_UNITS[unit.toLowerCase()] ?? unit]
-    .filter(Boolean)
-    .join(" ");
-}
-
-const heroButton = "flex size-12 items-center justify-center rounded-full bg-[#fff4df] text-[#7d3422] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60";
-const sectionHeading = "[font-family:Georgia,serif] text-[2rem] font-bold leading-none tracking-[-0.03em] text-[#1c2c24]";
+export const heroButton = "flex size-12 items-center justify-center rounded-full bg-[#fff4df] text-[#7d3422] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60";
 
 export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const searchParams = useSearchParams();
@@ -70,6 +44,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [groceryMessage, setGroceryMessage] = useState<string | null>(null);
   const [groceryError, setGroceryError] = useState<string | null>(null);
   const [savedGroceryListId, setSavedGroceryListId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const pantry = useRecipeAvailability(recipeId);
   const availability = pantry.ingredients;
 
@@ -212,13 +187,18 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
                 {recipe.mealType || recipe.timeMinutes !== null || recipe.servings !== null ? <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">{recipe.mealType ? <span className="capitalize">{recipe.mealType}</span> : null}{recipe.timeMinutes !== null ? <span>{recipe.timeMinutes} min</span> : null}{recipe.servings !== null ? <span>Serves {recipe.servings}</span> : null}</p> : null}
                 <h1 className="pantry-page-title text-white! [overflow-wrap:anywhere]">{recipe.name}</h1>
                 {recipe.description ? <p className="mt-4 max-w-2xl whitespace-pre-line text-base leading-7 sm:text-lg">{recipe.description}</p> : null}
+                {recipe.savedFromName ? <p className="mt-3 text-sm font-semibold">Saved from {recipe.savedFromName}. Your changes stay in your copy.</p> : null}
+                <RecipeSource className="mt-3 text-sm font-semibold" sourceUrl={recipe.sourceUrl} />
               </div>
               <div className="flex items-center gap-2">
                 <button aria-label={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"} aria-pressed={recipe.isFavorite} className={heroButton} disabled={favoritePending} onClick={() => void handleFavorite()} type="button"><FavoriteHeart className="h-6 w-6" filled={recipe.isFavorite} /></button>
                 <Link aria-label={`Edit ${recipe.name}`} className={heroButton} href={`/recipes/${recipe.id}/edit`} title="Edit recipe"><ActionIcon action="edit" className="h-5 w-5" /></Link>
+                <button aria-label={`Share ${recipe.name}`} className={heroButton} onClick={() => setSharing(true)} title="Share recipe" type="button"><ActionIcon action="friends" className="h-5 w-5" /></button>
+                {recipe.isShared ? <span className="ml-1 text-sm font-bold">Shown to friends</span> : null}
               </div>
             </div>
           </header>
+          {sharing ? <ShareRecipeDialog onChange={(isShared) => setRecipe((current) => current ? { ...current, isShared } : null)} onClose={() => setSharing(false)} recipe={recipe} /> : null}
           {favoriteError ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{favoriteError}</p> : null}
 
           <div className="mt-6 flex flex-wrap gap-3">
@@ -252,35 +232,11 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
               ) : !pantry.ingredients ? (
                 <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
               ) : null}
-              {recipe.ingredients.length ? (
-                <ul className="mt-4 divide-y divide-[#e2d3a9]">
-                  {recipe.ingredients.map((ingredient, index) => {
-                    const amount = displayIngredientAmount(ingredient);
-                    return (
-                      <li className="py-3 text-base leading-6" key={`${ingredient.name}-${index}`}>
-                        {amount ? <><span className="font-semibold text-[#35644f]">{amount}</span>{" "}</> : null}
-                        {ingredient.name}
-                        {availability?.[index] ? (
-                          <span className="mt-1 block"><IngredientAvailabilityNote row={availability[index]} /></span>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : <p className="mt-4 text-sm text-[#6f7a71]">No ingredients added.</p>}
+              <RecipeIngredients availability={availability} ingredients={recipe.ingredients} />
             </section>
             <section aria-labelledby="recipe-instructions">
               <h2 className={sectionHeading} id="recipe-instructions">Instructions</h2>
-              {recipe.instructions.length ? (
-                <ol className="mt-5 space-y-6 text-lg leading-8 text-[#1c2c24]">
-                  {recipe.instructions.map((step, index) => (
-                    <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3" key={index}>
-                      <span aria-hidden="true" className="[font-family:Georgia,serif] text-[2rem] font-bold leading-8 text-[#a04d38]">{index + 1}</span>
-                      <span className="whitespace-pre-wrap">{step}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : <p className="mt-4 text-sm text-[#6f7a71]">No instructions added.</p>}
+              <RecipeSteps steps={recipe.instructions} />
               <div className="mt-10 rounded-[1.75rem] bg-[#cfdccb] p-5 sm:p-7">
                 <p className="mb-3 text-base text-[#34463a]">Finished cooking? Take what you used out of your pantry.</p>
                 <CookedMealAction key={recipe.id} onPantryChange={pantry.retry} recipeId={recipe.id} recipeName={recipe.name} />

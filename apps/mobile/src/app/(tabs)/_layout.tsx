@@ -1,8 +1,10 @@
-import { Redirect, Stack, useSegments } from "expo-router";
+import { Redirect, router, Stack, useSegments } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
+import { useEffect } from "react";
 
 import { useAuth } from "@/auth/session";
 import FloatingTabBar from "@/components/FloatingTabBar";
+import { takePendingInvite } from "@/friends/pending-invite";
 import { useProfileCheck } from "@/hooks/useProfileCheck";
 import { colors, shelfTones } from "@/theme/colors";
 
@@ -19,6 +21,13 @@ export default function TabLayout() {
   const { session } = useAuth();
   const tab = useSegments().find((segment): segment is keyof typeof tabTones => segment in tabTones) ?? "home";
   useProfileCheck(session?.token ?? null);
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    // An invite opened before signing in continues here.
+    const token = takePendingInvite();
+    if (token) router.push({ pathname: "/friends/invite", params: { token } });
+  }, [userId]);
   if (!session) return <Redirect href="/" />;
 
   return <>

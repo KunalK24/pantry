@@ -5,10 +5,14 @@ import RecipeThumbnail from "@/components/RecipeThumbnail";
 
 type RecipeCardProps = {
   id: string;
+  /** Where the card leads, when it is not one of your own recipes. */
+  href?: string;
   name: string;
   imageUrl: string | null;
   timeMinutes: number | null;
   label?: string;
+  /** The friend whose recipe this is, or anything else shown as written. */
+  from?: string;
   ingredientCount?: number;
   description?: string | null;
   availability?: string | null;
@@ -24,10 +28,12 @@ type RecipeCardProps = {
 
 export default function RecipeCard({
   id,
+  href = `/recipes/${id}`,
   name,
   imageUrl,
   timeMinutes,
   label,
+  from,
   ingredientCount,
   description,
   availability,
@@ -49,12 +55,13 @@ export default function RecipeCard({
       )}
       <div className={`flex min-w-0 flex-1 flex-col ${compact ? "p-3.5 sm:p-5" : actionsBelow ? "p-4" : "p-4 sm:p-5"}`}>
         <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.825rem] font-semibold text-[#69766c]">
+          {from ? <span className="font-bold text-[#a04d38] [overflow-wrap:anywhere]">{from}</span> : null}
           {label ? <span className="font-bold capitalize text-[#a04d38]">{label}</span> : null}
           {timeMinutes !== null ? <span>{timeMinutes} min</span> : null}
           {ingredientCount !== undefined ? <span className={compact ? "max-sm:hidden" : undefined}>{ingredientCount} {ingredientCount === 1 ? "ingredient" : "ingredients"}</span> : null}
         </div>
         <Heading className={`[font-family:Georgia,serif] text-lg font-bold leading-tight tracking-[-0.02em] text-[#1c2c24] ${actionsBelow ? "sm:text-xl" : "sm:text-[1.5rem]"}`}>
-          <Link className="underline-offset-4 after:absolute after:inset-0 after:rounded-[1.5rem] group-hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#35644f]" href={`/recipes/${id}`}>
+          <Link className="underline-offset-4 after:absolute after:inset-0 after:rounded-[1.5rem] group-hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#35644f]" href={href}>
             {name}
           </Link>
         </Heading>

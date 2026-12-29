@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { prisma } from "@/lib/prisma";
+import { publicOrigin } from "@/lib/public-origin";
 import { type ChangePasswordInput, type PasswordResetInput } from "@/schemas/auth";
 import {
   hashPassword,
@@ -16,21 +17,6 @@ export class InvalidPasswordResetError extends Error {
   constructor() {
     super("Password reset link is invalid or expired");
     this.name = "InvalidPasswordResetError";
-  }
-}
-
-/** The configured public origin. Request headers are never trusted for emailed links. */
-function publicOrigin(): string | null {
-  const configured = process.env.APP_ORIGIN;
-  if (!configured) {
-    return process.env.NODE_ENV === "production" ? null : "http://localhost:3000";
-  }
-  try {
-    const url = new URL(configured);
-    const isSecure = url.protocol === "https:" || url.hostname === "localhost";
-    return isSecure && url.origin === configured ? url.origin : null;
-  } catch {
-    return null;
   }
 }
 

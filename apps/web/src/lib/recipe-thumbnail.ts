@@ -17,3 +17,8 @@ export async function makeRecipeThumbnail(data: Uint8Array): Promise<Buffer> {
 export function isWorthStoring(thumbnail: Uint8Array, original: Uint8Array): boolean {
   return thumbnail.length < original.length * 0.8;
 }
+
+/** The same photo without hidden details, such as where it was taken. For photos that leave their owner's account. */
+export async function withoutPhotoMetadata(data: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  return Uint8Array.from(await sharp(data, { failOn: "error", limitInputPixels: 50_000_000 }).rotate().toBuffer());
+}

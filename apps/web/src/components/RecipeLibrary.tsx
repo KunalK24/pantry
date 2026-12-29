@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
 import CreateRecipeDialog from "@/components/CreateRecipeDialog";
+import FriendsLink from "@/components/friends/FriendsLink";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import ImportRecipeDialog from "@/components/ImportRecipeDialog";
 import LoadMore from "@/components/LoadMore";
@@ -283,7 +284,8 @@ export default function RecipeLibrary() {
             triggerClassName="pantry-button-secondary"
             triggerLabel="Add manually"
           />
-        </> : undefined}
+          <FriendsLink />
+        </> : <FriendsLink />}
         title="Recipe book"
         tone="recipes"
       />

@@ -113,7 +113,8 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
         : mode === "photo" ? { type: "image" as const, image: { mimeType: "image/jpeg" as const, data: photo!.data } }
         : { type: "url" as const, url: source };
       const result = await postJson("/api/recipe-imports", body, isRecipeImportResponse, session.token, IMPORT_TIMEOUT_MS);
-      setDraft(result);
+      // Kept from this request: the address box can change before the draft is saved.
+      setDraft({ ...result, draft: { ...result.draft, sourceUrl: body.type === "url" ? body.url : null } });
       setEdited(null);
       setReviewing(true);
     } catch (caught) {

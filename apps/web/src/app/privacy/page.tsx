@@ -21,7 +21,8 @@ export default function PrivacyPage() {
           <li><strong>Your account:</strong> your name, your email address and a scrambled (hashed) form of your password. We can’t read the password itself.</li>
           <li><strong>Your profile photo:</strong> only if you add one. We keep a small copy without hidden details such as where it was taken. You can change or remove it in Account.</li>
           <li><strong>What you save:</strong> recipes and their photos, pantry items, meal plans, grocery lists and the meals you mark as cooked.</li>
-          <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. For links, we may keep the imported result for a short time so that its picture can be saved.</li>
+          <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. We keep a recipe link with the recipe, so its source can be credited. For links, we may keep the imported result for a short time so that its picture can be saved.</li>
+          <li><strong>Friends:</strong> if you use it, who your friends are, which recipes you share, the invites you send, anyone you block and any reports you make.</li>
           <li><strong>Access requests:</strong> if you ask to test Pantry, your name, email address and what you tell us.</li>
           <li><strong>Subscriptions:</strong> if you subscribe, whether your subscription is active and when it ends. Apple takes the payment, so we never see your card.</li>
           <li><strong>Technical records:</strong> error reports, how long imports take, and counts that limit repeated sign-in attempts and imports. The sign-in counts use hashed forms of your email and internet address. Our hosting provider also records ordinary request details, such as internet addresses.</li>
@@ -31,6 +32,17 @@ export default function PrivacyPage() {
 
       <LegalSection title="How we use it">
         <p>We use this information to run Pantry, keep accounts secure, fix problems, answer you, and send emails you need, such as a password reset. We don’t use it for advertising.</p>
+      </LegalSection>
+
+      <LegalSection title="Sharing with friends">
+        <p>Nothing is shared until you invite someone or accept an invite, and then only what you choose:</p>
+        <ul>
+          <li><strong>Friends see</strong> your name, your photo and the recipes you show them, including their pictures. They can save their own copy.</li>
+          <li><strong>Friends don’t see</strong> your email address, pantry, meal plans, grocery lists, favorites or other recipes.</li>
+          <li><strong>Invite links</strong> show your name and photo to anyone who opens them. Each adds one person and expires after 7 days.</li>
+        </ul>
+        <p>You can stop showing a recipe, or remove or block a friend, at any time. Copies that friends already saved stay with them, even if you delete the recipe or your account.</p>
+        <p>If you report a recipe or a person, we keep the report with a copy of the recipe so we can look into it, even if the recipe or an account is later deleted. We don’t tell them who reported it.</p>
       </LegalSection>
 
       <LegalSection title="AI imports">

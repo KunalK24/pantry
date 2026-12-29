@@ -512,7 +512,8 @@ export default function ImportRecipeDialog({
         setError("The imported recipe was incomplete. Please try again.");
         return;
       }
-      setDraft(result.data.draft);
+      // Kept from this request: the address box can change before the draft is saved.
+      setDraft({ ...result.data.draft, sourceUrl: requestBody.type === "url" ? requestBody.url : null });
       setFormDraft(null);
       setDraftKey(crypto.randomUUID());
       setMissingFields(result.data.status === "needs_input" ? result.data.missingFields : []);

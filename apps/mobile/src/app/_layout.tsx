@@ -16,6 +16,8 @@ export default function RootLayout() {
         <Stack.Screen name="edit-profile" options={{ presentation: "modal" }} />
         <Stack.Screen name="change-password" options={{ presentation: "modal" }} />
         <Stack.Screen name="delete-account" options={{ presentation: "modal" }} />
+        <Stack.Screen name="friends/new" options={{ presentation: "modal" }} />
+        <Stack.Screen name="friends/report" options={{ presentation: "modal" }} />
         <Stack.Screen name="recipes/new" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         <Stack.Screen name="recipes/import" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
       </Stack>

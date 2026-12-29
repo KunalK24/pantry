@@ -18,6 +18,8 @@ export const recipeInputSchema = z
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack", "dessert"]).nullable().optional(),
     timeMinutes: z.number().int().min(1).max(2_147_483_647).nullable().optional(),
     servings: z.number().int().min(1).max(10_000).nullable().optional(),
+    /** The page it was imported from. Left out when editing, which keeps the saved one. */
+    sourceUrl: z.url({ protocol: /^https?$/ }).max(2048).nullable().optional(),
     ingredients: z
       .array(
         z.object({

@@ -1,7 +1,7 @@
 import { recipeMealTypes } from "@pantry/shared/recipe";
 import { z } from "zod";
 
-const pageFields = {
+export const pageFields = {
   limit: z.coerce.number().int().min(1).max(200).optional(),
   cursor: z.string().min(1).max(1000).optional(),
   q: z.string().trim().max(200).optional(),

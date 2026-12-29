@@ -8,6 +8,7 @@
     "./aisle": "./src/aisle.ts",
     "./check-sync": "./src/check-sync.ts",
     "./food-art": "./src/food-art.ts",
+    "./friends": "./src/friends.ts",
     "./grocery": "./src/grocery.ts",
     "./home": "./src/home.ts",
     "./pantry": "./src/pantry.ts",

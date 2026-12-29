@@ -85,8 +85,9 @@ export default function SignInForm() {
       }
 
       const payload: unknown = await response.json().catch(() => null);
-      const forceGuide = new URLSearchParams(window.location.search).get("guide") === "1";
-      router.push(postAuthDestination(payload, forceGuide));
+      const query = new URLSearchParams(window.location.search);
+      // Only this one page is accepted, so a link cannot send someone elsewhere after signing in.
+      router.push(query.get("next") === "invite" ? "/friends/invite" : postAuthDestination(payload, query.get("guide") === "1"));
       router.refresh();
     } catch {
       setStatus({

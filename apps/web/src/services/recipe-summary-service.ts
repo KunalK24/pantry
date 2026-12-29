@@ -18,6 +18,7 @@ export function summarizeRecipe(recipe: ListedRecipe, pantry: PantryIndex): Reci
     timeMinutes: recipe.timeMinutes,
     servings: recipe.servings,
     isFavorite: recipe.isFavorite,
+    isShared: recipe.isShared,
     imageUrl: recipe.imageUrl,
     imageVersion: recipe.imageVersion,
     ingredientCount: recipe.ingredients.length,
@@ -25,17 +26,25 @@ export function summarizeRecipe(recipe: ListedRecipe, pantry: PantryIndex): Reci
   };
 }
 
+/** Matches a search against names, descriptions and ingredients. */
+export function recipeSearchFilter(q: string | undefined): Prisma.RecipeWhereInput {
+  if (!q) {
+    return {};
+  }
+  const contains = { contains: escapeLikePattern(q), mode: "insensitive" as const };
+  return { OR: [
+    { name: contains },
+    { description: contains },
+    { ingredients: { some: { ingredient: { name: contains } } } },
+  ] };
+}
+
 function recipeFilter(userId: string, { q, mealType, favorite }: RecipeSummaryQuery): Prisma.RecipeWhereInput {
-  const contains = q ? { contains: escapeLikePattern(q), mode: "insensitive" as const } : null;
   return {
     userId,
     ...(mealType ? { mealType } : {}),
     ...(favorite ? { isFavorite: true } : {}),
-    ...(contains ? { OR: [
-      { name: contains },
-      { description: contains },
-      { ingredients: { some: { ingredient: { name: contains } } } },
-    ] } : {}),
+    ...recipeSearchFilter(q),
   };
 }
 

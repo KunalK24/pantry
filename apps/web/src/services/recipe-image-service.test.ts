@@ -132,8 +132,8 @@ describe("imported recipe image storage", () => {
     expect(addresses).toEqual([{ address: "93.184.215.14", family: 4 }]);
     expect(upsertImage).toHaveBeenCalledWith({
       where: { recipeId },
-      create: { recipeId, data: Uint8Array.from(jpeg), mimeType: "image/jpeg", thumbnail: expect.any(Uint8Array) },
-      update: { data: Uint8Array.from(jpeg), mimeType: "image/jpeg", thumbnail: expect.any(Uint8Array) },
+      create: { recipeId, data: Uint8Array.from(jpeg), mimeType: "image/jpeg", thumbnail: expect.any(Uint8Array), isFromSource: true },
+      update: { data: Uint8Array.from(jpeg), mimeType: "image/jpeg", thumbnail: expect.any(Uint8Array), isFromSource: true },
       select: { updatedAt: true },
     });
   });

@@ -36,6 +36,7 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
     const page = peekClientCache(firstPath, isPage);
     return page ? { path, pages: [page] } : null;
   });
+  const [isFetched, setIsFetched] = useState(false);
   const [failedPath, setFailedPath] = useState<string | null>(null);
   const [request, setRequest] = useState({ number: 0, limit: pageSize });
   const [moreState, setMoreState] = useState<"idle" | "loading" | "error">("idle");
@@ -57,6 +58,7 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
     fetchPage(`${path}&limit=${request.limit}`, controller.signal).then((page) => {
       if (!controller.signal.aborted) {
         setLoaded({ path, pages: [page] });
+        setIsFetched(true);
         setFailedPath(null);
         setMoreState("idle");
       }
@@ -114,6 +116,8 @@ export function usePagedList<TPage extends Page, TItem extends { id: string }>({
     items,
     /** The newest page, for totals and counts. Null until the first load finishes. */
     latest: lastPage,
+    /** False while only a remembered copy is shown. */
+    isFetched,
     isRefreshing: Boolean(loaded) && !isCurrent && failedPath !== path,
     hasError: failedPath === path,
     hasMore: nextCursor !== null,

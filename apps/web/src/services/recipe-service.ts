@@ -12,6 +12,8 @@ const ingredientOrder = [
 
 const recipeWithIngredients = {
   image: { select: { updatedAt: true } },
+  share: { select: { recipeId: true } },
+  savedFromUser: { select: { name: true } },
   ingredients: {
     orderBy: ingredientOrder,
     include: {
@@ -34,6 +36,9 @@ function flattenRecipe(recipe: CompleteRecipe) {
     timeMinutes: recipe.timeMinutes,
     servings: recipe.servings,
     isFavorite: recipe.isFavorite,
+    isShared: Boolean(recipe.share),
+    sourceUrl: recipe.sourceUrl ?? null,
+    savedFromName: recipe.savedFromUser?.name ?? null,
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
     ...recipeImageFields(recipe),
@@ -94,6 +99,7 @@ export async function createRecipe(userId: string, input: RecipeInput) {
       mealType: input.mealType ?? null,
       timeMinutes: input.timeMinutes ?? null,
       servings: input.servings ?? null,
+      sourceUrl: input.sourceUrl ?? null,
       ingredients: {
         create: ingredientCreates(input),
       },
@@ -114,6 +120,7 @@ export const listedRecipeSelect = {
   isFavorite: true,
   updatedAt: true,
   image: { select: { updatedAt: true } },
+  share: { select: { recipeId: true } },
   ingredients: {
     orderBy: ingredientOrder,
     select: {
@@ -133,12 +140,13 @@ export const listedRecipeSelect = {
   },
 } satisfies Prisma.RecipeSelect;
 
-type ListedRecipeRow = Prisma.RecipeGetPayload<{ select: typeof listedRecipeSelect }>;
+export type ListedRecipeRow = Prisma.RecipeGetPayload<{ select: typeof listedRecipeSelect }>;
 export type ListedRecipe = ReturnType<typeof serializeListedRecipe>;
 
-export function serializeListedRecipe({ ingredients, image, ...recipe }: ListedRecipeRow) {
+export function serializeListedRecipe({ ingredients, image, share, ...recipe }: ListedRecipeRow) {
   return {
     ...recipe,
+    isShared: Boolean(share),
     ...recipeImageFields({ id: recipe.id, image }),
     ingredients: ingredients.map((recipeIngredient) => ({
       name: titleCaseIngredientName(recipeIngredient.ingredient.name),
@@ -224,6 +232,7 @@ export async function updateRecipe(
           mealType: input.mealType ?? null,
           timeMinutes: input.timeMinutes ?? null,
           ...(input.servings !== undefined ? { servings: input.servings } : {}),
+          ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
           ingredients: {
             deleteMany: {},
             create: ingredientCreates(input),

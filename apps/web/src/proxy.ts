@@ -5,8 +5,8 @@ import { logger } from "@/lib/logger";
 import { getSessionUser } from "@/services/auth-service";
 
 const publicPaths = new Set(["/sign-in", "/sign-up"]);
-// Password help must open whether or not this browser is signed in.
-const passwordPaths = new Set(["/forgot-password", "/reset-password"]);
+// Password help and friend invites must open whether or not this browser is signed in.
+const openPaths = new Set(["/forgot-password", "/reset-password", "/friends/invite"]);
 
 // Signed-out visitors see this page at "/". Its own address only redirects there.
 const landingPath = "/welcome";
@@ -63,7 +63,7 @@ async function handlePageAuth(
     return showLandingPage(request, token !== null);
   }
 
-  if (!user && !isPublicPath(pathname) && !passwordPaths.has(pathname)) {
+  if (!user && !isPublicPath(pathname) && !openPaths.has(pathname)) {
     if (token) {
       return redirectWithClearedSession(request, "/sign-in");
     }
@@ -97,6 +97,7 @@ export const config = {
     "/",
     "/welcome",
     "/recipes/:path*",
+    "/friends/:path*",
     "/meal-planner/:path*",
     "/pantry/:path*",
     "/grocery-list/:path*",
