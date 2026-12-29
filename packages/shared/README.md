@@ -5,4 +5,5 @@ The web server builds its responses from these types, and both clients check wha
 
 Keep this package free of dependencies, React, and calculation logic. Grocery and availability calculations run on the server only, in `apps/web/src/lib/grocery-list.ts`.
 
-`food-art.ts` is the one exception to API types: it picks the drawing for a food or recipe, so both apps show the same one.
+Two files are not API types. `food-art.ts` picks the drawing for a food or recipe, so both apps show the same one.
+`qr.ts` turns the squares of a QR code into shapes both apps can draw. Each app has its own copy of the generator, `toqr`.

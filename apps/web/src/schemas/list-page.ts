@@ -13,6 +13,7 @@ export const recipeSummaryQuerySchema = z.object({
   ...pageFields,
   mealType: z.enum(recipeMealTypes).optional(),
   favorite: flag,
+  shared: flag,
   ready: flag,
 });
 export type RecipeSummaryQuery = z.infer<typeof recipeSummaryQuerySchema>;

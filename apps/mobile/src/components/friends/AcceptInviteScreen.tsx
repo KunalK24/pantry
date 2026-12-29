@@ -9,6 +9,7 @@ import { AccountForm } from "@/components/AccountForm";
 import { Banner, FormButton } from "@/components/ui/form";
 import { keepPendingInvite } from "@/friends/pending-invite";
 import { leaveFriendsScreen } from "@/navigation/back";
+import { openFriendsRecipes, openMyRecipes } from "@/navigation/friends";
 import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
@@ -61,10 +62,10 @@ export default function AcceptInviteScreen({ token, session }: { token: string; 
   }
 
   if (friend) {
-    return <AccountForm title={`You and ${friend.name} are friends`} description={`Pick a few of your recipes to share. ${friend.name} can’t see any until you do.`} foods={["bowl", "bread", "basil"]}>
+    return <AccountForm title={`You and ${friend.name} are friends`} description={`To share a recipe, open it and turn on “Share with friends”. ${friend.name} can’t see any until you do.`} foods={["bowl", "bread", "basil"]}>
       <View style={styles.buttons}>
-        <FormButton label="Choose recipes to share" onPress={() => router.replace("/friends/share")} />
-        <FormButton label="See your friends" variant="secondary" onPress={() => router.replace("/friends")} />
+        <FormButton label="Open my recipes" onPress={() => openMyRecipes("all")} />
+        <FormButton label="See their recipes" variant="secondary" onPress={() => openFriendsRecipes(friend.id)} />
       </View>
     </AccountForm>;
   }
@@ -93,7 +94,7 @@ export default function AcceptInviteScreen({ token, session }: { token: string; 
       {error?.needsName ? <FormButton label="Add your name" onPress={() => { setError(null); router.push("/edit-profile"); }} />
         : state === "ready" ? <FormButton label={`Add ${name}`} busy={accepting} onPress={() => void accept()} />
           : state === "signed-out" ? <FormButton label="Sign in to accept" onPress={signIn} />
-            : <FormButton label="See your friends" onPress={() => router.replace("/friends")} />}
+            : <FormButton label="See recipes from friends" onPress={() => openFriendsRecipes()} />}
       {isOpen ? <FormButton label="Not now" variant="secondary" disabled={accepting} onPress={() => session ? leaveFriendsScreen() : router.replace("/")} /> : null}
     </View>
     {state === "signed-out" ? <Text style={styles.note}>New to Pantry? It’s invitation-only while we test it. Open the link in Safari to request access.</Text> : null}

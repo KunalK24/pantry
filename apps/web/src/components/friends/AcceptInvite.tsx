@@ -96,10 +96,10 @@ export default function AcceptInvite() {
   if (friend) {
     return <div className="space-y-4">
       <h1 className={title}>You and {friend.name} are friends</h1>
-      <p className={body}>Pick a few of your recipes to share. {friend.name} can’t see any until you do.</p>
+      <p className={body}>To share a recipe, open it and turn on “Share with friends”. {friend.name} can’t see any until you do.</p>
       <div className="flex flex-wrap gap-3">
-        <Link className="pantry-button-primary" href="/friends/share">Choose recipes to share</Link>
-        <Link className="pantry-button-secondary" href="/friends">See your friends</Link>
+        <Link className="pantry-button-primary" href="/recipes">Open my recipes</Link>
+        <Link className="pantry-button-secondary" href={`/recipes?view=friends&friend=${friend.id}`}>See their recipes</Link>
       </div>
     </div>;
   }
@@ -115,8 +115,8 @@ export default function AcceptInvite() {
       <h1 className={title}>{state === "own" ? "This is your own invite" : state === "already-friends" ? `You’re already friends with ${inviter.name}` : `${inviter.name} wants to share recipes with you`}</h1>
       {state === "own" ? <>
         <p className={body}>Send this link to the person you want to add. It works once.</p>
-        <Link className="pantry-button-primary" href="/friends">Open Friends</Link>
-      </> : state === "already-friends" ? <Link className="pantry-button-primary" href="/friends">See your friends</Link> : <>
+        <Link className="pantry-button-primary" href="/account#friends">See your friends</Link>
+      </> : state === "already-friends" ? <Link className="pantry-button-primary" href="/recipes?view=friends">See recipes from friends</Link> : <>
         <p className={body}>You’ll see the recipes {inviter.name} shares. {inviter.name} will see your name, your photo and only the recipes you share.</p>
         {state === "ready" ? <div className="flex flex-wrap gap-3">
           <button className="pantry-button-primary" disabled={accepting} onClick={() => void accept()} type="button">{accepting ? "Adding..." : `Add ${inviter.name}`}</button>

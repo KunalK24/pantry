@@ -1,8 +1,8 @@
 import { useAuth } from "@/auth/session";
-import InviteFriendScreen from "@/components/friends/InviteFriendScreen";
+import AddFriendScreen from "@/components/friends/AddFriendScreen";
 import SignedOutRedirect from "@/components/SignedOutRedirect";
 
-export default function InviteFriendRoute() {
+export default function AddFriendRoute() {
   const { session } = useAuth();
-  return session ? <InviteFriendScreen session={session} /> : <SignedOutRedirect />;
+  return session ? <AddFriendScreen session={session} /> : <SignedOutRedirect />;
 }

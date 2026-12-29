@@ -1,15 +1,13 @@
 "use client";
 
 import { isFriendRecipeDetail, isSavedFriendRecipe, type FriendRecipeDetail } from "@pantry/shared/friends";
-import { recipeImagePath } from "@pantry/shared/recipe";
-import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { FriendAvatar } from "@/components/ProfileAvatar";
 import { RecipeIngredients, RecipeSource, RecipeSteps, sectionHeading } from "@/components/RecipeContents";
-import RecipeThumbnail from "@/components/RecipeThumbnail";
+import RecipeHeroPhoto from "@/components/RecipeHeroPhoto";
 import { peekClientCache } from "@/lib/client-cache";
 import { errorMessage, friendRequest } from "@/lib/friends-api";
 import { formatLocalDate, getLocalWeekStart } from "@/lib/week";
@@ -19,6 +17,7 @@ import ReportDialog from "./ReportDialog";
 /** A recipe a friend shares. It can be read here, and saved to plan, shop for or change. */
 export default function FriendRecipe({ recipeId }: { recipeId: string }) {
   const router = useRouter();
+  const isFromHome = useSearchParams().get("from") === "home";
   const path = `/api/friends/recipes/${recipeId}`;
   const [recipe, setRecipe] = useState<FriendRecipeDetail | null>(() => peekClientCache(path, isFriendRecipeDetail));
   const [error, setError] = useState<string | null>(null);
@@ -63,20 +62,16 @@ export default function FriendRecipe({ recipeId }: { recipeId: string }) {
   const facts = recipe ? [recipe.mealType, recipe.timeMinutes !== null ? `${recipe.timeMinutes} min` : null, recipe.servings !== null ? `Serves ${recipe.servings}` : null].filter(Boolean) : [];
   return (
     <div className="pantry-page">
-      <Link className="mt-5 inline-flex rounded-lg text-sm font-bold text-[#35644f] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] max-sm:-mb-2 max-sm:mt-3 max-sm:py-2" href="/friends">← Back to Friends</Link>
+      <Link className="mt-5 inline-flex rounded-lg text-sm font-bold text-[#35644f] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] max-sm:-mb-2 max-sm:mt-3 max-sm:py-2" href={isFromHome ? "/" : "/recipes?view=friends"}>← Back to {isFromHome ? "Home" : "recipes from friends"}</Link>
       {error ? <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 px-5 py-5" role="alert">
         <p className="font-semibold text-red-800">{error}</p>
         <button className="mt-3 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800" onClick={() => { setError(null); setRequestNumber((current) => current + 1); }} type="button">Try again</button>
       </div> : !recipe ? <p className="pantry-loading mt-6" role="status">Loading recipe...</p> : (
         <article>
           <header className="mt-4 overflow-hidden rounded-[2rem] bg-[#a04d38] text-white lg:grid lg:grid-cols-[1.1fr_1fr]">
-            {recipe.imageUrl ? (
-              <Image alt={recipe.name} className="aspect-[16/10] h-full max-h-[32rem] w-full object-cover lg:order-last" height={675} src={recipeImagePath(recipe) ?? recipe.imageUrl} unoptimized width={1200} />
-            ) : (
-              <RecipeThumbnail className="aspect-[16/8] h-full w-full rounded-none! lg:order-last lg:aspect-[16/10]" id={recipe.id} name={recipe.name} />
-            )}
+            <RecipeHeroPhoto recipe={recipe} />
             <div className="flex flex-col justify-center gap-4 p-6 sm:p-9">
-              <Link className="flex w-fit items-center gap-2 rounded-full bg-[#fff4df] py-1 pl-1 pr-4 text-sm font-bold text-[#7d3422] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href={`/friends/${recipe.owner.id}`}>
+              <Link className="flex w-fit items-center gap-2 rounded-full bg-[#fff4df] py-1 pl-1 pr-4 text-sm font-bold text-[#7d3422] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href={`/recipes?view=friends&friend=${recipe.owner.id}`}>
                 <FriendAvatar className="size-8 text-base" friend={recipe.owner} />
                 <span className="[overflow-wrap:anywhere]">From {recipe.owner.name}</span>
               </Link>

@@ -24,16 +24,16 @@ export default function FriendRecipeGrid({ friendId, empty }: { friendId?: strin
   const hasMarkedSeen = useRef(false);
 
   useEffect(() => {
-    // Only the page with everyone's recipes counts as seeing them all, and only once they have loaded.
-    if (isFetched && !friendId && !hasMarkedSeen.current) {
+    // Opening any friend's recipes clears what is new, but only once they have loaded.
+    if (isFetched && !hasMarkedSeen.current) {
       hasMarkedSeen.current = true;
-      changeFriends("/api/friends/seen", "POST").catch(() => undefined); // The dot stays until next time.
+      changeFriends("/api/friends/seen", "POST").catch(() => undefined); // The dots stay until next time.
     }
-  }, [friendId, isFetched]);
+  }, [isFetched]);
 
   if (list.hasError) {
     return <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-800" role="alert">
-      <p>Unable to load your friends’ recipes.</p>
+      <p>Unable to load recipes from your friends.</p>
       <button className="mt-2 font-bold underline" onClick={list.reload} type="button">Try again</button>
     </div>;
   }
@@ -43,7 +43,7 @@ export default function FriendRecipeGrid({ friendId, empty }: { friendId?: strin
   if (list.items.length === 0 && !query && !search && !list.isRefreshing) {
     return empty;
   }
-  const searchLabel = friendId ? "Search their recipes" : "Search friends’ recipes";
+  const searchLabel = friendId ? "Search their recipes" : "Search recipes from friends";
   return (
     <div className="space-y-5">
       <input aria-label={searchLabel} className="h-12 w-full rounded-full border border-[#cfc9ba] bg-white px-5 text-sm font-semibold text-[#1c2c24] outline-none placeholder:text-[#69766c] focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/20 sm:max-w-md" maxLength={200} onChange={(event) => setSearch(event.target.value)} placeholder={searchLabel} type="search" value={search} />

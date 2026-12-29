@@ -13,6 +13,7 @@ import { Fact, IngredientsCard, RecipeSource, RecipeStepList, RoundButton } from
 import { Plank } from "@/components/Shelf";
 import { FormButton } from "@/components/ui/form";
 import { leaveFriendsScreen } from "@/navigation/back";
+import { openFriendsRecipes } from "@/navigation/friends";
 import { formatMealType } from "@/recipes/recipe";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -81,7 +82,7 @@ export default function FriendRecipeScreen({ id, session }: { id: string; sessio
 
   function openMenu() {
     showActionMenu(undefined, [
-      { label: `See ${owner.name}’s recipes`, onPress: () => router.push({ pathname: "/friends/[id]", params: { id: owner.id } }) },
+      { label: `See ${owner.name}’s recipes`, onPress: () => openFriendsRecipes(owner.id) },
       { label: "Report this recipe", destructive: true, onPress: () => router.push({ pathname: "/friends/report", params: { recipeId: id, name: owner.name } }) },
     ]);
   }
@@ -93,7 +94,7 @@ export default function FriendRecipeScreen({ id, session }: { id: string; sessio
       {recipe.imageUrl ? <Plank /> : null}
       <View style={styles.sheet}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${eyebrow}. See ${owner.name}’s recipes`} hitSlop={6}
-          onPress={() => router.push({ pathname: "/friends/[id]", params: { id: owner.id } })} style={({ pressed }) => [styles.owner, pressed && styles.pressed]}>
+          onPress={() => openFriendsRecipes(owner.id)} style={({ pressed }) => [styles.owner, pressed && styles.pressed]}>
           <FriendAvatar friend={owner} token={session.token} size={30} />
           <Text style={styles.eyebrow}>{eyebrow}</Text>
         </Pressable>

@@ -13,6 +13,7 @@
     "./home": "./src/home.ts",
     "./pantry": "./src/pantry.ts",
     "./photo-amounts": "./src/photo-amounts.ts",
+    "./qr": "./src/qr.ts",
     "./recipe": "./src/recipe.ts"
   }
 }

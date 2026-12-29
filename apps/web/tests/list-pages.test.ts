@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ findRecipes: vi.fn(), findPantry: vi.fn(), getWeeklyPlan: vi.fn(), listGroceryLists: vi.fn(), getGroceryList: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findRecipes: vi.fn(), findPantry: vi.fn(), getWeeklyPlan: vi.fn(), listGroceryLists: vi.fn(), getGroceryList: vi.fn(), listFriendDates: vi.fn(), listUnsavedFriendRecipes: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   recipe: { findMany: mocks.findRecipes }, pantryItem: { findMany: mocks.findPantry },
 } }));
@@ -8,6 +8,9 @@ vi.mock("@/services/weekly-plan-service", () => ({ getWeeklyPlan: mocks.getWeekl
 vi.mock("@/services/named-grocery-list-service", () => ({
   listGroceryLists: mocks.listGroceryLists, getGroceryList: mocks.getGroceryList,
 }));
+
+vi.mock("@/services/friend-service", () => ({ listFriendDates: mocks.listFriendDates }));
+vi.mock("@/services/shared-recipe-service", () => ({ listUnsavedFriendRecipes: mocks.listUnsavedFriendRecipes }));
 
 import { isHomeResponse, splitExpiring } from "@pantry/shared/home";
 import { isPantryPage } from "@pantry/shared/pantry";
@@ -74,6 +77,8 @@ beforeEach(() => {
   mocks.findPantry.mockImplementation(answer(pantry));
   mocks.getWeeklyPlan.mockResolvedValue(null);
   mocks.listGroceryLists.mockResolvedValue([]);
+  mocks.listFriendDates.mockResolvedValue(new Map());
+  mocks.listUnsavedFriendRecipes.mockResolvedValue([]);
 });
 
 describe("list pages", () => {
@@ -125,9 +130,14 @@ describe("recipe summaries", () => {
     });
   });
 
+  it("finds recipes shared with friends", async () => {
+    await listRecipeSummaries(userId, { shared: true });
+    expect(mocks.findRecipes.mock.calls[0][0].where).toEqual({ userId, share: { isNot: null } });
+  });
+
   it("validates the query", () => {
     expect(recipeSummaryQuerySchema.safeParse({ limit: "20", ready: "true" }).data).toEqual({ limit: 20, ready: true });
-    for (const query of [{ limit: "0" }, { limit: "201" }, { mealType: "brunch" }, { favorite: "yes" }]) {
+    for (const query of [{ limit: "0" }, { limit: "201" }, { mealType: "brunch" }, { favorite: "yes" }, { shared: "yes" }]) {
       expect(recipeSummaryQuerySchema.safeParse(query).success).toBe(false);
     }
     expect(pantryPageQuerySchema.safeParse({ today: "2026-02-30" }).success).toBe(false);
@@ -189,6 +199,34 @@ describe("home", () => {
     expect(home.recommendations.map(({ recipe }) => recipe.id)).toEqual(["c"]);
     expect(home.expiring.map(({ name }) => name)).toEqual(["Egg", "Cream"]);
     expect(home).toMatchObject({ pantryCount: 5, recipeCount: 4, hasOnlyPlannedMatches: false, groceryList: { name: "Shop", itemCount: 3 } });
+  });
+
+  it("sends what reached you from friends this week, and leaves it out of the pantry ideas", async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const shared = (id: string, owner: string, days: number) => ({
+      ...recipeRow(id, 1, "Egg"), ingredients: [{ name: "Egg", normalizedName: "egg", quantity: "1", unit: null }],
+      imageUrl: null, imageVersion: null, sharedAt: daysAgo(days), owner: { id: owner, name: owner, photoVersion: null }, isNew: false,
+    });
+    mocks.listFriendDates.mockResolvedValue(new Map([["old", daysAgo(90)], ["recent", daysAgo(2)]]));
+    mocks.listUnsavedFriendRecipes.mockResolvedValue([shared("this-week", "old", 6.9), shared("last-week", "old", 7.1), shared("from-new-friend", "recent", 60)]);
+    const home = await getHome(userId, "2026-12-20");
+    expect(isHomeResponse(JSON.parse(JSON.stringify(home)))).toBe(true);
+    expect(home.friends?.hasFriends).toBe(true);
+    expect(home.friends?.recipes.map(({ id }) => id)).toEqual(["this-week", "from-new-friend"]);
+    expect(home.friendRecommendations?.map(({ id }) => id)).toEqual(["last-week"]);
+
+    mocks.listUnsavedFriendRecipes.mockResolvedValue(["1", "2", "3", "4", "5"].map((id) => shared(id, "old", 1)));
+    expect((await getHome(userId, "2026-12-20")).friends?.recipes.map(({ id }) => id)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("still loads when friends cannot", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.listFriendDates.mockRejectedValue(new Error("offline"));
+    mocks.listUnsavedFriendRecipes.mockRejectedValue(new Error("offline"));
+    const home = await getHome(userId, "2026-12-20");
+    expect(isHomeResponse(JSON.parse(JSON.stringify(home)))).toBe(true);
+    expect(home).toMatchObject({ recipeCount: 4, friendRecommendations: [] });
+    expect(home.friends).toBeUndefined();
   });
 
   it("suggests only recipes with more than half of the ingredients on hand", async () => {

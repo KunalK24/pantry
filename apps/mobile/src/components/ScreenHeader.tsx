@@ -11,10 +11,8 @@ import { sansFont, serifFont } from "@/theme/typography";
 const ToneContext = createContext<ShelfTone>("home");
 
 /** A round icon button for the top of a tab screen. It reads on every shelf colour. */
-export function HeaderButton({ icon, label, onPress, disabled, primary, hasDot }: {
+export function HeaderButton({ icon, label, onPress, disabled, primary }: {
   icon: SymbolViewProps["name"]; label: string; onPress: () => void; disabled?: boolean; primary?: boolean;
-  /** Marks something new. Say so in the label too. */
-  hasDot?: boolean;
 }) {
   // Mustard stands out on the dark shelves; the light ones need green.
   const { isDark } = shelfTones[use(ToneContext)];
@@ -22,7 +20,6 @@ export function HeaderButton({ icon, label, onPress, disabled, primary, hasDot }
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} hitSlop={4} onPress={onPress}
     style={({ pressed }) => [styles.button, primary && (isDark ? styles.mustardButton : styles.greenButton), (pressed || disabled) && styles.dimmed]}>
     <SymbolView name={icon} tintColor={filled ? colors.onPrimary : colors.primary} size={20} weight="semibold" />
-    {hasDot ? <View style={styles.dot} /> : null}
   </Pressable>;
 }
 
@@ -63,6 +60,5 @@ const styles = StyleSheet.create({
   button: { alignItems: "center", backgroundColor: "#fff4df", borderRadius: 20, height: 40, justifyContent: "center", width: 40 },
   mustardButton: { backgroundColor: colors.mustard },
   greenButton: { backgroundColor: colors.primary },
-  dot: { backgroundColor: colors.mustard, borderColor: "#fff4df", borderRadius: 7, borderWidth: 2, height: 14, position: "absolute", right: -1, top: -1, width: 14 },
   dimmed: { opacity: 0.6 },
 });

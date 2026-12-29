@@ -13,14 +13,16 @@ const sendEmail = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/services/email-service", () => ({ sendEmail }));
 
-import { isFriendRecipeDetail, isFriendRecipePage, recipeSourceName } from "@pantry/shared/friends";
-import { pantryIdeas, type HomeResponse } from "@pantry/shared/home";
+import { isFriendRecipeDetail, isFriendRecipePage, readInviteToken, recipeSourceName } from "@pantry/shared/friends";
+import { emptyIdeas, pantryIdeas, type HomeResponse } from "@pantry/shared/home";
+import { toQrCode } from "@pantry/shared/qr";
+import { toQR } from "toqr";
 
 import { Prisma } from "@/generated/prisma/client";
 import { reportSchema } from "@/schemas/friends";
 import { sharedWith } from "@/services/friend-service";
 import { sendReport } from "@/services/report-service";
-import { getFriendRecipe, listFriendRecipes, saveFriendRecipe, shareRecipes } from "@/services/shared-recipe-service";
+import { getFriendRecipe, listFriendRecipes, listUnsavedFriendRecipes, saveFriendRecipe, shareRecipes } from "@/services/shared-recipe-service";
 
 const me = "me";
 const line = {
@@ -55,6 +57,12 @@ describe("friends' recipes", () => {
     expect(page.recipes[0].imageUrl).toBeNull();
     expect(page.recipes[1].imageUrl).toBe("/api/recipes/old/image");
     expect(db.recipe.findMany.mock.calls[0][0].where.AND[0]).toEqual(sharedWith(me));
+  });
+
+  it("gives Home the newest first, without copies of your own or ones you saved", async () => {
+    db.recipe.findMany.mockResolvedValueOnce([row("old", 3), row("saved", 9), row("new", 8)]).mockResolvedValueOnce([{ savedFromRecipeId: "saved" }]);
+    expect((await listUnsavedFriendRecipes(me)).map(({ id, isNew }) => [id, isNew])).toEqual([["new", true], ["old", false]]);
+    expect(db.recipe.findMany.mock.calls[0][0].where.AND[1]).toEqual({ OR: [{ savedFromUserId: null }, { savedFromUserId: { not: me } }] });
   });
 
   it("opens only recipes a friend still shares", async () => {
@@ -166,6 +174,39 @@ describe("shared helpers", () => {
     expect(counts(4, 3)).toEqual([3, 1]);
     expect(counts(2, 3)).toEqual([2, 2]);
     expect(counts(0, 1)).toEqual([0, 1]);
+  });
+
+  it("points to what is missing when there is nothing to cook", () => {
+    const next = (pantryCount: number, recipeCount: number, hasOnlyPlannedMatches = false) => emptyIdeas({ pantryCount, recipeCount, hasOnlyPlannedMatches }).next;
+    expect(next(0, 0)).toBe("pantry");
+    expect(next(0, 3)).toBe("pantry");
+    expect(next(3, 0)).toBe("import");
+    expect(next(3, 3)).toBe("pantry");
+    expect(next(3, 3, true)).toBe("recipes");
+  });
+
+  it("finds an invite in a code, a link or a whole message, and nothing else", () => {
+    const token = `${"aB3_-".repeat(8)}xyz`;
+    for (const text of [
+      `https://pantry.example/friends/invite#${token}`, `http://localhost:3000/friends/invite#${token} `, `pantry://friends/invite?token=${token}`,
+      `Let’s share recipes on Pantry. This link adds you as a friend:\nhttps://pantry.example/friends/invite#${token}\nSee you!`, `pantry.example/friends/invite%23${token}`,
+    ]) {
+      expect(readInviteToken(text)).toBe(token);
+    }
+    for (const text of ["", token, "https://pantry.example/friends/invite", `https://pantry.example/friends/invite#${token.slice(1)}`, `https://pantry.example/friends/invite#${token}x`, `https://example.com/#${token}`]) {
+      expect(readInviteToken(text)).toBeNull();
+    }
+  });
+
+  it("keeps every dark square of a QR code", () => {
+    const squares = toQR(`https://pantry.example/friends/invite#${"a".repeat(43)}`);
+    const { size, runs } = toQrCode(squares);
+    const drawn = new Uint8Array(size * size);
+    for (const { x, y, length } of runs) {
+      expect(x + length).toBeLessThanOrEqual(size);
+      drawn.fill(1, y * size + x, y * size + x + length);
+    }
+    expect(drawn).toEqual(squares);
   });
 
   it("names a recipe's site only for web addresses", () => {

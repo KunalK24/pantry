@@ -41,14 +41,15 @@ async function findFriendRecipes(userId: string, where: Prisma.RecipeWhereInput)
   return rows.map((row) => toFriendRecipe(row, me?.friendsSeenAt ?? null));
 }
 
-/** Friends' recipes for Home, without any this person has already saved. */
-export async function listFriendRecipeMatches(userId: string) {
+/** Friends' recipes for Home, newest shared first, without any this person has already saved. */
+export async function listUnsavedFriendRecipes(userId: string) {
   const [recipes, saved] = await Promise.all([
     findFriendRecipes(userId, notCopiedFrom(userId)),
     prisma.recipe.findMany({ where: { userId, savedFromRecipeId: { not: null } }, select: { savedFromRecipeId: true } }),
   ]);
   const savedIds = new Set(saved.map(({ savedFromRecipeId }) => savedFromRecipeId));
-  return recipes.filter(({ id }) => !savedIds.has(id));
+  return recipes.filter(({ id }) => !savedIds.has(id))
+    .sort((left, right) => right.sharedAt.getTime() - left.sharedAt.getTime() || left.id.localeCompare(right.id));
 }
 
 /** Friends' recipes, newest shared first, checked against this person's own pantry. */

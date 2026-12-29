@@ -21,24 +21,26 @@ const PAGE_SIZE = 24;
 const EDGE = 20;
 const GAP = 12;
 
-type Filters = { mealType: RecipeMealType | null; favoritesOnly: boolean; readyOnly: boolean };
-const noFilters: Filters = { mealType: null, favoritesOnly: false, readyOnly: false };
+type Filters = { mealType: RecipeMealType | null; favoritesOnly: boolean; sharedOnly: boolean; readyOnly: boolean };
+const noFilters: Filters = { mealType: null, favoritesOnly: false, sharedOnly: false, readyOnly: false };
 
-export default function RecipesScreen({ session }: { session: Session }) {
+/** `startShared` opens the list on what friends can see. */
+export default function RecipesScreen({ session, startShared = false }: { session: Session; startShared?: boolean }) {
   const { clearSession } = useAuth();
   const bottomSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
   const cardWidth = Math.floor((width - EDGE * 2 - GAP) / 2);
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Filters>(noFilters);
+  const [filters, setFilters] = useState<Filters>({ ...noFilters, sharedOnly: startShared });
   const [draftFilters, setDraftFilters] = useState<Filters | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
   const favoritePendingRef = useRef<string | null>(null);
-  const { mealType, favoritesOnly, readyOnly } = filters;
-  const activeCount = Number(mealType !== null) + Number(favoritesOnly) + Number(readyOnly);
+  const { mealType, favoritesOnly, sharedOnly, readyOnly } = filters;
+  const activeCount = Number(mealType !== null) + Number(favoritesOnly) + Number(sharedOnly) + Number(readyOnly);
+  const hasSharedNone = sharedOnly && activeCount === 1 && !query.trim();
 
-  const path = recipeListPath({ query: useDebouncedValue(query), mealType, favorite: favoritesOnly, ready: readyOnly });
+  const path = recipeListPath({ query: useDebouncedValue(query), mealType, favorite: favoritesOnly, shared: sharedOnly, ready: readyOnly });
   const list = usePagedList({ path, pageSize: PAGE_SIZE, isPage: isRecipeSummaryPage, itemsOf: recipesOf, token: session.token, onUnauthorized: clearSession });
   const { items: recipes, loading, error } = list;
 
@@ -92,6 +94,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
             {activeCount ? <ActiveFilters>
               {mealType ? <Chip label={formatMealType(mealType) ?? ""} selected icon="close" onPress={() => setFilters({ ...filters, mealType: null })} /> : null}
               {favoritesOnly ? <Chip label="Favorites" selected icon="close" onPress={() => setFilters({ ...filters, favoritesOnly: false })} /> : null}
+              {sharedOnly ? <Chip label="Shared with friends" selected icon="close" onPress={() => setFilters({ ...filters, sharedOnly: false })} /> : null}
               {readyOnly ? <Chip label="Ready to cook" selected icon="close" onPress={() => setFilters({ ...filters, readyOnly: false })} /> : null}
             </ActiveFilters> : null}
             {loading && recipes.length === 0 ? <ActivityIndicator accessibilityLabel="Loading recipes" color={colors.primary} /> : null}
@@ -100,8 +103,8 @@ export default function RecipesScreen({ session }: { session: Session }) {
           </View>
         }
         ListEmptyComponent={!loading ? <EmptyShelf foods={["bowl", "books", "basil"]}
-          title={error ? "Recipes didn’t load" : query.trim() || activeCount ? "No matches" : "No recipes yet"}
-          body={error ? "Pull down to try again." : query.trim() || activeCount ? "Try a different search or clear a filter." : "Tap + to import one from a link, photo or text, or write your own."} /> : undefined}
+          title={error ? "Recipes didn’t load" : hasSharedNone ? "Nothing shared yet" : query.trim() || activeCount ? "No matches" : "No recipes yet"}
+          body={error ? "Pull down to try again." : hasSharedNone ? "Open a recipe and turn on “Share with friends”." : query.trim() || activeCount ? "Try a different search or clear a filter." : "Tap + to import one from a link, photo or text, or write your own."} /> : undefined}
         renderItem={({ item }) => {
           const meta = [formatMealType(item.mealType), item.timeMinutes ? `${item.timeMinutes} min` : null].filter(Boolean).join(" · ");
           const { available, total, isReady } = item.availability;
@@ -136,6 +139,7 @@ export default function RecipesScreen({ session }: { session: Session }) {
         </FilterGroup>
         <FilterGroup label="Show">
           <Chip label="Favorites" icon="heart" selected={draft.favoritesOnly} onPress={() => setDraftFilters({ ...draft, favoritesOnly: !draft.favoritesOnly })} />
+          <Chip label="Shared with friends" selected={draft.sharedOnly} onPress={() => setDraftFilters({ ...draft, sharedOnly: !draft.sharedOnly })} />
           <Chip label="Ready to cook" selected={draft.readyOnly} onPress={() => setDraftFilters({ ...draft, readyOnly: !draft.readyOnly })} />
         </FilterGroup>
       </FilterSheet>
@@ -149,7 +153,7 @@ const styles = StyleSheet.create({
   header: { gap: 10, marginBottom: 14 },
   error: { color: colors.danger, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   columns: { gap: GAP, marginBottom: GAP },
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  card: { backgroundColor: colors.recipeCard, borderColor: colors.border, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   cardMain: { flex: 1 },
   pressed: { opacity: 0.7 },
   cardBody: { flex: 1, gap: 4, padding: 12 },

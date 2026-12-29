@@ -6,6 +6,8 @@
   --pantry-cream: #fbfaf6;
   --pantry-green: #35644f;
   --pantry-border: #ded9cf;
+  /* Recipe cards: warmer than the page, lighter than the cream lettering. */
+  --recipe-card: #fff8ea;
 
   /* Actions. A dark shelf header changes these for the buttons standing on it. */
   --action: #1d4435;
@@ -81,6 +83,15 @@ body {
 .shelf-recipes { --shelf: #a04d38; --shelf-disc: #b45f48; --on-shelf: #ffffff; }
 .shelf-planner { --shelf: #5d3e48; --shelf-disc: #714f5a; --on-shelf: #fff4df; }
 .shelf-pantry { --shelf: #ebd5a3; --shelf-disc: #e2c07a; --on-shelf: #1c2c24; }
+/* Home's own shelves: today's meals on linen, friends on clay pink. */
+.shelf-today { --shelf: #ebe3d0; --shelf-disc: #f3eddf; --on-shelf: #1c2c24; }
+.shelf-friends { --shelf: #e8c3ad; --shelf-disc: #f0d3c2; --on-shelf: #1c2c24; }
+.shelf-today,
+.shelf-friends {
+  --quiet: transparent;
+  --quiet-hover: rgb(29 68 53 / 10%);
+  --quiet-border: rgb(29 68 53 / 70%);
+}
 .shelf-groceries { --shelf: #cfdccb; --shelf-disc: #dfe9da; --on-shelf: #1c2c24; }
 .shelf-home,
 .shelf-account,
@@ -152,8 +163,9 @@ select {
 .pantry-button-destructive:disabled,
 .pantry-dialog-close:disabled { cursor: not-allowed; opacity: 0.6; }
 
-.pantry-dialog {
-  /* A dialog can sit inside a dark shelf header, so it goes back to the page's own button colours. */
+/* Dialogs and white cards can sit inside a dark shelf, so they go back to the page's own button colours. */
+.pantry-dialog,
+.pantry-on-white {
   --action: #1d4435;
   --action-hover: #2b5d48;
   --on-action: #fff4df;
@@ -161,6 +173,8 @@ select {
   --quiet-hover: #edf3ed;
   --quiet-border: #cfc9ba;
   --on-quiet: #1d4435;
+}
+.pantry-dialog {
   width: min(42rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   margin: auto;

@@ -2,10 +2,10 @@ import { isFriendRecipePage, type FriendRecipePage } from "@pantry/shared/friend
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { postNoContent } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
+import { useTabBarSpace } from "@/components/FloatingTabBar";
 import RecipeCover from "@/components/RecipeCover";
 import SearchField from "@/components/SearchField";
 import { EmptyShelf } from "@/components/Shelf";
@@ -22,7 +22,7 @@ export default function FriendRecipeList({ session, friendId, emptyBody, header,
   session: Session; friendId?: string; emptyBody: string; header?: ReactElement; onRefresh: () => Promise<void>;
 }) {
   const { clearSession } = useAuth();
-  const insets = useSafeAreaInsets();
+  const bottomSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
   const cardWidth = Math.floor((width - EDGE * 2 - GAP) / 2);
   const [search, setSearch] = useState("");
@@ -31,19 +31,19 @@ export default function FriendRecipeList({ session, friendId, emptyBody, header,
   const list = usePagedList({ path, pageSize: 24, isPage: isFriendRecipePage, itemsOf: recipesOf, token: session.token, onUnauthorized: clearSession });
   const { isFetched, items, loading, error } = list;
   const hasMarkedSeen = useRef(false);
-  const searchLabel = friendId ? "Search their recipes" : "Search friends’ recipes";
+  const searchLabel = friendId ? "Search their recipes" : "Search recipes from friends";
   const isSearching = Boolean(search.trim() || query);
 
   useEffect(() => {
-    // Only the list of everyone's recipes counts as seeing them all, and only once it has loaded.
-    if (!isFetched || friendId || hasMarkedSeen.current) return;
+    // Opening any friend's recipes clears what is new, but only once they have loaded.
+    if (!isFetched || hasMarkedSeen.current) return;
     hasMarkedSeen.current = true;
-    postNoContent("/api/friends/seen", session.token).catch(() => undefined); // The dot stays until next time.
-  }, [friendId, isFetched, session.token]);
+    postNoContent("/api/friends/seen", session.token).catch(() => undefined); // The dots stay until next time.
+  }, [isFetched, session.token]);
 
   return <FlatList
     columnWrapperStyle={styles.columns}
-    contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
+    contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
     data={items}
     keyboardDismissMode="on-drag"
     keyboardShouldPersistTaps="handled"
@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   search: { flexDirection: "row" },
   error: { color: colors.danger, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   columns: { gap: GAP, marginBottom: GAP },
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  card: { backgroundColor: colors.recipeCard, borderColor: colors.border, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   pressed: { opacity: 0.7 },
   cardBody: { flex: 1, gap: 4, padding: 12 },
   meta: { color: colors.accent, fontFamily: sansFont, fontSize: 12, fontWeight: "700" },

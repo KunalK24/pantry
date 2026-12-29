@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 import { errorMessage, friendRequest } from "@/lib/friends-api";
 
-/** Your friends, and whether they have shared anything new. */
+/** Your friends, who you blocked, and how much you share. */
 export function useFriends() {
   const [data, setData] = useState<FriendsResponse | null>(() => peekClientCache("/api/friends", isFriendsResponse));
   const [error, setError] = useState<string | null>(null);

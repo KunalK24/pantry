@@ -15,8 +15,6 @@ export type FriendsResponse = {
   blocked: { id: string; name: string }[];
   /** Your own recipes that friends can see. */
   sharedCount: number;
-  /** Something was shared, or an invite accepted, since Friends was last opened. */
-  hasNew: boolean;
 };
 
 export type FriendRecipeSummary = RecipeSummary & { owner: Friend; isNew: boolean };
@@ -52,6 +50,12 @@ export function isInviteToken(value: unknown): value is string {
   return typeof value === "string" && INVITE_TOKEN.test(value);
 }
 
+const INVITE_LINK = /friends\/invite(?:#|%23|\?token=)([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/u;
+/** Finds the invite in a scanned code, a pasted link, or a whole pasted message. */
+export function readInviteToken(text: string): string | null {
+  return INVITE_LINK.exec(text)?.[1] ?? null;
+}
+
 /** The versioned address never changes, so it can be cached for good. */
 export function friendPhotoPath({ id, photoVersion }: Friend): `/${string}` | null {
   return photoVersion ? `/api/friends/${encodeURIComponent(id)}/photo?v=${encodeURIComponent(photoVersion)}` : null;
@@ -74,7 +78,7 @@ export function isFriendsResponse(value: unknown): value is FriendsResponse {
     value.friends.every((friend) => isObject(friend) && isCount(friend.recipeCount) && isFriend(friend)) &&
     Array.isArray(value.blocked) && value.blocked.every((person) =>
       isObject(person) && typeof person.id === "string" && typeof person.name === "string") &&
-    isCount(value.sharedCount) && typeof value.hasNew === "boolean";
+    isCount(value.sharedCount);
 }
 
 export function isFriendRecipeSummary(value: unknown): value is FriendRecipeSummary {

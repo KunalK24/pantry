@@ -14,7 +14,7 @@ vi.mock("@/lib/public-origin", () => ({ publicOrigin }));
 
 import { isInviteToken } from "@pantry/shared/friends";
 
-import { acceptFriendInvite, blockFriend, createFriendInvite, listFriends, previewFriendInvite, removeFriend } from "@/services/friend-service";
+import { acceptFriendInvite, blockFriend, createFriendInvite, listFriendDates, listFriends, previewFriendInvite, removeFriend } from "@/services/friend-service";
 
 const me = "me";
 const sam = { id: "sam", name: "Sam", photo: null };
@@ -27,7 +27,7 @@ beforeEach(() => {
   db.user.findUnique.mockResolvedValue({ name: "Me", friendsSeenAt: null });
   db.friendInvite.findFirst.mockResolvedValue({ id: "invite", inviter: sam });
   db.friendInvite.updateMany.mockResolvedValue({ count: 1 });
-  db.friendInvite.count.mockResolvedValue(0);
+  db.friendInvite.findMany.mockResolvedValue([]);
   db.friendship.findUnique.mockResolvedValue(null);
   db.friendship.deleteMany.mockResolvedValue({ count: 2 });
   db.userBlock.findFirst.mockResolvedValue(null);
@@ -54,9 +54,16 @@ describe("friend invites", () => {
     expect(db.friendship.createMany).not.toHaveBeenCalled();
   });
 
-  it("limits how many links are open at once", async () => {
-    db.friendInvite.count.mockResolvedValue(20);
-    await expect(createFriendInvite(me)).rejects.toMatchObject({ code: "limit_reached" });
+  it("keeps at most 20 links open by replacing the oldest", async () => {
+    db.friendInvite.findMany.mockResolvedValue([{ id: "oldest" }]);
+    await createFriendInvite(me);
+    expect(db.friendInvite.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { inviterId: me, usedAt: null, expiresAt: { gt: expect.any(Date) } }, orderBy: { createdAt: "desc" }, skip: 19,
+    }));
+    expect(db.friendInvite.deleteMany).toHaveBeenCalledWith({
+      where: { inviterId: me, OR: [{ expiresAt: { lte: expect.any(Date) } }, { id: { in: ["oldest"] } }] },
+    });
+    expect(db.friendInvite.create).toHaveBeenCalledOnce();
   });
 
   it("only looks for unused links that have not expired", async () => {
@@ -130,24 +137,17 @@ describe("listFriends", () => {
     expect(JSON.stringify(db.friendship.findMany.mock.calls)).not.toContain("email");
   });
 
-  it("shows something new until Friends has been opened", async () => {
-    db.friendship.findMany.mockResolvedValue([friendship]);
-    db.userBlock.findMany.mockResolvedValue([]);
-    await expect(listFriends(me)).resolves.toMatchObject({ hasNew: true, friends: [{ name: "Sam", recipeCount: 2 }] });
-    db.user.findUnique.mockResolvedValue({ friendsSeenAt: new Date("2026-12-02") });
-    await expect(listFriends(me)).resolves.toMatchObject({ hasNew: false });
-    db.recipe.count.mockResolvedValue(1);
-    await expect(listFriends(me)).resolves.toMatchObject({ hasNew: true });
+  it("knows when each friend was added", async () => {
+    db.friendship.findMany.mockResolvedValue([{ friendId: "sam", createdAt: friendship.createdAt }]);
+    expect((await listFriendDates(me)).get("sam")).toEqual(friendship.createdAt);
+    expect(db.friendship.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: me } }));
   });
 
-  it("leaves a friend's copies of your own recipes out of the count and the dot, as the list does", async () => {
+  it("leaves a friend's copies of your own recipes out of the count, as the list does", async () => {
     db.friendship.findMany.mockResolvedValue([friendship]);
     db.userBlock.findMany.mockResolvedValue([]);
-    db.user.findUnique.mockResolvedValue({ friendsSeenAt: new Date("2026-12-02") });
-    db.recipe.count.mockClear();
-    await listFriends(me);
+    await expect(listFriends(me)).resolves.toMatchObject({ friends: [{ name: "Sam", recipeCount: 2 }] });
     const notMine = { OR: [{ savedFromUserId: null }, { savedFromUserId: { not: me } }] };
     expect(db.friendship.findMany.mock.calls.at(-1)?.[0].select.friend.select._count.select.recipes.where).toMatchObject(notMine);
-    expect(db.recipe.count.mock.calls.some(([query]) => query.take === 1 && query.where.OR)).toBe(true);
   });
 });

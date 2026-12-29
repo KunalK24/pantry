@@ -39,11 +39,12 @@ export function recipeSearchFilter(q: string | undefined): Prisma.RecipeWhereInp
   ] };
 }
 
-function recipeFilter(userId: string, { q, mealType, favorite }: RecipeSummaryQuery): Prisma.RecipeWhereInput {
+function recipeFilter(userId: string, { q, mealType, favorite, shared }: RecipeSummaryQuery): Prisma.RecipeWhereInput {
   return {
     userId,
     ...(mealType ? { mealType } : {}),
     ...(favorite ? { isFavorite: true } : {}),
+    ...(shared ? { share: { isNot: null } } : {}),
     ...recipeSearchFilter(q),
   };
 }

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth } from "@/auth/session";
 import AiConsentSheet from "@/components/AiConsentSheet";
+import AccountFriends from "@/components/friends/AccountFriends";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
@@ -117,6 +118,8 @@ export default function AccountScreen() {
             <Stat count={home?.pantryCount ?? null} label="Pantry items" href="/pantry" />
           </View>
         </View>
+
+        <AccountFriends session={session} />
 
         <View style={styles.section}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Settings</Text>

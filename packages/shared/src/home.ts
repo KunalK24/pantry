@@ -27,8 +27,10 @@ export type HomeResponse = {
   recipeCount: number;
   todayMeals: HomeMeal[];
   recommendations: { recipe: RecipeSummary; coveredCount: number; total: number }[];
-  /** Friends' recipes that match your pantry. Kept apart from your own so older apps ignore them. Missing from older servers. */
+  /** Friends' recipes that match your pantry, without those in `friends`. Kept apart from your own so older apps ignore them. Missing from older servers. */
   friendRecommendations?: FriendRecipeSummary[];
+  /** Recipes that reached you from friends in the last week, newest first. Missing from older servers, or when it could not load. */
+  friends?: { hasFriends: boolean; recipes: FriendRecipeSummary[] };
   /** True when every pantry match is already planned for today. */
   hasOnlyPlannedMatches: boolean;
   /** Expired items, then items expiring in the next three days, each soonest first. Split them with `splitExpiring`. */
@@ -43,6 +45,14 @@ const MAX_FRIEND_IDEAS = 2;
 export function pantryIdeas({ recommendations, friendRecommendations = [] }: Pick<HomeResponse, "recommendations" | "friendRecommendations">) {
   const friendCount = Math.min(friendRecommendations.length, MAX_FRIEND_IDEAS, Math.max(1, MAX_IDEAS - recommendations.length));
   return { own: recommendations.slice(0, MAX_IDEAS - friendCount), friends: friendRecommendations.slice(0, friendCount) };
+}
+
+/** Why "Cook from your pantry" has nothing to show, and where to go next. */
+export function emptyIdeas({ pantryCount, recipeCount, hasOnlyPlannedMatches }: Pick<HomeResponse, "pantryCount" | "recipeCount" | "hasOnlyPlannedMatches">): { message: string; next: "recipes" | "import" | "pantry" } {
+  if (hasOnlyPlannedMatches) return { message: "Everything your pantry matches is already on today’s plan.", next: "recipes" };
+  if (pantryCount === 0) return { message: "Add what you have at home to see what you can make.", next: "pantry" };
+  if (recipeCount === 0) return { message: "Add a recipe to see what you can make with your pantry.", next: "import" };
+  return { message: "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry.", next: "pantry" };
 }
 
 /** `today` is the local calendar day, such as "2026-12-24". An item is still good on its expiry date. */
@@ -63,12 +73,18 @@ function isHomeGroceryList(value: unknown): value is HomeGroceryList {
   return isObject(value) && isCount(value.toBuyCount) && isCount(value.savedToBuyCount) && isGroceryListSummary(value);
 }
 
+function isHomeFriends(value: unknown): value is NonNullable<HomeResponse["friends"]> {
+  return isObject(value) &&
+    typeof value.hasFriends === "boolean" && Array.isArray(value.recipes) && value.recipes.every(isFriendRecipeSummary);
+}
+
 export function isHomeResponse(value: unknown): value is HomeResponse {
   return isObject(value) && isCount(value.pantryCount) && isCount(value.recipeCount) &&
     Array.isArray(value.todayMeals) && value.todayMeals.every(isHomeMeal) &&
     Array.isArray(value.recommendations) && value.recommendations.every((match) =>
       isObject(match) && isRecipeSummary(match.recipe) && isCount(match.coveredCount) && isCount(match.total)) &&
     (value.friendRecommendations === undefined || (Array.isArray(value.friendRecommendations) && value.friendRecommendations.every(isFriendRecipeSummary))) &&
+    (value.friends === undefined || isHomeFriends(value.friends)) &&
     typeof value.hasOnlyPlannedMatches === "boolean" &&
     Array.isArray(value.expiring) && value.expiring.every(isPantryItem) &&
     (value.groceryList === null || isHomeGroceryList(value.groceryList));

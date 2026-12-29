@@ -50,7 +50,7 @@ describe("proxy page auth redirects", () => {
       expect(rewritePath(response)).toBeNull();
     }
     expect(locationPath(await proxy(request("/friends")))).toBe("/sign-in");
-    expect(locationPath(await proxy(request("/friends/share")))).toBe("/sign-in");
+    expect(locationPath(await proxy(request("/friends/recipes/r")))).toBe("/sign-in");
   });
 
   it("shows the landing page at / to signed-out visitors", async () => {

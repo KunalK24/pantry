@@ -2,9 +2,8 @@
 
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
-import { isRecipeDetail, recipeImagePath, type RecipeDetail as RecipeDetailData } from "@pantry/shared/recipe";
+import { isRecipeDetail, type RecipeDetail as RecipeDetailData } from "@pantry/shared/recipe";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -12,8 +11,8 @@ import ActionIcon from "@/components/ActionIcon";
 import CookedMealAction from "@/components/CookedMealAction";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import { RecipeIngredients, RecipeSource, RecipeSteps, sectionHeading } from "@/components/RecipeContents";
-import RecipeThumbnail from "@/components/RecipeThumbnail";
-import ShareRecipeDialog from "@/components/friends/ShareRecipeDialog";
+import RecipeHeroPhoto from "@/components/RecipeHeroPhoto";
+import ShareWithFriends from "@/components/friends/ShareWithFriends";
 import { useRecipeAvailability } from "@/hooks/useRecipeAvailability";
 import { addRecipeToGroceryList, listGroceryChoices, type GroceryListChoice } from "@/lib/recipe-grocery-handoff";
 import { formatLocalDate, getLocalWeekStart } from "@/lib/week";
@@ -44,7 +43,6 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [groceryMessage, setGroceryMessage] = useState<string | null>(null);
   const [groceryError, setGroceryError] = useState<string | null>(null);
   const [savedGroceryListId, setSavedGroceryListId] = useState<string | null>(null);
-  const [sharing, setSharing] = useState(false);
   const pantry = useRecipeAvailability(recipeId);
   const availability = pantry.ingredients;
 
@@ -177,11 +175,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       ) : (
         <article>
           <header className="mt-4 overflow-hidden rounded-[2rem] bg-[#a04d38] text-white lg:grid lg:grid-cols-[1.1fr_1fr]">
-            {recipe.imageUrl ? (
-              <Image alt={recipe.name} className="aspect-[16/10] h-full max-h-[32rem] w-full object-cover lg:order-last" height={675} src={recipeImagePath(recipe) ?? recipe.imageUrl} unoptimized width={1200} />
-            ) : (
-              <RecipeThumbnail className="aspect-[16/8] h-full w-full rounded-none! lg:order-last lg:aspect-[16/10]" id={recipe.id} name={recipe.name} />
-            )}
+            <RecipeHeroPhoto recipe={recipe} />
             <div className="flex flex-col justify-between gap-6 p-6 sm:p-9">
               <div>
                 {recipe.mealType || recipe.timeMinutes !== null || recipe.servings !== null ? <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">{recipe.mealType ? <span className="capitalize">{recipe.mealType}</span> : null}{recipe.timeMinutes !== null ? <span>{recipe.timeMinutes} min</span> : null}{recipe.servings !== null ? <span>Serves {recipe.servings}</span> : null}</p> : null}
@@ -193,12 +187,9 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
               <div className="flex items-center gap-2">
                 <button aria-label={recipe.isFavorite ? "Remove from favorites" : "Add to favorites"} aria-pressed={recipe.isFavorite} className={heroButton} disabled={favoritePending} onClick={() => void handleFavorite()} type="button"><FavoriteHeart className="h-6 w-6" filled={recipe.isFavorite} /></button>
                 <Link aria-label={`Edit ${recipe.name}`} className={heroButton} href={`/recipes/${recipe.id}/edit`} title="Edit recipe"><ActionIcon action="edit" className="h-5 w-5" /></Link>
-                <button aria-label={`Share ${recipe.name}`} className={heroButton} onClick={() => setSharing(true)} title="Share recipe" type="button"><ActionIcon action="friends" className="h-5 w-5" /></button>
-                {recipe.isShared ? <span className="ml-1 text-sm font-bold">Shown to friends</span> : null}
               </div>
             </div>
           </header>
-          {sharing ? <ShareRecipeDialog onChange={(isShared) => setRecipe((current) => current ? { ...current, isShared } : null)} onClose={() => setSharing(false)} recipe={recipe} /> : null}
           {favoriteError ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{favoriteError}</p> : null}
 
           <div className="mt-6 flex flex-wrap gap-3">
@@ -221,6 +212,8 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
               ) : null}
             </div>
           ) : null}
+
+          <div className="mt-4"><ShareWithFriends onChange={(isShared) => setRecipe((current) => current?.id === recipe.id ? { ...current, isShared } : current)} recipe={recipe} /></div>
 
           <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
             <section aria-labelledby="recipe-ingredients" className="h-fit rounded-[1.75rem] bg-[#f4ead0] p-5 sm:p-7">

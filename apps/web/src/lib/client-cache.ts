@@ -128,9 +128,10 @@ function affectedPaths(path: string): string[] {
     return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names", "/api/friends"];
   }
   if (path.startsWith("/api/friends")) {
-    // Sharing, saving and removing someone change recipe lists and Home. Seeing or reporting something does not.
+    // Sharing, saving and removing someone change recipe lists and Home. Making an invite or a report changes nothing shown yet.
     return path.startsWith("/api/friends/invites/preview") || path.startsWith("/api/friends/reports") ? []
-      : path === "/api/friends/seen" || path === "/api/friends/invites" ? ["/api/friends"]
+      : path === "/api/friends/seen" ? ["/api/friends"]
+      : path === "/api/friends/invites" ? []
       : ["/api/friends", "/api/recipes", "/api/recipe-recommendations", "/api/home", "/api/ingredient-names"];
   }
   if (path.startsWith("/api/pantry-items") || path.startsWith("/api/pantry-extractions")) {

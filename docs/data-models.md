@@ -12,7 +12,7 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 ## Friends
 
 - **Friendship**: two rows per pair, one for each person, so "my friends" is always a lookup by `userId`.
-- **FriendInvite**: a one-time link that expires after 7 days. Only a hash of its token is stored.
+- **FriendInvite**: a one-time link that expires after 7 days. Only a hash of its token is stored. Each person has at most 20 open, and a new one replaces the oldest.
 - **UserBlock**: someone who can no longer connect with the person who blocked them.
 - **ContentReport**: a reported recipe or person, with a copy of the content as it was. It outlives the recipe and the accounts.
 

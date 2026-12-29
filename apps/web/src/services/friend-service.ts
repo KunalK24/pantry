@@ -54,12 +54,10 @@ async function requireName(userId: string) {
 }
 
 export async function listFriends(userId: string): Promise<FriendsResponse> {
-  const [me, friendships, blocks, sharedCount] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { friendsSeenAt: true } }),
+  const [friendships, blocks, sharedCount] = await Promise.all([
     prisma.friendship.findMany({
       where: { userId },
       select: {
-        createdAt: true,
         friend: { select: { ...friendSelect, _count: { select: { recipes: { where: { share: { isNot: null }, ...notCopiedFrom(userId) } } } } } },
       },
     }),
@@ -70,20 +68,19 @@ export async function listFriends(userId: string): Promise<FriendsResponse> {
     }),
     prisma.recipe.count({ where: { userId, share: { isNot: null } } }),
   ]);
-  const seenAt = me?.friendsSeenAt ?? null;
-  const hasNewFriend = friendships.some(({ createdAt }) => !seenAt || createdAt > seenAt);
-  const hasNew = hasNewFriend || (friendships.length > 0 && await prisma.recipe.count({
-    where: { ...sharedWith(userId), ...notCopiedFrom(userId), share: { is: { sharedAt: { gt: seenAt ?? new Date(0) } } } },
-    take: 1,
-  }) > 0);
 
   return {
     friends: friendships.map(({ friend }) => ({ ...toFriend(friend), recipeCount: friend._count.recipes }))
       .sort((left, right) => left.name.localeCompare(right.name)),
     blocked: blocks.map(({ blocked }) => ({ id: blocked.id, name: blocked.name ?? "Someone" })),
     sharedCount,
-    hasNew,
   };
+}
+
+/** When each friend was added, by their ID. */
+export async function listFriendDates(userId: string): Promise<Map<string, Date>> {
+  const friendships = await prisma.friendship.findMany({ where: { userId }, select: { friendId: true, createdAt: true } });
+  return new Map(friendships.map(({ friendId, createdAt }) => [friendId, createdAt]));
 }
 
 /** Remembers that everything shared so far has been seen. */
@@ -106,15 +103,18 @@ export async function createFriendInvite(userId: string): Promise<FriendInviteLi
   }
   await requireName(userId);
   const now = new Date();
-  const open = await prisma.friendInvite.count({ where: { inviterId: userId, usedAt: null, expiresAt: { gt: now } } });
-  if (open >= MAX_OPEN_INVITES) {
-    throw new FriendError("limit_reached");
-  }
+  // Showing a code makes an invite, so the oldest open ones make way instead of stopping a new one.
+  const replaced = await prisma.friendInvite.findMany({
+    where: { inviterId: userId, usedAt: null, expiresAt: { gt: now } },
+    orderBy: { createdAt: "desc" },
+    skip: MAX_OPEN_INVITES - 1,
+    select: { id: true },
+  });
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + INVITE_LIFETIME_MS);
   await prisma.$transaction([
-    prisma.friendInvite.deleteMany({ where: { inviterId: userId, expiresAt: { lte: now } } }),
+    prisma.friendInvite.deleteMany({ where: { inviterId: userId, OR: [{ expiresAt: { lte: now } }, { id: { in: replaced.map(({ id }) => id) } }] } }),
     prisma.friendInvite.create({ data: { inviterId: userId, tokenHash: hashInviteToken(token), expiresAt } }),
   ]);
   return { url: `${origin}/friends/invite#${token}`, expiresAt: expiresAt.toISOString() };

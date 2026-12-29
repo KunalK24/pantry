@@ -12,12 +12,12 @@ import { showActionMenu } from "@/components/actionMenu";
 import { colors } from "@/theme/colors";
 import CookedMealAction from "@/components/CookedMealAction";
 import CookingMode from "@/components/CookingMode";
+import ShareWithFriends from "@/components/friends/ShareWithFriends";
 import RecipeCover from "@/components/RecipeCover";
 import { Fact, IngredientsCard, RecipeSource, RecipeStepList, RoundButton } from "@/components/RecipeParts";
 import { Plank } from "@/components/Shelf";
 import { getActiveGroceryListId } from "@/grocery/api";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@pantry/shared/grocery";
-import { isSharedRecipesResponse } from "@pantry/shared/friends";
 import { formatMealType } from "@/recipes/recipe";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -237,25 +237,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     }
   }
 
-  async function setShared(recipeId: string, isShared: boolean) {
-    const mark = (value: boolean) => setRecipe((current) => current?.id === recipeId ? { ...current, isShared: value } : current);
-    mark(isShared);
-    try {
-      await patchJson("/api/friends/shared", { recipeIds: [recipeId], isShared }, isSharedRecipesResponse, session.token);
-      if (isShared) Alert.alert("Shown to friends", "Friends can see this recipe and save their own copy. Your pantry, plans and lists stay private.");
-    } catch (caught) {
-      mark(!isShared);
-      if (caught instanceof ApiError && caught.status === 401) clearSession();
-      else Alert.alert("Sharing didn’t change", caught instanceof Error ? caught.message : "Try again in a moment.");
-    }
-  }
-
   function openMenu() {
     if (!recipe || deletingRef.current) return;
     const recipeId = recipe.id;
-    const isShared = recipe.isShared ?? false;
     showActionMenu(undefined, [
-      { label: isShared ? "Stop showing to friends" : "Show to friends", onPress: () => void setShared(recipeId, !isShared) },
       { label: "Edit recipe", onPress: () => router.push({ pathname: "/recipes/edit/[id]", params: { id: recipeId } }) },
       { label: "Delete recipe", destructive: true, onPress: confirmDelete },
     ]);
@@ -299,7 +284,6 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
           <Fact icon={{ ios: "fork.knife", android: "restaurant", web: "restaurant" }} text={recipe.servings ? `${recipe.servings} servings` : "One batch"} />
           {onHandText ? <Fact icon={{ ios: "basket", android: "shopping_basket", web: "shopping_basket" }}
             text={onHandText} strong={isReady} /> : null}
-          {recipe.isShared ? <Fact icon={{ ios: "person.2", android: "group", web: "group" }} text="Shown to friends" /> : null}
         </View>
         {recipe.description ? <Text style={styles.description}>{recipe.description}</Text> : null}
         {recipe.savedFromName ? <Text style={styles.savedFrom}>Saved from {recipe.savedFromName}. Your changes stay in your copy.</Text> : null}
@@ -323,6 +307,8 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
             </>}
           </Pressable>
         </View>
+        <ShareWithFriends key={recipe.id} recipeId={recipe.id} isShared={recipe.isShared ?? false} session={session}
+          onChange={(isShared) => setRecipe((current) => current?.id === recipe.id ? { ...current, isShared } : current)} />
 
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.heading}>Ingredients</Text>
