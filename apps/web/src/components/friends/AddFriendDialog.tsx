@@ -95,7 +95,7 @@ function PasteLink() {
   return (
     <form className="space-y-4" noValidate onSubmit={open}>
       <label className="block text-sm font-bold" htmlFor="invite-link">Your friend’s invite link</label>
-      <input aria-describedby="invite-link-help" aria-invalid={error !== null} autoComplete="off" className="h-12 w-full rounded-xl border border-[#cfc9ba] bg-white px-3 text-base outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/20" id="invite-link" onChange={(event) => { setText(event.target.value); setError(null); }} placeholder="Paste it here" type="text" value={text} />
+      <input aria-describedby="invite-link-help" aria-invalid={error !== null} autoComplete="off" className="pantry-input" id="invite-link" onChange={(event) => { setText(event.target.value); setError(null); }} placeholder="Paste it here" type="text" value={text} />
       <p className="text-sm leading-6 text-[#5d6b61]" id="invite-link-help">You’ll see who it’s from before you add them. To scan a code instead, use your phone.</p>
       <DialogError>{error}</DialogError>
       <button className="pantry-button-primary" type="submit">Continue</button>
@@ -106,7 +106,7 @@ function PasteLink() {
 export default function AddFriendDialog({ onClose }: { onClose: () => void }) {
   const [isPasting, setIsPasting] = useState(false);
   return (
-    <FriendDialog onClose={onClose} title="Add a friend">
+    <FriendDialog hasFood onClose={onClose} title="Add a friend">
       <div aria-label="How to add them" className="flex rounded-full bg-[#f0ede3] p-1" role="group">
         {[{ label: "My code", value: false }, { label: "Paste a link", value: true }].map(({ label, value }) => (
           <button aria-pressed={isPasting === value} className={`min-h-10 flex-1 rounded-full px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#35644f] ${isPasting === value ? "bg-white text-[#1c2c24] shadow-sm" : "text-[#5d6b61]"}`} key={label} onClick={() => setIsPasting(value)} type="button">{label}</button>

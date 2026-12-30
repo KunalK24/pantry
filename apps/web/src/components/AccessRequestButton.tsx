@@ -1,5 +1,6 @@
 "use client";
 
+import DialogHeader from "@/components/DialogHeader";
 import { clientFetch } from "@/lib/client-cache";
 
 import { useId, useRef, useState, type SubmitEvent } from "react";
@@ -10,7 +11,7 @@ type RequestStatus =
   | null;
 
 const inputClasses =
-  "mt-1 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2.5 text-sm text-[#24342b] outline-none transition-colors focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:cursor-not-allowed disabled:bg-[#f4f1e8]";
+  "pantry-input";
 
 function requestErrorMessage(status: number) {
   if (status === 400) {
@@ -128,25 +129,8 @@ export default function AccessRequestButton({ className, label = "Request access
         onClose={() => triggerRef.current?.focus()}
         ref={dialogRef}
       >
+        <DialogHeader closeLabel="Close access request" isCloseDisabled={isSubmitting} onClose={closeDialog} title="Request access" titleId={`${id}-title`} tone="home" />
         <div className="p-5 sm:p-7">
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <h2
-              className="[font-family:Georgia,serif] text-2xl font-bold"
-              id={`${id}-title`}
-            >
-              Request access
-            </h2>
-            <button
-              aria-label="Close access request"
-              className="pantry-dialog-close"
-              disabled={isSubmitting}
-              onClick={closeDialog}
-              type="button"
-            >
-              Close
-            </button>
-          </div>
-
           <p
             className="mb-5 rounded-xl border border-[#e2d6b6] bg-[#faf5e6] p-4 text-sm leading-6 text-[#5d5037]"
             id={`${id}-disclaimer`}
@@ -212,7 +196,7 @@ export default function AccessRequestButton({ className, label = "Request access
                     Why would you like to test Pantry?
                   </label>
                   <textarea
-                    className={`${inputClasses} min-h-28 resize-y`}
+                    className={`${inputClasses} min-h-28! resize-y`}
                     id={`${id}-reason`}
                     maxLength={2000}
                     minLength={10}

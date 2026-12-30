@@ -1,4 +1,5 @@
 import { isRecipeImage, type RecipeDetail, type RecipeImage } from "@pantry/shared/recipe";
+import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
@@ -75,8 +76,8 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
     const path = `/api/recipes/${encodeURIComponent(recipe.id)}/image` as const;
     try {
       const form = new FormData();
-      // React Native FormData accepts a local URI file part; DOM's Blob type omits this native shape.
-      form.append("file", { uri: selectedCover.uri, name: "cover.jpg", type: "image/jpeg" } as unknown as Blob);
+      // Expo's fetch refuses React Native's { uri } file parts, so the photo goes in as a File.
+      form.append("file", new File(selectedCover.uri));
       const result = await postFormJson(path, form, (value): value is RecipeImage => isRecipeImage(value, recipe.id), token, COVER_UPLOAD_TIMEOUT_MS);
       setImage(result);
       updateSelection(null);

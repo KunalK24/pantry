@@ -64,7 +64,7 @@ function flattenRecipe(recipe: CompleteRecipe) {
 function ingredientRows(input: RecipeInput) {
   const ingredients: Prisma.IngredientCreateManyInput[] = [];
   const recipeIngredients = input.ingredients.map((ingredient, position) => {
-    const parsed = parseIngredientDetails(ingredient.name, ingredient);
+    const parsed = parseIngredientDetails(ingredient.name, { ...ingredient, quantity: ingredient.quantity || null });
     const ingredientId = randomUUID();
     ingredients.push({
       id: ingredientId,
@@ -74,7 +74,8 @@ function ingredientRows(input: RecipeInput) {
     return {
       ingredientId,
       position,
-      quantity: formatIngredientQuantity(parsed.quantity),
+      // Left blank, it stays blank rather than being read out of the name.
+      quantity: ingredient.quantity ? formatIngredientQuantity(parsed.quantity) : null,
       unit: parsed.unit,
       brand: parsed.brand,
       modifiers: parsed.modifiers,

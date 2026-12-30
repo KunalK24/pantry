@@ -195,20 +195,23 @@ describe("POST /api/recipes", () => {
     expect(createRecipeMock).not.toHaveBeenCalled();
   });
 
-  it("rejects an empty textual quantity", async () => {
+  it("accepts an ingredient without an amount", async () => {
+    createRecipeMock.mockResolvedValue({ id: "recipe_1" });
     const request = new Request("http://localhost:3000/api/recipes", {
       method: "POST",
       body: JSON.stringify({
         name: "Toast",
         instructions: ["Toast the bread."],
-        ingredients: [{ name: "Bread", quantity: "   " }],
+        ingredients: [{ name: "Bread", quantity: "   " }, { name: "Butter" }],
       }),
     });
 
     const response = await POST(request);
 
-    expect(response.status).toBe(400);
-    expect(createRecipeMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(createRecipeMock).toHaveBeenCalledWith(userId, expect.objectContaining({
+      ingredients: [{ name: "Bread", quantity: "" }, { name: "Butter", quantity: "" }],
+    }));
   });
 
   it("accepts repeated names when the recipe uses separate ingredient lines", async () => {

@@ -94,8 +94,8 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
       setError("Enter 1–10,000 servings, or leave the yield blank."); return;
     }
     if (parsedIngredients.length < 1 || parsedIngredients.length > 100 || parsedIngredients.some((item) =>
-      !item.name || item.name.length > 200 || !item.quantity || item.quantity.length > 100 || item.unit.length > 100)) {
-      setError("Add 1–100 ingredients, each with a name and quantity."); return;
+      !item.name || item.name.length > 200 || item.quantity.length > 100 || item.unit.length > 100)) {
+      setError("Add 1–100 ingredients, each with a name."); return;
     }
     if (instructions.length < 1 || instructions.length > 100 || instructions.some((step) => !step) ||
       instructions.some((step) => step.length > 20000) || instructions.join("").length > 20000) {
@@ -205,7 +205,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         {initialRecipe ? <RecipeCoverEditor recipe={initialRecipe} token={session.token}
           onBusyChange={setCoverBusy} onSelectionChange={setCoverSelected} /> : null}
 
-        <FormSection title="Ingredients" hint="Every ingredient needs an amount. The unit is optional.">
+        <FormSection title="Ingredients" hint="Leave the amount and unit blank if the recipe doesn’t give them.">
           {ingredients.map((item, index) => (
             <View key={item.id} style={styles.ingredientRow}>
               <TextInput accessibilityLabel={`Ingredient ${index + 1} quantity`} editable={!saving} maxLength={100}

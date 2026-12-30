@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 import type { CookingPreviewItem } from "@/lib/cooking";
 import type { MealSlot } from "@/lib/meal-slots";
@@ -194,15 +195,8 @@ export default function CookMealDialog({
       onCancel={(event) => { event.preventDefault(); requestClose(); }}
       ref={dialogRef}
     >
+      <DialogHeader description="Check what’s left, then update your pantry." isCloseDisabled={isSaving} onClose={requestClose} title={`Cooked ${recipeName}`} titleId="cook-meal-title" tone="planner" />
       <form className="p-5 sm:p-7" onSubmit={(event) => void submit(event)}>
-        <div className="mb-5 flex items-start justify-between gap-4 border-b border-[#e5e1d8] pb-4">
-          <div className="min-w-0">
-            <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b] [overflow-wrap:anywhere]" id="cook-meal-title">Cooked {recipeName}</h2>
-            <p className="mt-1 text-sm leading-6 text-[#6f7a71]">Check what’s left, then update your pantry.</p>
-          </div>
-          <button className="pantry-dialog-close" disabled={isSaving} onClick={requestClose} type="button">Close</button>
-        </div>
-
         {preview?.servings ? (
           <div className="mb-4 flex items-center justify-between gap-3">
             <span className="text-sm font-bold text-[#334238]" id="cook-servings-label">Servings cooked</span>

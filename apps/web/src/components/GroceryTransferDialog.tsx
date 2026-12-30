@@ -2,6 +2,8 @@
 
 import { matchPhotoAmounts, photoFillNote } from "@pantry/shared/photo-amounts";
 
+import DialogHeader from "@/components/DialogHeader";
+import PhotoPicker from "@/components/PhotoPicker";
 import { clientFetch } from "@/lib/client-cache";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
@@ -71,7 +73,6 @@ export default function GroceryTransferDialog({
   onSubmit: (items: ReviewedTransferItem[]) => Promise<void>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const photoRequestRef = useRef<AbortController | null>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const [rows, setRows] = useState<TransferRow[]>(() => items.map((item, index) => ({
@@ -193,70 +194,46 @@ export default function GroceryTransferDialog({
       aria-labelledby="grocery-transfer-title"
       className="pantry-dialog"
       onCancel={(event) => {
-        // Closing the photo picker without a choice also sends a cancel event up from the file input.
-        if (event.target !== event.currentTarget) { return; }
         event.preventDefault();
         requestClose();
       }}
       ref={dialogRef}
     >
-      <form className="p-4 sm:p-7" onSubmit={(event) => void submit(event)}>
-        <div className="mb-6 flex items-start justify-between gap-4 border-b border-[#e5e1d8] pb-4">
-          <div>
-            <h2 className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b] sm:text-2xl" id="grocery-transfer-title">Add purchased items to pantry</h2>
-            <p className="mt-1 text-sm leading-6 text-[#6f7a71]">Review amounts and storage details before adding them.</p>
-          </div>
-          <button className="pantry-dialog-close" disabled={busy} onClick={requestClose} type="button">Close</button>
-        </div>
-
+      <DialogHeader description="Review amounts and storage details before adding them." isCloseDisabled={busy} onClose={requestClose} title="Add purchased items to pantry" titleId="grocery-transfer-title" tone="groceries" />
+      <form className="space-y-5 p-5 sm:p-7" onSubmit={(event) => void submit(event)}>
         <div className="space-y-3">
           {loadError ? <p className="text-sm text-[#9b5f34]" role="status">Pantry matches are unavailable. You can still create separate items.</p> : null}
           {items.length > 100 ? <p className="text-sm text-[#9b5f34]">Select up to 100 items per transfer.</p> : null}
           <button aria-controls="grocery-photo-fill" aria-expanded={showPhotoFill} className="pantry-button-secondary" disabled={busy || isReadingPhoto} onClick={() => setShowPhotoFill((open) => !open)} type="button">Use a photo</button>
-          {showPhotoFill ? <div className="rounded-xl bg-[#f4f6f1] p-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4" id="grocery-photo-fill">
-            <div>
-              <p className="text-sm leading-6 text-[#6f7a71]">Lay out what you bought so each item is visible. The photo is sent to Google Gemini to count what it can see.</p>
-            </div>
-            <input
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="Photo of your groceries"
-              className="hidden"
-              onChange={(event) => {
-                const photo = event.target.files?.[0];
-                // Cleared so the same photo can be chosen again.
-                event.target.value = "";
-                if (photo) { void fillFromPhoto(photo); }
-              }}
-              ref={photoInputRef}
-              type="file"
-            />
-            <button className="pantry-button-secondary mt-3 shrink-0 sm:mt-0" disabled={busy || isReadingPhoto} onClick={() => photoInputRef.current?.click()} type="button">{isReadingPhoto ? "Reading photo…" : "Add photo"}</button>
+          {showPhotoFill ? <div className="pantry-card" id="grocery-photo-fill">
+            <PhotoPicker describedBy="grocery-photo-disclosure" disabled={busy || isReadingPhoto} emptyTitle={isReadingPhoto ? "Reading your photo…" : "Add a photo of your groceries"} id="grocery-photo" imageAlt="" imageUrl={null} label="Photo of your groceries" onSelect={(photo) => void fillFromPhoto(photo)} />
+            <p className="mt-3 text-xs leading-5 text-[#6f7a71]" id="grocery-photo-disclosure">Lay out what you bought so each item is visible. The photo is sent to Google Gemini to count what it can see.</p>
           </div> : null}
           <p className={photoNote ? "text-sm font-semibold text-[#35644f]" : "sr-only"} role="status">{isReadingPhoto ? "Reading your photo…" : photoNote}</p>
-          {photoError ? <p className="text-sm font-semibold text-red-800" role="alert">{photoError}</p> : null}
+          {photoError ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{photoError}</p> : null}
           {rows.map((row) => {
             const matches = targets.filter((target) =>
               identifyIngredient(target.name).normalizedName === identifyIngredient(row.name).normalizedName &&
               combineCompatibleIngredientQuantities(target.quantity, target.unit, row.quantity, row.unit) !== null);
             const merging = Boolean(row.pantryItemId);
             return (
-              <fieldset className="rounded-xl border border-[#ded9cf] bg-white p-3 sm:p-4" disabled={busy || isReadingPhoto} key={row.lineKey}>
+              <fieldset className="pantry-card min-w-0" disabled={busy || isReadingPhoto} key={row.lineKey}>
                 <legend className="sr-only">{row.name}</legend>
-                <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-[#24342b]">
-                  <input checked={row.included} className="mt-0.5 h-5 w-5 shrink-0 accent-[#35644f]" onChange={(event) => updateRow(row.lineKey, { included: event.target.checked })} type="checkbox" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
+                <label className="flex cursor-pointer items-center gap-3">
+                  <input checked={row.included} className="size-5 shrink-0 accent-[#35644f]" onChange={(event) => updateRow(row.lineKey, { included: event.target.checked })} type="checkbox" />
+                  <span className="pantry-card-title min-w-0 text-lg! [overflow-wrap:anywhere]">{row.name}</span>
                 </label>
                 {row.included ? (
-                  <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-3 sm:mt-4 sm:gap-4 sm:pt-4">
-                    <label className="text-sm font-bold text-[#334238]">Quantity
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { quantity: event.target.value, pantryItemId: "" })} required value={row.quantity} />
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
+                    <label className="pantry-label mb-0!">Quantity
+                      <input className="pantry-input mt-1.5 font-normal" maxLength={100} onChange={(event) => updateRow(row.lineKey, { quantity: event.target.value, pantryItemId: "" })} required value={row.quantity} />
                     </label>
-                    <label className="text-sm font-bold text-[#334238]">Unit
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} placeholder="Optional" value={row.unit} />
+                    <label className="pantry-label mb-0!">Unit
+                      <input className="pantry-input mt-1.5 font-normal" maxLength={100} onChange={(event) => updateRow(row.lineKey, { unit: event.target.value, pantryItemId: "" })} placeholder="Optional" value={row.unit} />
                     </label>
                     {matches.length > 0 ? (
-                      <label className="col-span-2 text-sm font-bold text-[#334238]">Add as
-                        <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15" onChange={(event) => {
+                      <label className="pantry-label col-span-2 mb-0!">Add as
+                        <select className="pantry-input mt-1.5 font-normal" onChange={(event) => {
                           const target = targets.find((item) => item.id === event.target.value);
                           updateRow(row.lineKey, target ? { pantryItemId: target.id, location: target.location ?? "", expiresOn: target.expiresOn ?? "" } : { pantryItemId: "" });
                         }} value={row.pantryItemId}>
@@ -265,14 +242,14 @@ export default function GroceryTransferDialog({
                         </select>
                       </label>
                     ) : null}
-                    <label className="text-sm font-bold text-[#334238]">Location
-                      <select className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { location: event.target.value })} value={row.location}>
+                    <label className="pantry-label mb-0!">Location
+                      <select className="pantry-input mt-1.5 font-normal" disabled={merging} onChange={(event) => updateRow(row.lineKey, { location: event.target.value })} value={row.location}>
                         <option value="">No location</option>
                         {LOCATIONS.map((location) => <option key={location} value={location}>{location}</option>)}
                       </select>
                     </label>
-                    <label className="text-sm font-bold text-[#334238]">Expiration date
-                      <input className="mt-1 min-h-11 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-base font-normal sm:text-sm text-[#24342b] outline-none focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:opacity-60" disabled={merging} onChange={(event) => updateRow(row.lineKey, { expiresOn: event.target.value })} type="date" value={row.expiresOn} />
+                    <label className="pantry-label mb-0!">Expiration date
+                      <input className="pantry-input mt-1.5 font-normal" disabled={merging} onChange={(event) => updateRow(row.lineKey, { expiresOn: event.target.value })} type="date" value={row.expiresOn} />
                     </label>
                     {merging ? <p className="col-span-2 text-xs text-[#69766c]">The existing pantry item keeps its location and expiration date.</p> : null}
                   </div>
@@ -280,7 +257,7 @@ export default function GroceryTransferDialog({
               </fieldset>
             );
           })}
-          {validationError || error ? <p className="text-sm font-semibold text-red-800" role="alert">{validationError ?? error}</p> : null}
+          {validationError || error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{validationError ?? error}</p> : null}
           {isConfirmingDiscard ? (
             <div aria-live="polite" className="rounded-xl border border-amber-300 bg-amber-50 p-4" role="group">
               <p className="text-sm font-semibold text-[#24342b]">Discard your pantry transfer changes?</p>
@@ -292,9 +269,9 @@ export default function GroceryTransferDialog({
           ) : null}
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:flex sm:flex-wrap sm:justify-end">
-          <button className="pantry-button-secondary" disabled={busy} onClick={requestClose} type="button">Cancel</button>
+        <div className="pantry-dialog-actions">
           <button className="pantry-button-primary" disabled={busy || isReadingPhoto || rows.every((row) => !row.included)} type="submit">{busy ? "Adding…" : "Add to pantry"}</button>
+          <button className="pantry-button-secondary" disabled={busy} onClick={requestClose} type="button">Cancel</button>
         </div>
       </form>
     </dialog>

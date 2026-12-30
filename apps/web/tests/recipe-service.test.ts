@@ -155,6 +155,19 @@ function expectIngredientBatch(createIngredients: Mock, saveRecipe: Mock, names:
 }
 
 describe("createRecipe", () => {
+  it("saves an ingredient without an amount as blank, even when its name starts with a number", async () => {
+    createRecipeMock.mockResolvedValue(completeRecipe);
+    await createRecipe("user-1", {
+      name: "Eggs", instructions: ["Fry."],
+      ingredients: [{ name: "salt", quantity: "" }, { name: "2 eggs", quantity: "" }],
+    });
+    expect(createRecipeMock).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      ingredients: { createMany: { data: [
+        expect.objectContaining({ quantity: null }), expect.objectContaining({ quantity: null }),
+      ] } },
+    }) }));
+  });
+
   it("stores ingredient names in title case and decimal quantities as fractions", async () => {
     createRecipeMock.mockResolvedValue({
       ...completeRecipe,

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import DialogHeader from "@/components/DialogHeader";
 import RecipeForm from "@/components/RecipeForm";
 
 type CreateRecipeDialogProps = {
@@ -119,7 +120,7 @@ export default function CreateRecipeDialog({
         onChangeCapture={() => setIsDirty(true)}
         onInputCapture={() => setIsDirty(true)}
         onClickCapture={(event) => {
-          if (event.target instanceof Element && event.target.closest("button")?.textContent?.match(/^(Add ingredient|Remove)$/)) {
+          if (event.target instanceof Element && event.target.closest("[data-form-edit]")) {
             setIsDirty(true);
           }
         }}
@@ -131,27 +132,12 @@ export default function CreateRecipeDialog({
         ref={dialogRef}
       >
         {isOpen ? (
-          <div className="p-5 sm:p-7">
-            <div className="mb-6 flex items-center justify-between gap-4 border-b border-[#e5e1d8] pb-4">
-              <h2
-                className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]"
-                id="create-recipe-dialog-title"
-              >
-                Create recipe
-              </h2>
-              <button
-                aria-label="Close create recipe dialog"
-                className="pantry-dialog-close"
-                disabled={isSubmitting}
-                onClick={() => closeDialog()}
-                type="button"
-              >
-                Close
-              </button>
-            </div>
-
+          <>
+            <DialogHeader closeLabel="Close create recipe dialog" isCloseDisabled={isSubmitting} onClose={() => closeDialog()} title="Create recipe" titleId="create-recipe-dialog-title" tone="recipes" />
+            <div className="p-5 sm:p-7">
             <RecipeForm
               key={openGeneration}
+              onCancel={() => closeDialog()}
               onSubmittingChange={(submitting) =>
                 handleSubmittingChange(openGeneration, submitting)
               }
@@ -167,18 +153,8 @@ export default function CreateRecipeDialog({
                 </div>
               </div>
             ) : null}
-
-            <div className="mt-6 border-t border-[#e5e1d8] pt-4">
-              <button
-                className="pantry-button-secondary"
-                disabled={isSubmitting}
-                onClick={() => closeDialog()}
-                type="button"
-              >
-                Cancel
-              </button>
             </div>
-          </div>
+          </>
         ) : null}
       </dialog>
     </>

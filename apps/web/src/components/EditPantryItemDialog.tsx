@@ -1,5 +1,6 @@
 "use client";
 
+import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import { useEffect, useRef, useState } from "react";
@@ -228,33 +229,16 @@ export default function EditPantryItemDialog({
       }}
       onChangeCapture={() => setIsDirty(true)}
       onInputCapture={() => setIsDirty(true)}
+      onClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest("[data-form-edit]")) {
+          setIsDirty(true);
+        }
+      }}
       onClose={handleClose}
       ref={dialogRef}
     >
+      <DialogHeader closeLabel="Close edit ingredient dialog" description={<>Update {itemName} in your pantry.</>} isCloseDisabled={isSubmitting} onClose={() => closeDialog()} title="Edit ingredient" titleId="edit-pantry-item-dialog-title" tone="pantry" />
       <div className="p-5 sm:p-7">
-        <div className="mb-6 flex items-start justify-between gap-4 border-b border-[#e5e1d8] pb-4">
-          <div>
-            <h2
-              className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]"
-              id="edit-pantry-item-dialog-title"
-            >
-              Edit ingredient
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-[#6f7a71]">
-              Update {itemName} in your pantry.
-            </p>
-          </div>
-          <button
-            aria-label="Close edit ingredient dialog"
-            className="pantry-dialog-close"
-            disabled={isSubmitting}
-            onClick={() => closeDialog()}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-
         {error ? (
           <div className="space-y-4" role="alert">
             <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
@@ -274,6 +258,7 @@ export default function EditPantryItemDialog({
             initialValues={item}
             key={openGeneration}
             mode="edit"
+            onCancel={() => closeDialog()}
             onSubmittingChange={(submitting) =>
               handleSubmittingChange(openGeneration, submitting)
             }

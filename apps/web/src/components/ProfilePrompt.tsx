@@ -3,6 +3,7 @@
 import { isAccountResponse, type AccountUser } from "@pantry/shared/account";
 import { useEffect, useRef, useState } from "react";
 
+import DialogHeader from "@/components/DialogHeader";
 import ProfileForm from "@/components/ProfileForm";
 import { clientFetch } from "@/lib/client-cache";
 import { isGuideActive } from "@/lib/first-use-guide";
@@ -65,14 +66,8 @@ export default function ProfilePrompt() {
   const close = () => dialogRef.current?.close();
   return (
     <dialog aria-describedby="profile-prompt-description" aria-labelledby="profile-prompt-title" className="pantry-dialog pantry-dialog-compact" onClose={() => setUser(null)} ref={dialogRef}>
-      <div className="space-y-5 p-5 sm:p-7">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="[font-family:Georgia,serif] text-3xl font-bold tracking-[-0.02em]" id="profile-prompt-title">Finish your profile</h2>
-          <button className="pantry-dialog-close shrink-0" onClick={close} type="button">Not now</button>
-        </div>
-        <p className="text-sm leading-6 text-[#4e5c52]" id="profile-prompt-description">
-          Pantry accounts now have a name, and a photo if you’d like one.
-        </p>
+      <DialogHeader closeText="Not now" description="Pantry accounts now have a name, and a photo if you’d like one." descriptionId="profile-prompt-description" foods={[]} onClose={close} title="Finish your profile" titleId="profile-prompt-title" tone="account" />
+      <div className="p-5 sm:p-7">
         <ProfileForm onDone={close} user={user} />
       </div>
     </dialog>
