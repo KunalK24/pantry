@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import ChoiceWithCustomField from "@/components/ChoiceWithCustomField";
 import { clientFetch } from "@/lib/client-cache";
 
@@ -44,6 +45,8 @@ type PantryItemFormProps =
 
 type PantryItemFormCallbacks = {
   hideIntro?: boolean;
+  /** Adds a Cancel button and keeps the buttons in view, for a form inside a dialog. */
+  onCancel?: () => void;
   onSubmittingChange?: (isSubmitting: boolean) => void;
   onSuccess?: (addAnother: boolean) => void;
 };
@@ -249,14 +252,13 @@ export default function PantryItemForm(
     }
   }
 
-  const inputClasses =
-    "mt-1 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm text-[#24342b] outline-none transition-colors placeholder:text-[#9aa39b] focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:cursor-not-allowed disabled:bg-[#f4f1e8]";
-  const labelClasses = "text-sm font-bold text-[#334238]";
-  const optionalClasses = "font-semibold text-[#8b958c]";
+  const inputClasses = "pantry-input";
+  const labelClasses = "pantry-label";
+  const optionalClasses = "font-semibold text-[#6f7a71]";
 
   return (
     <form className="w-full space-y-5" onSubmit={handleSubmit}>
-      <fieldset className="space-y-5" disabled={isSubmitting}>
+      <fieldset className="min-w-0 space-y-5" disabled={isSubmitting}>
         {props.hideIntro ? (
           <legend className="sr-only">
             {mode === "edit" ? "Edit pantry item" : "Add pantry item"}
@@ -273,13 +275,14 @@ export default function PantryItemForm(
           </>
         )}
 
+        <section className="pantry-card space-y-4">
         <div>
           <label className={labelClasses} htmlFor="pantry-item-name">
             Ingredient name
           </label>
           <input
             autoComplete="off"
-            className={inputClasses}
+            className={`${inputClasses} [font-family:Georgia,serif] text-xl! font-bold`}
             id="pantry-item-name"
             list={mode === "create" ? "pantry-name-suggestions" : undefined}
             maxLength={200}
@@ -298,19 +301,19 @@ export default function PantryItemForm(
             <label className={labelClasses} htmlFor="pantry-item-quantity">
               Quantity <span className={optionalClasses}>(optional)</span>
             </label>
-            <input
-              className={inputClasses}
-              id="pantry-item-quantity"
-              maxLength={100}
-              name="quantity"
-              onChange={(event) => updateField(setQuantity, event.target.value)}
-              placeholder="1/2, one bag, or to taste"
-              type="text"
-              value={quantity}
-            />
-            <div className="mt-2 flex gap-2">
-              <button aria-label="Decrease quantity by one" className="pantry-button-secondary" disabled={quantity.trim() !== "" && !Number.isFinite(Number(quantity))} onClick={() => adjustQuantity(-1)} type="button">−1</button>
-              <button aria-label="Increase quantity by one" className="pantry-button-secondary" disabled={quantity.trim() !== "" && !Number.isFinite(Number(quantity))} onClick={() => adjustQuantity(1)} type="button">+1</button>
+            <div className="flex items-center gap-1">
+              <button aria-label="Decrease quantity by one" className="pantry-row-button" data-form-edit disabled={quantity.trim() !== "" && !Number.isFinite(Number(quantity))} onClick={() => adjustQuantity(-1)} type="button"><ActionIcon action="subtract" className="size-5" /></button>
+              <input
+                className={inputClasses}
+                id="pantry-item-quantity"
+                maxLength={100}
+                name="quantity"
+                onChange={(event) => updateField(setQuantity, event.target.value)}
+                placeholder="1/2 or one bag"
+                type="text"
+                value={quantity}
+              />
+              <button aria-label="Increase quantity by one" className="pantry-row-button" data-form-edit disabled={quantity.trim() !== "" && !Number.isFinite(Number(quantity))} onClick={() => adjustQuantity(1)} type="button"><ActionIcon action="add" className="size-5" /></button>
             </div>
           </div>
 
@@ -333,10 +336,10 @@ export default function PantryItemForm(
           </div>
         </div>
 
-        <details>
-          <summary className="cursor-pointer text-sm max-sm:py-2 font-semibold text-[#35644f]">Additional Info (optional)</summary>
+        <details className="pantry-more">
+          <summary>More details</summary>
           <p className="mt-2 text-xs text-[#6f7a71]">These details help compare pantry stock with recipes. The name above stays as you entered it.</p>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-4 rounded-[1.25rem] bg-[#f4f6f1] p-4 sm:grid-cols-2">
             <div>
               <label className={labelClasses} htmlFor="pantry-item-brand">Brand</label>
               <input
@@ -399,7 +402,10 @@ export default function PantryItemForm(
             </div>
           </div>
         </details>
+        </section>
 
+        <section aria-labelledby="pantry-item-storage-title" className="pantry-card space-y-4">
+          <h3 className="pantry-card-title" id="pantry-item-storage-title">Storage</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={labelClasses} htmlFor="pantry-item-location">
@@ -433,22 +439,7 @@ export default function PantryItemForm(
             />
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-3 border-t border-[#e5e1d8] pt-5">
-          <button
-            className="pantry-button-primary"
-            type="submit"
-          >
-            {isSubmitting
-              ? mode === "edit"
-                ? "Updating..."
-                : "Adding..."
-              : mode === "edit"
-                ? "Update ingredient"
-                : "Add ingredient"}
-          </button>
-          {mode === "create" ? <button className="pantry-button-secondary" data-add-another="true" type="submit">Save & add another</button> : null}
-        </div>
+        </section>
       </fieldset>
 
       {status ? (
@@ -463,6 +454,16 @@ export default function PantryItemForm(
           {status.message}
         </p>
       ) : null}
+
+      <div className={props.onCancel ? "pantry-dialog-actions" : "flex flex-wrap gap-3"}>
+        <button className="pantry-button-primary" disabled={isSubmitting} type="submit">
+          {isSubmitting
+            ? mode === "edit" ? "Updating..." : "Adding..."
+            : mode === "edit" ? "Update ingredient" : "Add ingredient"}
+        </button>
+        {mode === "create" ? <button className="pantry-button-secondary" data-add-another="true" disabled={isSubmitting} type="submit">Save & add another</button> : null}
+        {props.onCancel ? <button className="pantry-button-secondary" disabled={isSubmitting} onClick={props.onCancel} type="button">Cancel</button> : null}
+      </div>
     </form>
   );
 }

@@ -13,7 +13,7 @@ export default function NewRecipePage() {
             Back to recipe book
           </Link>
         </ShelfHeader>
-        <div className="pantry-page-content rounded-[1.75rem] border border-[#ded9cf] bg-white p-5 sm:p-7">
+        <div className="pantry-page-content">
           <RecipeForm />
         </div>
       </div>

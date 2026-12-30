@@ -2,9 +2,13 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
+import DialogHeader from "@/components/DialogHeader";
+
 /** A small dialog that is open for as long as it is on the page. */
-export default function FriendDialog({ title, onClose, busy = false, closeLabel = "Close", children }: {
+export default function FriendDialog({ title, onClose, busy = false, closeLabel = "Close", hasFood = false, children }: {
   title: string; onClose: () => void; busy?: boolean; closeLabel?: string; children: ReactNode;
+  /** Food on the shelf, for the friendlier dialogs. */
+  hasFood?: boolean;
 }) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -22,11 +26,8 @@ export default function FriendDialog({ title, onClose, busy = false, closeLabel 
         onClose();
       }
     }} ref={ref}>
+      <DialogHeader closeText={closeLabel} foods={hasFood ? undefined : []} isCloseDisabled={busy} onClose={onClose} title={title} titleId={id} tone="account" />
       <div className="space-y-5 p-5 sm:p-7">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="[font-family:Georgia,serif] text-2xl font-bold tracking-[-0.02em] [overflow-wrap:anywhere]" id={id}>{title}</h2>
-          <button className="pantry-dialog-close shrink-0" disabled={busy} onClick={onClose} type="button">{closeLabel}</button>
-        </div>
         {children}
       </div>
     </dialog>

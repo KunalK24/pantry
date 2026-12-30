@@ -7,6 +7,9 @@ import {
 } from "@pantry/shared/grocery";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
+import { useAutosave } from "@/hooks/useAutosave";
+import type { SaveFailure } from "@/lib/autosave";
+import { invalidateClientCache } from "@/lib/client-cache";
 import { fetchGroceryList, GroceryRequestError, isAbortError, isConflict, previewGroceryDraft, saveGroceryCheck, saveGroceryDraft } from "@/lib/grocery-api";
 import { draftFromPreview, groceryDraftFingerprint, ticksSince, withSavedGroceryCheck, withTicks, type GroceryDraft } from "@/lib/grocery-draft-state";
 
@@ -20,11 +23,30 @@ type Loaded = {
   cleanFingerprint: string;
 };
 
-export type GroceryBusy = "loading" | "calculating" | "saving" | "updating" | null;
+export type GroceryBusy = "loading" | "calculating" | "updating" | null;
+/** Saving in the background leaves the list usable, so only this hook needs to know about it. */
+type Work = GroceryBusy | "autosaving";
 
 const NO_TICKS: ReadonlyMap<string, boolean> = new Map();
 const OFFLINE_RETRY_MS = 5000;
 const CHANGED_ELSEWHERE = "This grocery list changed elsewhere. Reload it to see the latest items.";
+
+const SAVE_ERRORS: Partial<Record<string, string>> = {
+  conflict: "This grocery list changed elsewhere, so your last change was not saved. Reload it to see the latest items.",
+  rejected: "Could not save your last change. It’s still here, so you can try again.",
+};
+
+class PendingTicksError extends Error {}
+
+function classifySaveError(error: unknown): SaveFailure {
+  if (error instanceof PendingTicksError || error instanceof TypeError) {
+    return "offline";
+  }
+  if (isConflict(error)) {
+    return "conflict";
+  }
+  return error instanceof GroceryRequestError && error.status >= 500 ? "offline" : "rejected";
+}
 
 const savedDraft = (list: GroceryList): GroceryDraft => ({
   importedWeeklyPlanId: list.importedWeeklyPlanId,
@@ -53,14 +75,13 @@ function classifyTickError(error: unknown): CheckFailure {
 }
 
 /**
- * One grocery list and the unsaved changes to it. The server calculates the items
- * whenever the recipes or pantry picks change; edits to single items stay here until saved.
- * Ticks show at once and save themselves in the background.
+ * One grocery list. The server calculates the items whenever the recipes or pantry picks change.
+ * Every change shows at once and saves itself in the background.
  */
 export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => void) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [busy, setBusy] = useState<GroceryBusy>("loading");
+  const [busy, setBusy] = useState<Work>("loading");
   const [error, setError] = useState<string | null>(null);
   // Requests outlive the render that started them, so they read the latest state here.
   const loadedRef = useRef<Loaded | null>(null);
@@ -68,10 +89,11 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
   const ticksRef = useRef(NO_TICKS);
   const [ticksOffline, setTicksOffline] = useState(false);
 
-  const busyRef = useRef<GroceryBusy>("loading");
+  const busyRef = useRef<Work>("loading");
+  const waitingRef = useRef<(() => void)[]>([]);
 
   /** Only one change at a time, even for two clicks in the same moment. */
-  function begin(next: Exclude<GroceryBusy, null>) {
+  function begin(next: Exclude<Work, null>) {
     if (busyRef.current) {
       return false;
     }
@@ -83,6 +105,16 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
   function finish() {
     busyRef.current = null;
     setBusy(null);
+    waitingRef.current.splice(0).forEach((resume) => resume());
+  }
+
+  const untilFree = () => new Promise<void>((resolve) => { waitingRef.current.push(resolve); });
+
+  /** Changes wait for a background save instead of being turned away. */
+  async function waitForAutosave() {
+    while (busyRef.current === "autosaving") {
+      await untilFree();
+    }
   }
 
   function commit(next: Loaded) {
@@ -113,15 +145,40 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     return () => controller.abort();
   }, [listId]);
 
-  const isDirty = loaded !== null && groceryDraftFingerprint(loaded.draft) !== loaded.cleanFingerprint;
-
   function hasUnsavedChanges() {
     const current = loadedRef.current;
     return current !== null && groceryDraftFingerprint(current.draft) !== current.cleanFingerprint;
   }
 
+  async function saveChanges() {
+    while (busyRef.current) {
+      await untilFree();
+    }
+    begin("autosaving");
+    try {
+      // Ticks and edits both advance the list's revision, so ticks go first.
+      if (hasTicksToSave() && !await flushTicks()) {
+        throw new PendingTicksError();
+      }
+      if (loadedRef.current) {
+        await saveDraft(loadedRef.current);
+      }
+    } finally {
+      finish();
+    }
+  }
+
+  const autosave = useAutosave(saveChanges, classifySaveError);
+
+  function saveSoon() {
+    // Other pages must not show the list from before this change.
+    invalidateClientCache(["/api/grocery-lists", "/api/home"]);
+    autosave.markChanged();
+  }
+
   /** Change what the list is built from. The draft stays as it was if this fails. */
   async function changeSources(change: Partial<GroceryDraft>): Promise<boolean> {
+    await waitForAutosave();
     const current = loadedRef.current;
     if (!current) {
       return false;
@@ -144,6 +201,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
       const latest = loadedRef.current ?? current;
       const draft = draftFromPreview(preview, next.pantryItemIds);
       commit({ ...latest, draft: { ...draft, items: withTicks(draft.items, ticksSince(current.draft.items, latest.draft.items)) }, preview });
+      saveSoon();
       return true;
     } catch (cause) {
       setError(calculationError(cause));
@@ -155,6 +213,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
 
   /** Recipe ideas depend on unsaved edits, so they are refreshed when someone asks for them. */
   async function refreshRecommendations() {
+    await waitForAutosave();
     const current = loadedRef.current;
     if (!current || busyRef.current) {
       return;
@@ -178,6 +237,10 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
         items: current.draft.items.map((item) => item.lineKey === lineKey ? { ...item, ...change } : item),
       } });
       setError(null);
+      // Undoing an edit while it is being saved still needs a save of its own.
+      if (hasUnsavedChanges() || autosave.hasUnsaved()) {
+        saveSoon();
+      }
     }
   }
 
@@ -186,6 +249,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     if (current) {
       commit({ ...current, draft: { ...current.draft, items: current.draft.items.filter((item) => item.lineKey !== lineKey) } });
       setError(null);
+      saveSoon();
     }
   }
 
@@ -204,26 +268,6 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     return list;
   }
 
-  async function save(): Promise<GroceryList | null> {
-    if (!loadedRef.current || !begin("saving")) {
-      return null;
-    }
-    setError(null);
-    try {
-      if (!await settleTicks() || !loadedRef.current) {
-        return null;
-      }
-      return await saveDraft(loadedRef.current);
-    } catch (cause) {
-      setError(isConflict(cause)
-        ? "This grocery list changed elsewhere. Reload it before saving."
-        : "Unable to save grocery list. Your changes are still here.");
-      return null;
-    } finally {
-      finish();
-    }
-  }
-
   /** Continue from a newer saved list, dropping the draft. Call it from `updateSaved`. */
   async function adoptList(list: GroceryList): Promise<void> {
     try {
@@ -239,8 +283,12 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     }
   }
 
-  /** Runs a change to the saved list once every tick is saved, since both advance its revision. */
+  /** Runs a change to the saved list once every edit and tick is saved, since each advances its revision. */
   async function updateSaved(work: (saved: GroceryList) => Promise<void>): Promise<void> {
+    if (!await autosave.flush()) {
+      setError("Your latest changes are not saved yet. Check your connection, then try again.");
+      return;
+    }
     if (!begin("updating")) {
       return;
     }
@@ -338,8 +386,10 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     return result.status === "saved";
   }
 
+  const hasTicksToSave = () => ticksRef.current.size > 0 || Boolean(syncRef.current?.isSaving());
+
   async function settleTicks(): Promise<boolean> {
-    if (ticksRef.current.size === 0 && !syncRef.current?.isSaving()) {
+    if (!hasTicksToSave()) {
       return true;
     }
     const isSaved = await flushTicks();
@@ -353,6 +403,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
   async function tickItem(lineKey: string, checked: boolean): Promise<boolean> {
     setError(null);
     getSync().set(lineKey, checked);
+    await waitForAutosave();
     // A change to the saved list goes first. The effect below saves the tick after it.
     return busyRef.current === null || busyRef.current === "calculating" ? flushTicks() : false;
   }
@@ -386,17 +437,19 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     draft,
     preview: loaded?.preview ?? null,
     savedList: () => loadedRef.current?.list ?? null,
-    isDirty,
-    hasUnsavedChanges,
     loadFailed,
-    busy,
-    error,
+    busy: busy === "autosaving" ? null : busy,
+    error: SAVE_ERRORS[autosave.state] ?? error,
+    saveState: autosave.state,
     clearError: () => setError(null),
     changeSources,
     refreshRecommendations,
     updateItem,
     removeItem,
-    save,
+    /** Saves now instead of in a moment. Resolves to whether everything is saved. */
+    save: autosave.flush,
+    /** Drops edits that could not be saved. */
+    discardChanges: autosave.discard,
     updateSaved,
     adoptList,
     tickItem,

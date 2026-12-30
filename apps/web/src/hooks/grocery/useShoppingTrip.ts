@@ -38,9 +38,6 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
     setTripError(null);
     try {
       await editor.updateSaved(async (saved) => {
-        if (editor.hasUnsavedChanges()) {
-          return;
-        }
         const list = await transferGroceriesToPantry(listId, {
           expectedRevision: saved.revision, shoppingCycle: saved.shoppingCycle ?? 1, items,
         });
@@ -58,8 +55,7 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
   }
 
   async function resetTrip() {
-    if (editor.hasUnsavedChanges() ||
-      !window.confirm("Reset this shopping trip? Purchased checkmarks will be cleared.")) {
+    if (!window.confirm("Reset this shopping trip? Purchased checkmarks will be cleared.")) {
       return;
     }
     setIsTripBusy(true);

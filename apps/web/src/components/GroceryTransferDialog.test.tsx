@@ -33,7 +33,7 @@ describe("pantry transfer review", () => {
     );
 
     expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Use a photo<\/button>/);
-    expect(markup).not.toContain("Add photo");
+    expect(markup).not.toContain("Choose a photo");
   });
 
   it("requires a quantity but not a unit, so counted items can be transferred", () => {

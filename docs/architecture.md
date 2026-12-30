@@ -21,6 +21,7 @@
 The server does every calculation that both apps show, so they always agree:
 
 - **Grocery lists.** `POST /api/grocery-lists/:id/preview` returns the items a list would hold for a set of recipes, with what the pantry already covers. Both apps save what it returns. Neither app calculates quantities itself.
+- **Autosave.** Both apps save the meal plan and grocery lists by themselves shortly after each change. On the web, `useAutosave` sends one save at a time, retries when offline, and stops on a revision conflict. `clientFetch` holds reads of plans, lists, and Home until a save in progress is done, so no page shows what was just replaced.
 - **Recipe availability.** Recipe lists include a short availability summary per recipe. A recipe page asks `GET /api/recipe-recommendations/:recipeId` for its own ingredients, one row per line, with the same `available` and `total` counts as the lists. Those count an ingredient once, however many lines use it.
 - **Home.** `GET /api/home?date=YYYY-MM-DD` returns only what the home screen shows for that day.
 
@@ -32,7 +33,7 @@ Recipes (`GET /api/recipes?view=summary`) and pantry items (`GET /api/pantry-ite
 
 ## Photos
 
-Recipe photos are stored in Postgres (`RecipeImage`): the original, up to 3 MB, and a small WebP copy up to 640 px made with `sharp` when the photo is saved.
+Recipe photos are stored in Postgres (`RecipeImage`): the original, up to 3 MB, and a small WebP copy up to 640 px made with `sharp` when the photo is saved. Both apps shrink a cover photo to 1600 px before uploading it.
 
 - Lists and cards ask for `?size=thumb`; the recipe page asks for the full photo.
 - Photo addresses carry a version (`?v=`) that changes when the photo does. A versioned address is cached by the browser or phone for good; an unversioned one is checked each time with an ETag.
@@ -42,4 +43,4 @@ If photo storage grows, photos can move to object storage without changing these
 
 ## Caching in the apps
 
-Both apps keep recent API responses in memory for a couple of minutes, and drop the affected ones after any change (`apps/web/src/lib/client-cache.ts`, `apps/mobile/src/api/client.ts`).
+Both apps keep recent API responses in memory for a couple of minutes, and drop the affected ones after any change (`apps/web/src/lib/client-cache.ts`, `apps/mobile/src/api/client.ts`). A copy that is only old is shown while it refreshes; one that a change made wrong is not.

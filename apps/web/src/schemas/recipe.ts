@@ -24,7 +24,8 @@ export const recipeInputSchema = z
       .array(
         z.object({
           name: z.string().trim().min(1).max(200),
-          quantity: z.string().trim().min(1).max(100),
+          /** Blank when the recipe gives no amount. */
+          quantity: z.string().trim().max(100).default(""),
           unit: z
             .string()
             .trim()
@@ -115,9 +116,7 @@ const videoIngredientSchema = z.preprocess((value) => {
     delete ingredient.packageUnit;
   }
   return ingredient;
-}, recipeInputSchema.shape.ingredients.element.safeExtend({
-  quantity: z.string().trim().max(100),
-}));
+}, recipeInputSchema.shape.ingredients.element);
 
 export const videoRecipeDraftSchema = z.object({
   ...recipeInputSchema.shape,

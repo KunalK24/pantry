@@ -2,11 +2,28 @@ import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 
 export const MAX_RECIPE_SOURCE_BYTES = 20 * 1024 * 1024;
 
+type Attempt = [maxSide: number, quality: number];
+/** Imports keep small print readable. */
+const IMPORT_ATTEMPTS: Attempt[] = [[3000, 0.9], [2600, 0.8], [2200, 0.7], [1800, 0.65]];
+/** The same sizes as the iPhone app. */
+const COVER_ATTEMPTS: Attempt[] = [[1600, 0.8], [1200, 0.65], [900, 0.5]];
+/** A cover this small uploads quickly as it is. */
+const SMALL_COVER_BYTES = 400 * 1024;
+
 export async function prepareRecipeImage(file: File): Promise<File> {
-  if (file.size <= MAX_IMAGE_BYTES) {
+  return file.size <= MAX_IMAGE_BYTES ? file : shrinkImage(file, IMPORT_ATTEMPTS);
+}
+
+/** A cover photo small enough to upload quickly. */
+export async function prepareCoverPhoto(file: File): Promise<File> {
+  if (file.size <= SMALL_COVER_BYTES) {
     return file;
   }
+  const smaller = await shrinkImage(file, COVER_ATTEMPTS);
+  return smaller.size < file.size ? smaller : file;
+}
 
+async function shrinkImage(file: File, attempts: Attempt[]): Promise<File> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -21,7 +38,7 @@ export async function prepareRecipeImage(file: File): Promise<File> {
       throw new Error("Unable to prepare that image in this browser.");
     }
 
-    for (const [maxSide, quality] of [[3000, 0.9], [2600, 0.8], [2200, 0.7], [1800, 0.65]]) {
+    for (const [maxSide, quality] of attempts) {
       const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -38,5 +55,5 @@ export async function prepareRecipeImage(file: File): Promise<File> {
     bitmap.close();
   }
 
-  throw new Error("Unable to fit that image for import. Try a smaller picture.");
+  throw new Error("Unable to make that image small enough. Try a smaller picture.");
 }

@@ -244,17 +244,13 @@ export async function signIn(input: SignInInput) {
 export async function getSessionUser(
   token: string,
 ): Promise<PublicUser | null> {
-  const session = await prisma.session.findUnique({
-    where: {
-      tokenHash: hashSessionToken(token),
-    },
-    select: {
-      expiresAt: true,
-      user: {
-        select: userSelect,
-      },
-    },
-  });
+  // Runs on every request, so the session, account and approval are read in one trip to the database.
+  const [session] = await prisma.$queryRaw<(PublicUser & { expiresAt: Date; isApproved: boolean })[]>`
+    SELECT s."expiresAt", u."id", u."email", a."email" IS NOT NULL AS "isApproved"
+    FROM "Session" s
+    JOIN "User" u ON u."id" = s."userId"
+    LEFT JOIN "ApprovedEmail" a ON a."email" = u."email"
+    WHERE s."tokenHash" = ${hashSessionToken(token)}`;
 
   if (!session) {
     return null;
@@ -270,15 +266,7 @@ export async function getSessionUser(
     return null;
   }
 
-  const approved = await prisma.approvedEmail.findUnique({
-    where: { email: session.user.email },
-    select: { email: true },
-  });
-  if (!approved) {
-    return null;
-  }
-
-  return session.user;
+  return session.isApproved ? { id: session.id, email: session.email } : null;
 }
 
 export async function signOut(token: string) {

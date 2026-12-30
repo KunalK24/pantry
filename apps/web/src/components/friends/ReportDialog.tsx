@@ -56,7 +56,7 @@ export default function ReportDialog({ target, personName, onClose }: {
           </fieldset>
           <label className="block text-sm font-bold text-[#334238]">
             Anything else we should know? (optional)
-            <textarea className="mt-1 min-h-24 w-full resize-y rounded-xl border border-[#d8d3c8] bg-white px-3 py-2.5 text-sm font-normal" disabled={state === "sending"} maxLength={MAX_REPORT_DETAILS} onChange={(event) => setDetails(event.target.value)} value={details} />
+            <textarea className="mt-1 min-h-24! pantry-input resize-y" disabled={state === "sending"} maxLength={MAX_REPORT_DETAILS} onChange={(event) => setDetails(event.target.value)} value={details} />
           </label>
           <DialogError>{error}</DialogError>
           <button className="pantry-button-primary" disabled={state === "sending"} type="submit">{state === "sending" ? "Sending..." : "Send report"}</button>

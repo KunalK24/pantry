@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { FriendRecipeDetail, FriendRecipePage } from "@pantry/shared/friends";
 import { recipeMealTypes } from "@pantry/shared/recipe";
 
@@ -123,9 +125,13 @@ export async function saveFriendRecipe(userId: string, recipeId: string): Promis
     throw new FriendError("not_found");
   }
   const image = original.image && !original.image.isFromSource ? original.image : null;
+  const ingredients = original.ingredients.map((line) => ({ line, ingredientId: randomUUID() }));
 
   try {
-    const copy = await prisma.recipe.create({
+    const [, copy] = await prisma.$transaction([prisma.ingredient.createMany({
+      data: ingredients.map(({ line: { ingredient }, ingredientId }) =>
+        ({ id: ingredientId, name: ingredient.name, normalizedName: ingredient.normalizedName })),
+    }), prisma.recipe.create({
       data: {
         userId,
         savedFromRecipeId: original.id,
@@ -138,10 +144,8 @@ export async function saveFriendRecipe(userId: string, recipeId: string): Promis
         servings: original.servings,
         sourceUrl: original.sourceUrl,
         ingredients: {
-          create: original.ingredients.map(({ position, quantity, unit, brand, modifiers, packageQuantity, packageUnit, ingredient }) => ({
-            position, quantity, unit, brand, modifiers, packageQuantity, packageUnit,
-            ingredient: { create: { name: ingredient.name, normalizedName: ingredient.normalizedName } },
-          })),
+          createMany: { data: ingredients.map(({ line: { position, quantity, unit, brand, modifiers, packageQuantity, packageUnit }, ingredientId }) =>
+            ({ ingredientId, position, quantity, unit, brand, modifiers, packageQuantity, packageUnit })) },
         },
         ...(image ? { image: { create: {
           data: await withoutPhotoMetadata(image.data),
@@ -150,7 +154,7 @@ export async function saveFriendRecipe(userId: string, recipeId: string): Promis
         } } } : {}),
       },
       select: { id: true },
-    });
+    })]);
     return copy.id;
   } catch (error) {
     // Two quick taps: the other request saved it first.

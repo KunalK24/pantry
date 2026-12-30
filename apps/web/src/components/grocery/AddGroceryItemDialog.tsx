@@ -1,6 +1,7 @@
 import { MAX_GROCERY_RECIPES, type GroceryItem } from "@pantry/shared/grocery";
 import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 
+import DialogHeader from "@/components/DialogHeader";
 import PantryPickerDialog from "@/components/PantryPickerDialog";
 import RecipePickerDialog from "@/components/RecipePickerDialog";
 import RecipeRecommendationsDialog from "@/components/RecipeRecommendationsDialog";
@@ -19,7 +20,7 @@ type AddGroceryItemDialogProps = {
 };
 
 // 16px text on phones, so iOS Safari does not zoom in on focus.
-const inputStyle = "h-11 min-w-0 rounded-xl border border-[#d9e1d7] bg-white px-3 text-base outline-none focus:border-[#35644f] sm:text-sm";
+const inputStyle = "pantry-input";
 
 /** Add an item by name, or choose recipes and pantry items for the server to calculate from. */
 export default function AddGroceryItemDialog({ ref, editor, disabled, onClosed }: AddGroceryItemDialogProps) {
@@ -108,15 +109,9 @@ export default function AddGroceryItemDialog({ ref, editor, disabled, onClosed }
       onClose={onClosed}
       ref={dialogRef}
     >
-      <div className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]" id="grocery-sources-title">Add item</h2>
-            <p className="mt-1 text-sm text-[#6f7a71]">Type an item or choose from your pantry and recipes.</p>
-          </div>
-          <button aria-label="Close add item dialog" className="pantry-dialog-close" onClick={close} type="button">Close</button>
-        </div>
-        <form className="mt-5 rounded-2xl bg-[#f5f7f1] p-4" onSubmit={(event) => void addManualItem(event)}>
+      <DialogHeader closeLabel="Close add item dialog" description="Type an item or choose from your pantry and recipes." onClose={close} title="Add item" titleId="grocery-sources-title" tone="groceries" />
+      <div className="p-5 sm:p-7">
+        <form className="pantry-card" onSubmit={(event) => void addManualItem(event)}>
           <label className="text-sm font-bold text-[#344b3a]" htmlFor="manual-grocery-name">Add an item manually</label>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_auto]">
             <input className={`${inputStyle} col-span-2 sm:col-span-1`} disabled={disabled} id="manual-grocery-name" maxLength={200} onChange={(event) => setName(event.target.value)} placeholder="Item name" ref={nameRef} required value={name} />

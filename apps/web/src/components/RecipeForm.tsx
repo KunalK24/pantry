@@ -3,30 +3,16 @@
 import { clientFetch } from "@/lib/client-cache";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
-import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import ActionIcon from "@/components/ActionIcon";
+import PhotoPicker, { useFilePreview } from "@/components/PhotoPicker";
+import {
+  emptyIngredient, initialIngredientRows, initialInstructionRows, isRecipeUnchanged, toRecipeBody,
+  type IngredientRow, type InstructionRow, type RecipeFormValues,
+} from "@/lib/recipe-form-values";
+import { prepareCoverPhoto } from "@/lib/recipe-import-image";
 
-export type RecipeIngredientValue = {
-  name: string;
-  quantity: string;
-  unit?: string | null;
-  brand?: string | null;
-  modifiers?: string[];
-  packageQuantity?: string | null;
-  packageUnit?: string | null;
-};
-
-export type RecipeFormValues = {
-  name: string;
-  description?: string | null;
-  instructions: string[];
-  mealType?: "breakfast" | "lunch" | "dinner" | "snack" | "dessert" | null;
-  timeMinutes?: number | null;
-  servings?: number | null;
-  /** The page an imported recipe came from. Saved with a new recipe, and not editable. */
-  sourceUrl?: string | null;
-  ingredients: RecipeIngredientValue[];
-};
+export type { RecipeFormValues };
 
 export type RecipeImageCandidate =
   | { kind: "source_url"; url: string; importJobId: string }
@@ -49,22 +35,6 @@ type RecipeFormProps = (
   onDraftChange?: (draft: RecipeFormDraft) => void;
 };
 
-type IngredientRow = {
-  id: number;
-  originalName: string;
-  originalStructuredFields: Array<"brand" | "modifiers" | "package">;
-  editedStructuredFields: Array<"brand" | "modifiers" | "packageQuantity" | "packageUnit">;
-  name: string;
-  quantity: string;
-  unit: string;
-  brand: string;
-  modifiers: string;
-  packageQuantity: string;
-  packageUnit: string;
-};
-
-type InstructionRow = { id: number; text: string };
-
 type SubmissionStatus =
   | { type: "success"; message: string }
   | { type: "error"; message: string }
@@ -73,7 +43,6 @@ type SubmissionStatus =
 const MAX_INGREDIENTS = 100;
 const MAX_INSTRUCTIONS = 100;
 const MAX_TIME_MINUTES = 2_147_483_647;
-const supportedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 type ImageChoice = "keep" | "omit" | "upload" | "suggested";
 
 export type RecipeFormDraft = {
@@ -87,50 +56,6 @@ export type RecipeFormDraft = {
   imageChoice: ImageChoice;
   imageFile: File | null;
 };
-
-const emptyIngredient = (id: number): IngredientRow => ({
-  id,
-  originalName: "",
-  originalStructuredFields: [],
-  editedStructuredFields: [],
-  name: "",
-  quantity: "",
-  unit: "",
-  brand: "",
-  modifiers: "",
-  packageQuantity: "",
-  packageUnit: "",
-});
-
-function initialIngredientRows(values?: RecipeFormValues) {
-  if (!values?.ingredients.length) {
-    return [emptyIngredient(0)];
-  }
-
-  return values.ingredients.map((ingredient, id) => ({
-    id,
-    originalName: ingredient.name,
-    originalStructuredFields: [
-      ...(ingredient.brand !== undefined ? ["brand" as const] : []),
-      ...(ingredient.modifiers !== undefined ? ["modifiers" as const] : []),
-      ...(ingredient.packageQuantity !== undefined || ingredient.packageUnit !== undefined ? ["package" as const] : []),
-    ],
-    editedStructuredFields: [],
-    name: ingredient.name,
-    quantity: ingredient.quantity ?? "",
-    unit: ingredient.unit ?? "",
-    brand: ingredient.brand ?? "",
-    modifiers: ingredient.modifiers?.join(", ") ?? "",
-    packageQuantity: ingredient.packageQuantity ?? "",
-    packageUnit: ingredient.packageUnit ?? "",
-  }));
-}
-
-function initialInstructionRows(values?: RecipeFormValues): InstructionRow[] {
-  return values?.instructions.length
-    ? values.instructions.map((text, id) => ({ id, text }))
-    : [{ id: 0, text: "" }];
-}
 
 function responseErrorMessage(payload: unknown) {
   if (
@@ -153,7 +78,7 @@ export default function RecipeForm(props: RecipeFormProps) {
   const initialSteps = props.draftState?.instructions ?? initialInstructionRows(initialValues);
   const nextInstructionId = useRef(Math.max(0, ...initialSteps.map((row) => row.id)) + 1);
   const submittingRef = useRef(false);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+  const preparedCoverRef = useRef<{ file: File; ready: Promise<File> } | null>(null);
   const [name, setName] = useState(props.draftState?.name ?? initialValues?.name ?? "");
   const [description, setDescription] = useState(
     props.draftState?.description ?? initialValues?.description ?? "",
@@ -171,8 +96,6 @@ export default function RecipeForm(props: RecipeFormProps) {
   const [status, setStatus] = useState<SubmissionStatus>(null);
   const [imageChoice, setImageChoice] = useState<ImageChoice>(props.draftState?.imageChoice ?? (props.imageCandidate ? "omit" : "keep"));
   const [imageFile, setImageFile] = useState<File | null>(props.draftState?.imageFile ?? null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [candidateImagePreview, setCandidateImagePreview] = useState<string | null>(null);
   const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
   const [pendingImageSave, setPendingImageSave] = useState(false);
   const router = useRouter();
@@ -181,52 +104,19 @@ export default function RecipeForm(props: RecipeFormProps) {
     onDraftChange?.({ name, description, instructions, mealType, timeMinutes, servings, ingredients, imageChoice, imageFile });
   }, [onDraftChange, name, description, instructions, mealType, timeMinutes, servings, ingredients, imageChoice, imageFile]);
 
-  useEffect(() => {
-    const previewFile = imageChoice === "upload" ? imageFile : null;
-    if (!previewFile) {
-      return;
+  /** Shrinks a cover photo once. Starting when it is chosen means saving rarely has to wait. */
+  function coverUpload(file: File) {
+    if (preparedCoverRef.current?.file !== file) {
+      const ready = prepareCoverPhoto(file);
+      // A photo that cannot be prepared is reported when it is saved.
+      ready.catch(() => undefined);
+      preparedCoverRef.current = { file, ready };
     }
-    const url = URL.createObjectURL(previewFile);
-    let active = true;
-    queueMicrotask(() => {
-      if (active) {
-        setImagePreview(url);
-      }
-    });
-    return () => {
-      active = false;
-      URL.revokeObjectURL(url);
-    };
-  }, [imageChoice, imageFile]);
+    return preparedCoverRef.current.ready;
+  }
 
-  useEffect(() => {
-    const file = props.imageCandidate?.kind === "source_upload" ? props.imageCandidate.file : null;
-    if (!file) {
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    let active = true;
-    queueMicrotask(() => {
-      if (active) {
-        setCandidateImagePreview(url);
-      }
-    });
-    return () => {
-      active = false;
-      URL.revokeObjectURL(url);
-    };
-  }, [props.imageCandidate]);
-
-  function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] ?? null;
-    if (!file) {
-      return;
-    }
-    if (!supportedImageTypes.includes(file.type) || file.size === 0 || file.size > MAX_IMAGE_BYTES) {
-      setStatus({ type: "error", message: "Choose a nonempty JPEG, PNG, or WebP image up to 3 MiB." });
-      event.target.value = "";
-      return;
-    }
+  function selectCover(file: File) {
+    void coverUpload(file);
     setImageFile(file);
     setImageChoice("upload");
     setStatus(null);
@@ -261,7 +151,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       throw new Error("Choose a cover image before saving.");
     }
     const body = new FormData();
-    body.set("file", file);
+    body.set("file", await coverUpload(file));
     const response = await clientFetch(endpoint, { method: "POST", body });
     if (!response.ok) {
       throw new Error(responseErrorMessage(await response.json().catch(() => null)));
@@ -291,9 +181,6 @@ export default function RecipeForm(props: RecipeFormProps) {
         setInstructions([{ id: nextInstructionId.current++, text: "" }]);
         setIngredients([emptyIngredient(nextIngredientId.current++)]);
         setImageFile(null);
-        if (imageInputRef.current) {
-          imageInputRef.current.value = "";
-        }
         setImageChoice("keep");
       }
       setStatus({ type: "success", message: "Recipe image saved successfully." });
@@ -318,11 +205,10 @@ export default function RecipeForm(props: RecipeFormProps) {
       return;
     }
 
+    const id = nextIngredientId.current++;
     setStatus(null);
-    setIngredients((current) => [
-      ...current,
-      emptyIngredient(nextIngredientId.current++),
-    ]);
+    setIngredients((current) => [...current, emptyIngredient(id)]);
+    requestAnimationFrame(() => document.getElementById(`ingredient-name-${id}`)?.focus());
   }
 
   function updateIngredient(
@@ -361,7 +247,9 @@ export default function RecipeForm(props: RecipeFormProps) {
       return;
     }
     setStatus(null);
-    setInstructions((current) => [...current, { id: nextInstructionId.current++, text: "" }]);
+    const id = nextInstructionId.current++;
+    setInstructions((current) => [...current, { id, text: "" }]);
+    requestAnimationFrame(() => document.getElementById(`recipe-instruction-${id}`)?.focus());
   }
 
   function updateInstruction(id: number, text: string) {
@@ -401,42 +289,21 @@ export default function RecipeForm(props: RecipeFormProps) {
 
     setStatus(null);
 
-    const trimmedName = name.trim();
-    const trimmedDescription = description.trim();
-    const trimmedInstructions = instructions.map((step) => step.text.trim());
-    const parsedTimeMinutes = timeMinutes === "" ? null : Number(timeMinutes);
-    const parsedServings = servings === "" ? null : Number(servings);
-    const normalizedIngredients = ingredients.map((ingredient) => {
-      const unit = ingredient.unit.trim();
-      const brand = ingredient.brand.trim();
-      const modifiers = ingredient.modifiers.split(",").map((value) => value.trim()).filter(Boolean);
-      const packageQuantity = ingredient.packageQuantity.trim();
-      const packageUnit = ingredient.packageUnit.trim();
-      const nameChanged = ingredient.name.trim() !== ingredient.originalName.trim();
-      const shouldSendBrand = (!nameChanged && ingredient.originalStructuredFields.includes("brand")) || ingredient.editedStructuredFields.includes("brand");
-      const shouldSendModifiers = (!nameChanged && ingredient.originalStructuredFields.includes("modifiers")) || ingredient.editedStructuredFields.includes("modifiers");
-      const shouldSendPackage = (!nameChanged && ingredient.originalStructuredFields.includes("package")) || ingredient.editedStructuredFields.includes("packageQuantity") || ingredient.editedStructuredFields.includes("packageUnit");
-
-      return {
-        name: ingredient.name.trim(),
-        quantity: ingredient.quantity.trim(),
-        ...(unit ? { unit } : {}),
-        ...(shouldSendBrand ? { brand: brand || null } : {}),
-        ...(shouldSendModifiers ? { modifiers } : {}),
-        ...(shouldSendPackage ? { packageQuantity: packageQuantity || null, packageUnit: packageUnit || null } : {}),
-      };
+    const recipe = toRecipeBody({
+      name, description, instructions, mealType, timeMinutes, servings, ingredients,
+      sourceUrl: mode === "create" ? props.initialValues?.sourceUrl : null,
     });
+    const { name: trimmedName, instructions: trimmedInstructions, ingredients: normalizedIngredients } = recipe;
+    const { timeMinutes: parsedTimeMinutes, servings: parsedServings } = recipe;
 
     if (
       !trimmedName ||
       trimmedInstructions.some((step) => !step) ||
-      normalizedIngredients.some(
-        (ingredient) => !ingredient.name || !ingredient.quantity,
-      )
+      normalizedIngredients.some((ingredient) => !ingredient.name)
     ) {
       setStatus({
         type: "error",
-        message: "Complete all required fields before saving the recipe.",
+        message: "Add a recipe name, and fill in every ingredient name and step.",
       });
       return;
     }
@@ -476,7 +343,7 @@ export default function RecipeForm(props: RecipeFormProps) {
 
     if (
       trimmedName.length > 200 ||
-      trimmedDescription.length > 2000 ||
+      (recipe.description?.length ?? 0) > 2000 ||
       trimmedInstructions.reduce((total, step) => total + step.length, 0) > 20000 ||
       normalizedIngredients.some(
         (ingredient) =>
@@ -500,28 +367,20 @@ export default function RecipeForm(props: RecipeFormProps) {
     setIsSubmitting(true);
     props.onSubmittingChange?.(true);
 
-    const recipe = {
-      name: trimmedName,
-      ...(trimmedDescription ? { description: trimmedDescription } : {}),
-      instructions: trimmedInstructions,
-      mealType: mealType || null,
-      timeMinutes: parsedTimeMinutes,
-      servings: parsedServings,
-      ...(mode === "create" && props.initialValues?.sourceUrl ? { sourceUrl: props.initialValues.sourceUrl } : {}),
-      ingredients: normalizedIngredients,
-    };
+    const isUnchanged = props.mode === "edit" && isRecipeUnchanged(recipe, props.initialValues);
     let wasSuccessful = false;
 
     try {
       const endpoint =
         mode === "edit" || savedRecipeId ? `/api/recipes/${mode === "edit" ? props.recipeId : savedRecipeId}` : "/api/recipes";
-      const response = await clientFetch(endpoint, {
+      // Changing only the photo leaves the recipe itself alone.
+      const response = isUnchanged ? null : await clientFetch(endpoint, {
         method: mode === "edit" || savedRecipeId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(recipe),
       });
 
-      if (!response.ok) {
+      if (response && !response.ok) {
         const payload: unknown = await response.json().catch(() => null);
         setStatus({ type: "error", message: responseErrorMessage(payload) });
         return;
@@ -529,7 +388,7 @@ export default function RecipeForm(props: RecipeFormProps) {
 
       let recipeId = mode === "edit" ? props.recipeId : savedRecipeId;
       if (!recipeId) {
-        const payload: unknown = await response.json().catch(() => null);
+        const payload: unknown = await response?.json().catch(() => null);
         if (typeof payload !== "object" || payload === null || !("id" in payload) || typeof payload.id !== "string") {
           setStatus({ type: "error", message: "Recipe saved, but its image could not be attached. Reload your recipe library to finish editing." });
           return;
@@ -541,10 +400,11 @@ export default function RecipeForm(props: RecipeFormProps) {
       try {
         await saveImage(recipeId);
       } catch (imageError) {
-        setPendingImageSave(true);
+        // With nothing else saved, the form stays open so another photo can be chosen.
+        setPendingImageSave(!isUnchanged);
         setStatus({
           type: "error",
-          message: `Recipe saved, but the cover image could not be saved: ${imageError instanceof Error ? imageError.message : "Please try again."}`,
+          message: `${isUnchanged ? "The" : "Recipe saved, but the"} cover image could not be saved: ${imageError instanceof Error ? imageError.message : "Please try again."}`,
         });
         return;
       }
@@ -558,9 +418,6 @@ export default function RecipeForm(props: RecipeFormProps) {
         setSavedRecipeId(null);
         setImageChoice("keep");
         setImageFile(null);
-        if (imageInputRef.current) {
-          imageInputRef.current.value = "";
-        }
         setStatus({ type: "success", message: "Recipe saved successfully." });
       } else {
         setStatus({ type: "success", message: "Recipe updated successfully." });
@@ -585,240 +442,173 @@ export default function RecipeForm(props: RecipeFormProps) {
     }
   }
 
-  const inputClasses =
-    "mt-1 w-full rounded-xl border border-[#d8d3c8] bg-white px-3 py-2 text-sm text-[#24342b] outline-none transition-colors placeholder:text-[#9aa39b] focus:border-[#35644f] focus:ring-2 focus:ring-[#35644f]/15 disabled:cursor-not-allowed disabled:bg-[#f4f1e8]";
-  const labelClasses = "text-sm font-bold text-[#334238]";
-  const optionalClasses = "font-semibold text-[#8b958c]";
+  const optionalClasses = "font-semibold text-[#6f7a71]";
   const candidate = props.imageCandidate;
-  const visibleImage = imageChoice === "upload"
-    ? imagePreview
-    : imageChoice === "keep" ? props.initialImageUrl : null;
-  const candidatePreview = candidate?.kind === "source_url"
-    ? candidate.url
-    : candidate?.kind === "source_upload" ? candidateImagePreview : null;
+  const uploadPreview = useFilePreview(imageChoice === "upload" ? imageFile : null);
+  const candidateFilePreview = useFilePreview(candidate?.kind === "source_upload" ? candidate.file : null);
+  const candidatePreview = candidate?.kind === "source_url" ? candidate.url : candidateFilePreview;
+  const savedImageUrl = props.initialImageUrl ?? null;
+  const coverUrl = imageChoice === "upload" ? uploadPreview
+    : imageChoice === "suggested" ? candidatePreview
+      : imageChoice === "keep" ? savedImageUrl : null;
+  const chooseImage = (choice: ImageChoice) => {
+    setImageChoice(choice);
+    setStatus(null);
+  };
 
   return (
-    <form className="w-full space-y-6" onSubmit={handleSubmit}>
-      <fieldset className="space-y-6" disabled={isSubmitting || pendingImageSave}>
+    <form className="w-full space-y-5" onSubmit={handleSubmit}>
+      <fieldset className="min-w-0 space-y-5" disabled={isSubmitting || pendingImageSave}>
         <legend className="sr-only">
           {mode === "edit" ? "Edit recipe" : "Create recipe"}
         </legend>
 
-        <div>
-          <label className={labelClasses} htmlFor="recipe-name">
-            Recipe name
-          </label>
-          <input
-            className={inputClasses}
-            id="recipe-name"
-            maxLength={200}
-            name="name"
-            onChange={(event) => {
-              setStatus(null);
-              setName(event.target.value);
-            }}
-            required
-            type="text"
-            value={name}
+        <section className="pantry-card space-y-4">
+          <div>
+            <label className="pantry-label" htmlFor="recipe-name">Recipe name</label>
+            <input
+              className="pantry-input [font-family:Georgia,serif] text-xl! font-bold"
+              id="recipe-name"
+              maxLength={200}
+              name="name"
+              onChange={(event) => {
+                setStatus(null);
+                setName(event.target.value);
+              }}
+              required
+              type="text"
+              value={name}
+            />
+          </div>
+
+          <div>
+            <label className="pantry-label" htmlFor="recipe-description">
+              Description <span className={optionalClasses}>(optional)</span>
+            </label>
+            <textarea
+              className="pantry-input"
+              id="recipe-description"
+              maxLength={2000}
+              name="description"
+              onChange={(event) => {
+                setStatus(null);
+                setDescription(event.target.value);
+              }}
+              rows={2}
+              value={description}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <div className="max-sm:col-span-2">
+              <label className="pantry-label" htmlFor="recipe-meal-type">Meal type</label>
+              <select className="pantry-input" id="recipe-meal-type" name="mealType" onChange={(event) => { setStatus(null); setMealType(event.target.value as typeof mealType); }} value={mealType}>
+                <option value="">Not set</option>
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch">Lunch</option>
+                <option value="dinner">Dinner</option>
+                <option value="snack">Snack</option>
+                <option value="dessert">Dessert</option>
+              </select>
+            </div>
+            <div>
+              <label className="pantry-label" htmlFor="recipe-time-minutes">Total minutes</label>
+              <input className="pantry-input" id="recipe-time-minutes" max={MAX_TIME_MINUTES} min={1} name="timeMinutes" onChange={(event) => { setStatus(null); setTimeMinutes(event.target.value); }} placeholder="Optional" step={1} type="number" value={timeMinutes} />
+            </div>
+            <div>
+              <label className="pantry-label" htmlFor="recipe-servings">Servings</label>
+              <input className="pantry-input" id="recipe-servings" max={10000} min={1} name="servings" onChange={(event) => { setStatus(null); setServings(event.target.value); }} placeholder="Optional" step={1} type="number" value={servings} />
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="recipe-cover-title" className="pantry-card space-y-4">
+          <h3 className="pantry-card-title" id="recipe-cover-title">Cover photo</h3>
+          {candidatePreview && imageChoice !== "suggested" ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.25rem] bg-[#e8f1e9] p-3">
+              <img alt="Suggested recipe cover" className="size-20 shrink-0 rounded-xl object-cover" src={candidatePreview} />
+              <p className="min-w-32 flex-1 text-sm font-semibold leading-5 text-[#285843]">This photo came with the recipe.</p>
+              <button className="pantry-button-secondary" data-form-edit onClick={() => chooseImage("suggested")} type="button">Use this photo</button>
+            </div>
+          ) : null}
+          <PhotoPicker
+            actions={<>
+              {coverUrl ? <button className="pantry-button-secondary text-[#a74336]!" data-form-edit onClick={() => chooseImage("omit")} type="button">Remove photo</button> : null}
+              {savedImageUrl && imageChoice !== "keep" ? <button className="pantry-button-secondary" data-form-edit onClick={() => chooseImage("keep")} type="button">Keep current photo</button> : null}
+            </>}
+            emptyHint={savedImageUrl && imageChoice === "omit" ? "The current photo will be removed when you save." : undefined}
+            emptyTitle={savedImageUrl && imageChoice === "omit" ? "No cover photo" : "Add a cover photo"}
+            id="recipe-cover-image"
+            imageAlt="Recipe cover"
+            imageUrl={coverUrl}
+            label="Cover photo"
+            onSelect={selectCover}
           />
-        </div>
+        </section>
 
-        <div>
-          <label className={labelClasses} htmlFor="recipe-description">
-            Description <span className={optionalClasses}>(optional)</span>
-          </label>
-          <textarea
-            className={inputClasses}
-            id="recipe-description"
-            maxLength={2000}
-            name="description"
-            onChange={(event) => {
-              setStatus(null);
-              setDescription(event.target.value);
-            }}
-            rows={3}
-            value={description}
-          />
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={labelClasses} htmlFor="recipe-meal-type">Meal type <span className={optionalClasses}>(optional)</span></label>
-            <select className={inputClasses} id="recipe-meal-type" name="mealType" onChange={(event) => { setStatus(null); setMealType(event.target.value as typeof mealType); }} value={mealType}>
-              <option value="">No meal type</option>
-              <option value="breakfast">Breakfast</option>
-              <option value="lunch">Lunch</option>
-              <option value="dinner">Dinner</option>
-              <option value="snack">Snack</option>
-              <option value="dessert">Dessert</option>
-            </select>
+        <section aria-labelledby="recipe-ingredients-title" className="pantry-card">
+          <h3 className="pantry-card-title" id="recipe-ingredients-title">Ingredients</h3>
+          <p className="mt-1 text-sm leading-6 text-[#6f7a71]">Leave the quantity and unit blank if the recipe doesn’t give them.</p>
+          <div aria-hidden="true" className="mt-4 hidden grid-cols-[minmax(0,1fr)_7rem_7rem_2.75rem] gap-2 sm:grid">
+            {["Ingredient", "Quantity", "Unit"].map((column) => <span className="pantry-label mb-0!" key={column}>{column}</span>)}
           </div>
-          <div>
-            <label className={labelClasses} htmlFor="recipe-time-minutes">Total time in minutes <span className={optionalClasses}>(optional)</span></label>
-            <input className={inputClasses} id="recipe-time-minutes" max={MAX_TIME_MINUTES} min={1} name="timeMinutes" onChange={(event) => { setStatus(null); setTimeMinutes(event.target.value); }} step={1} type="number" value={timeMinutes} />
-          </div>
-          <div>
-            <label className={labelClasses} htmlFor="recipe-servings">Servings <span className={optionalClasses}>(optional)</span></label>
-            <input className={inputClasses} id="recipe-servings" max={10000} min={1} name="servings" onChange={(event) => { setStatus(null); setServings(event.target.value); }} step={1} type="number" value={servings} />
-            <p className="mt-1 text-xs text-[#6f7a71]">How many people one full recipe batch serves.</p>
-          </div>
-        </div>
-
-        <fieldset className="space-y-3">
-          <legend className={labelClasses}>Cover image <span className={optionalClasses}>(optional)</span></legend>
-          {candidatePreview ? (
-            <figure>
-              <img alt="Suggested recipe cover" className="aspect-[4/3] w-full max-w-64 rounded-xl object-cover" src={candidatePreview} />
-              <figcaption className="mt-1 text-xs text-[#6f7a71]">Suggested image from the recipe source. Choose whether to use it.</figcaption>
-            </figure>
-          ) : null}
-          {visibleImage ? (
-            <img alt="Selected recipe cover preview" className="aspect-[4/3] w-full max-w-64 rounded-xl object-cover" src={visibleImage} />
-          ) : !candidatePreview ? <p className="text-sm text-[#6f7a71]">No cover image selected.</p> : null}
-          {candidate ? (
-            <label className="flex items-center gap-2 text-sm font-semibold text-[#334238]">
-              <input checked={imageChoice === "suggested"} onChange={() => { setImageChoice("suggested"); setStatus(null); }} type="radio" name="recipe-image-choice" />
-              Use suggested image
-            </label>
-          ) : null}
-          {props.initialImageUrl ? (
-            <label className="flex items-center gap-2 text-sm font-semibold text-[#334238]">
-              <input checked={imageChoice === "keep"} onChange={() => { setImageChoice("keep"); setStatus(null); }} type="radio" name="recipe-image-choice" />
-              Keep current image
-            </label>
-          ) : null}
-          <div>
-            <label className={labelClasses} htmlFor="recipe-cover-image">Upload or replace image</label>
-            <input accept="image/jpeg,image/png,image/webp" className={inputClasses} id="recipe-cover-image" onChange={handleImageChange} ref={imageInputRef} type="file" />
-            <p className="mt-1 text-xs text-[#6f7a71]">JPEG, PNG, or WebP, up to 3 MiB.</p>
-          </div>
-          {(candidate || props.initialImageUrl || imageChoice === "upload") ? (
-            <label className="flex items-center gap-2 text-sm font-semibold text-[#334238]">
-              <input checked={imageChoice === "omit"} onChange={() => { setImageChoice("omit"); setStatus(null); }} type="radio" name="recipe-image-choice" />
-              {props.initialImageUrl ? "Remove cover image" : "Save without an image"}
-            </label>
-          ) : null}
-        </fieldset>
-
-        <fieldset className="space-y-4">
-          {/* Floated so the button shares its line. */}
-          <legend className="pt-2 min-[22.5rem]:float-left [font-family:Georgia,serif] text-xl font-bold text-[#24342b]">
-            Ingredients
-          </legend>
-          <div className="flex justify-end">
-            <button
-              className="pantry-button-secondary whitespace-nowrap max-sm:px-3!"
-              onClick={addIngredient}
-              disabled={ingredients.length >= MAX_INGREDIENTS}
-              type="button"
-            >
-              Add ingredient
-            </button>
-          </div>
-          {ingredients.length >= MAX_INGREDIENTS ? (
-            <p className="text-sm font-semibold text-[#6f7a71]" role="status">
-              Maximum of 100 ingredients reached.
-            </p>
-          ) : null}
-
-          <div className="space-y-4">
+          <ul className="mt-2 max-sm:mt-4">
             {ingredients.map((ingredient, index) => (
-              <div
-                className="relative grid grid-cols-2 gap-3 border-t border-[#e5e1d8] pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+              <li
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-x-2 gap-y-2 py-3 max-sm:border-t max-sm:border-[#e5e1d8] sm:grid-cols-[minmax(0,1fr)_7rem_7rem_2.75rem] sm:py-1.5"
                 key={ingredient.id}
               >
-                <div className="col-span-2 sm:col-span-1">
-                  <label
-                    className={labelClasses}
-                    htmlFor={`ingredient-name-${ingredient.id}`}
-                  >
-                    Ingredient {index + 1}
-                  </label>
-                  <input
-                    className={inputClasses}
-                    id={`ingredient-name-${ingredient.id}`}
-                    maxLength={200}
-                    name={`ingredients.${index}.name`}
-                    onChange={(event) =>
-                      updateIngredient(
-                        ingredient.id,
-                        "name",
-                        event.target.value,
-                      )
-                    }
-                    required
-                    type="text"
-                    value={ingredient.name}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    className={labelClasses}
-                    htmlFor={`ingredient-quantity-${ingredient.id}`}
-                  >
-                    Quantity
-                  </label>
-                  <input
-                    className={inputClasses}
-                    id={`ingredient-quantity-${ingredient.id}`}
-                    maxLength={100}
-                    name={`ingredients.${index}.quantity`}
-                    onChange={(event) =>
-                      updateIngredient(
-                        ingredient.id,
-                        "quantity",
-                        event.target.value,
-                      )
-                    }
-                    placeholder="1/2 or to taste"
-                    required
-                    type="text"
-                    value={ingredient.quantity}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    className={labelClasses}
-                    htmlFor={`ingredient-unit-${ingredient.id}`}
-                  >
-                    Unit <span className={optionalClasses}>(optional)</span>
-                  </label>
-                  <input
-                    className={inputClasses}
-                    id={`ingredient-unit-${ingredient.id}`}
-                    maxLength={100}
-                    name={`ingredients.${index}.unit`}
-                    onChange={(event) =>
-                      updateIngredient(
-                        ingredient.id,
-                        "unit",
-                        event.target.value,
-                      )
-                    }
-                    type="text"
-                    value={ingredient.unit}
-                  />
-                </div>
-
+                <input
+                  aria-label={`Ingredient ${index + 1}`}
+                  className="pantry-input max-sm:col-span-2"
+                  id={`ingredient-name-${ingredient.id}`}
+                  maxLength={200}
+                  name={`ingredients.${index}.name`}
+                  onChange={(event) => updateIngredient(ingredient.id, "name", event.target.value)}
+                  placeholder="Ingredient"
+                  required
+                  type="text"
+                  value={ingredient.name}
+                />
+                <input
+                  aria-label={`Ingredient ${index + 1} quantity (optional)`}
+                  className="pantry-input max-sm:row-start-2"
+                  id={`ingredient-quantity-${ingredient.id}`}
+                  maxLength={100}
+                  name={`ingredients.${index}.quantity`}
+                  onChange={(event) => updateIngredient(ingredient.id, "quantity", event.target.value)}
+                  placeholder="Quantity"
+                  type="text"
+                  value={ingredient.quantity}
+                />
+                <input
+                  aria-label={`Ingredient ${index + 1} unit (optional)`}
+                  className="pantry-input max-sm:row-start-2"
+                  id={`ingredient-unit-${ingredient.id}`}
+                  maxLength={100}
+                  name={`ingredients.${index}.unit`}
+                  onChange={(event) => updateIngredient(ingredient.id, "unit", event.target.value)}
+                  placeholder="Unit"
+                  type="text"
+                  value={ingredient.unit}
+                />
                 <button
                   aria-label={`Remove ingredient ${index + 1}`}
-                  className="h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-700 transition-colors hover:bg-red-50 max-sm:absolute max-sm:right-0 max-sm:top-3 max-sm:h-9 max-sm:border-transparent max-sm:bg-transparent max-sm:pr-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="pantry-row-button pantry-row-button-danger max-sm:col-start-3 max-sm:row-start-1"
+                  data-form-edit
                   disabled={ingredients.length === 1}
                   onClick={() => removeIngredient(ingredient.id)}
                   type="button"
                 >
-                  Remove
+                  <ActionIcon action="delete" className="size-5" />
                 </button>
-                <details className="col-span-2 sm:col-span-4">
-                  <summary className="cursor-pointer text-sm max-sm:py-2 font-semibold text-[#35644f]">Additional Info (optional)</summary>
-                  <p className="mt-2 text-xs text-[#6f7a71]">These details help compare ingredients. The name above stays as you entered it.</p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <details className="pantry-more col-span-full">
+                  <summary>More details</summary>
+                  <div className="mb-2 mt-2 grid gap-4 rounded-[1.25rem] bg-[#f4f6f1] p-4 sm:grid-cols-2">
                     <div>
-                      <label className={labelClasses} htmlFor={`ingredient-brand-${ingredient.id}`}>Brand</label>
+                      <label className="pantry-label" htmlFor={`ingredient-brand-${ingredient.id}`}>Brand</label>
                       <input
-                        className={inputClasses}
+                        className="pantry-input"
                         id={`ingredient-brand-${ingredient.id}`}
                         maxLength={100}
                         name={`ingredients.${index}.brand`}
@@ -828,9 +618,9 @@ export default function RecipeForm(props: RecipeFormProps) {
                       />
                     </div>
                     <div>
-                      <label className={labelClasses} htmlFor={`ingredient-modifiers-${ingredient.id}`}>Preparation</label>
+                      <label className="pantry-label" htmlFor={`ingredient-modifiers-${ingredient.id}`}>Preparation</label>
                       <input
-                        className={inputClasses}
+                        className="pantry-input"
                         id={`ingredient-modifiers-${ingredient.id}`}
                         maxLength={200}
                         name={`ingredients.${index}.modifiers`}
@@ -841,9 +631,9 @@ export default function RecipeForm(props: RecipeFormProps) {
                       />
                     </div>
                     <div>
-                      <label className={labelClasses} htmlFor={`ingredient-package-quantity-${ingredient.id}`}>Size per package</label>
+                      <label className="pantry-label" htmlFor={`ingredient-package-quantity-${ingredient.id}`}>Size per package</label>
                       <input
-                        className={inputClasses}
+                        className="pantry-input"
                         id={`ingredient-package-quantity-${ingredient.id}`}
                         inputMode="decimal"
                         maxLength={20}
@@ -855,9 +645,9 @@ export default function RecipeForm(props: RecipeFormProps) {
                       />
                     </div>
                     <div>
-                      <label className={labelClasses} htmlFor={`ingredient-package-unit-${ingredient.id}`}>Package size unit</label>
+                      <label className="pantry-label" htmlFor={`ingredient-package-unit-${ingredient.id}`}>Package size unit</label>
                       <select
-                        className={inputClasses}
+                        className="pantry-input"
                         id={`ingredient-package-unit-${ingredient.id}`}
                         name={`ingredients.${index}.packageUnit`}
                         onChange={(event) => updateIngredient(ingredient.id, "packageUnit", event.target.value)}
@@ -875,45 +665,51 @@ export default function RecipeForm(props: RecipeFormProps) {
                     </div>
                   </div>
                 </details>
-              </div>
+              </li>
             ))}
-          </div>
-        </fieldset>
+          </ul>
+          <button className="pantry-add-row mt-3" data-form-edit disabled={ingredients.length >= MAX_INGREDIENTS} onClick={addIngredient} type="button">
+            <ActionIcon action="add" className="size-5" />
+            Add ingredient
+          </button>
+          {ingredients.length >= MAX_INGREDIENTS ? <p className="mt-3 text-sm font-semibold text-[#6f7a71]" role="status">Maximum of 100 ingredients reached.</p> : null}
+        </section>
 
-        <fieldset className="space-y-4">
-          <legend className="[font-family:Georgia,serif] text-xl font-bold text-[#24342b]">Instructions</legend>
-          <p className="text-sm text-[#6f7a71]">Add each step in the order it should be followed.</p>
-          <ol className="space-y-4">
+        <section aria-labelledby="recipe-steps-title" className="pantry-card">
+          <h3 className="pantry-card-title" id="recipe-steps-title">Steps</h3>
+          <ol className="mt-4 space-y-4">
             {instructions.map((step, index) => (
-              <li className="border-t border-[#e5e1d8] pt-4" key={step.id}>
-                <label className={labelClasses} htmlFor={`recipe-instruction-${step.id}`}>
-                  Step {index + 1}
-                </label>
+              <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3" key={step.id}>
+                <span aria-hidden="true" className="mt-1.5 flex size-8 items-center justify-center rounded-full bg-[#1d4435] [font-family:Georgia,serif] text-sm font-bold text-[#fff4df]">{index + 1}</span>
                 <textarea
-                  className={inputClasses}
+                  aria-label={`Step ${index + 1}`}
+                  className="pantry-input"
                   id={`recipe-instruction-${step.id}`}
                   maxLength={20000}
                   name={`instructions.${index}`}
                   onChange={(event) => updateInstruction(step.id, event.target.value)}
+                  placeholder="Describe this step"
                   required
                   rows={3}
                   value={step.text}
                 />
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button aria-label={`Move step ${index + 1} up`} className="pantry-button-secondary max-sm:px-3!" disabled={index === 0} onClick={() => moveInstruction(index, -1)} type="button">Move up</button>
-                  <button aria-label={`Move step ${index + 1} down`} className="pantry-button-secondary max-sm:px-3!" disabled={index === instructions.length - 1} onClick={() => moveInstruction(index, 1)} type="button">Move down</button>
-                  <button aria-label={`Remove step ${index + 1}`} className="pantry-button-secondary text-[#a74336]! max-sm:px-3!" disabled={instructions.length === 1} onClick={() => removeInstruction(step.id)} type="button">Remove</button>
+                <div className="col-start-2 mt-1 flex justify-end">
+                  <button aria-label={`Move step ${index + 1} up`} className="pantry-row-button" data-form-edit disabled={index === 0} onClick={() => moveInstruction(index, -1)} type="button"><ActionIcon action="up" className="size-5" /></button>
+                  <button aria-label={`Move step ${index + 1} down`} className="pantry-row-button" data-form-edit disabled={index === instructions.length - 1} onClick={() => moveInstruction(index, 1)} type="button"><ActionIcon action="down" className="size-5" /></button>
+                  <button aria-label={`Remove step ${index + 1}`} className="pantry-row-button pantry-row-button-danger" data-form-edit disabled={instructions.length === 1} onClick={() => removeInstruction(step.id)} type="button"><ActionIcon action="delete" className="size-5" /></button>
                 </div>
               </li>
             ))}
           </ol>
-          <button className="pantry-button-secondary" disabled={instructions.length >= MAX_INSTRUCTIONS} onClick={addInstruction} type="button">Add step</button>
-          {instructions.length >= MAX_INSTRUCTIONS ? <p className="text-sm font-semibold text-[#6f7a71]" role="status">Maximum of 100 steps reached.</p> : null}
-        </fieldset>
-
+          <button className="pantry-add-row mt-3" data-form-edit disabled={instructions.length >= MAX_INSTRUCTIONS} onClick={addInstruction} type="button">
+            <ActionIcon action="add" className="size-5" />
+            Add step
+          </button>
+          {instructions.length >= MAX_INSTRUCTIONS ? <p className="mt-3 text-sm font-semibold text-[#6f7a71]" role="status">Maximum of 100 steps reached.</p> : null}
+        </section>
       </fieldset>
 
-      <div className={props.onCancel ? "sticky bottom-0 z-20 -mx-5 flex flex-wrap gap-3 border-t border-[#e5e1d8] bg-[#fbfaf6] px-5 py-4 shadow-[0_-8px_20px_rgba(36,52,43,0.06)] sm:-mx-7 sm:px-7" : ""}>
+      <div className={props.onCancel ? "pantry-dialog-actions" : ""}>
         <button className="pantry-button-primary" disabled={isSubmitting} type="submit">
           {isSubmitting ? mode === "edit" ? "Updating..." : "Saving..." : mode === "edit" ? "Update recipe" : "Save recipe"}
         </button>
@@ -931,7 +727,7 @@ export default function RecipeForm(props: RecipeFormProps) {
             {isSubmitting ? "Retrying image..." : "Retry image save"}
           </button>
           <button
-            className="min-h-11 rounded-xl border border-[#ded9cf] px-5 text-sm font-bold text-[#35644f] disabled:opacity-60"
+            className="pantry-button-secondary"
             disabled={isSubmitting}
             onClick={() => {
               setPendingImageSave(false);
@@ -942,9 +738,6 @@ export default function RecipeForm(props: RecipeFormProps) {
                 setInstructions([{ id: nextInstructionId.current++, text: "" }]);
                 setIngredients([emptyIngredient(nextIngredientId.current++)]);
                 setImageFile(null);
-                if (imageInputRef.current) {
-                  imageInputRef.current.value = "";
-                }
                 setImageChoice("keep");
               }
               setStatus({ type: "success", message: "Recipe saved. Its cover image was not changed." });

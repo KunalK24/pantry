@@ -3,6 +3,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, getJson, peekJson, putJson } from "@/api/client";
+import { trackPlanSave } from "@/meal-planner/pending-save";
 import { currentWeekStart, isWeeklyPlanResponse, type MealSlot, type WeeklyPlan } from "@/meal-planner/plan";
 
 export const MAX_WEEK_MEALS = 70;
@@ -68,6 +69,17 @@ export function useAutosavedWeek({ token, recipes, onUnauthorized }: {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
   const forceRef = useRef(false);
+  const finishTrackingRef = useRef<(() => void) | null>(null);
+
+  /** Lets Home wait for this change instead of loading the plan from before it. */
+  function startTracking() {
+    finishTrackingRef.current ??= trackPlanSave();
+  }
+
+  function stopTracking() {
+    finishTrackingRef.current?.();
+    finishTrackingRef.current = null;
+  }
 
   useEffect(() => { recipesRef.current = recipes; }, [recipes]);
 
@@ -102,6 +114,7 @@ export function useAutosavedWeek({ token, recipes, onUnauthorized }: {
   function save(): Promise<boolean> {
     if (inFlightRef.current) return inFlightRef.current.then((saved) => saved && pendingRef.current ? save() : saved);
     const week = weekStart;
+    startTracking();
     setStatus("saving");
     const run = (async () => {
       try {
@@ -140,7 +153,11 @@ export function useAutosavedWeek({ token, recipes, onUnauthorized }: {
         }
         return false;
       }
-    })().finally(() => { inFlightRef.current = null; });
+    })().finally(() => {
+      inFlightRef.current = null;
+      // A newer change that is waiting for its own save keeps Home waiting too.
+      if (!timerRef.current) stopTracking();
+    });
     inFlightRef.current = run;
     return run;
   }
@@ -151,6 +168,7 @@ export function useAutosavedWeek({ token, recipes, onUnauthorized }: {
     mealsRef.current = next;
     setMeals(next);
     pendingRef.current = true;
+    startTracking();
     if (status !== "conflict") setStatus("pending");
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => { timerRef.current = null; void save(); }, delay);
@@ -178,6 +196,7 @@ export function useAutosavedWeek({ token, recipes, onUnauthorized }: {
   function load(week: string) {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     pendingRef.current = false;
+    if (!inFlightRef.current) stopTracking();
     forceRef.current = true;
     setSaveError(null);
     setStatus("idle");

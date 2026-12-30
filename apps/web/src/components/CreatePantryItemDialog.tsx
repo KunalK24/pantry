@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import DialogHeader from "@/components/DialogHeader";
 import PantryItemForm from "@/components/PantryItemForm";
 
 type CreatePantryItemDialogProps = {
@@ -124,32 +125,22 @@ export default function CreatePantryItemDialog({
         }}
         onChangeCapture={() => setIsDirty(true)}
         onInputCapture={() => setIsDirty(true)}
+        onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-form-edit]")) {
+            setIsDirty(true);
+          }
+        }}
         onClose={handleClose}
         ref={dialogRef}
       >
         {isOpen ? (
-          <div className="p-5 sm:p-7">
-            <div className="mb-6 flex items-center justify-between gap-4 border-b border-[#e5e1d8] pb-4">
-              <h2
-                className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]"
-                id="create-pantry-item-dialog-title"
-              >
-                Add ingredient
-              </h2>
-              <button
-                aria-label="Close add ingredient dialog"
-                className="pantry-dialog-close"
-                disabled={isSubmitting}
-                onClick={() => closeDialog()}
-                type="button"
-              >
-                Close
-              </button>
-            </div>
-
+          <>
+            <DialogHeader closeLabel="Close add ingredient dialog" isCloseDisabled={isSubmitting} onClose={() => closeDialog()} title="Add ingredient" titleId="create-pantry-item-dialog-title" tone="pantry" />
+            <div className="p-5 sm:p-7">
             <PantryItemForm
               hideIntro
               key={openGeneration}
+              onCancel={() => closeDialog()}
               onSubmittingChange={(submitting) =>
                 handleSubmittingChange(openGeneration, submitting)
               }
@@ -164,7 +155,8 @@ export default function CreatePantryItemDialog({
                 </div>
               </div>
             ) : null}
-          </div>
+            </div>
+          </>
         ) : null}
       </dialog>
     </>

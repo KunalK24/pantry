@@ -1,5 +1,6 @@
 "use client";
 
+import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import { isPantryResponse, type PantryItem } from "@pantry/shared/pantry";
@@ -144,31 +145,7 @@ export default function PantryPickerDialog({
         ref={dialogRef}
       >
         <div className="flex max-h-[min(38rem,calc(100dvh-2rem))] flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-[#e5e1d8] px-5 py-4">
-            <div>
-              <h2
-                className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]"
-                id="pantry-picker-title"
-              >
-                Add from pantry
-              </h2>
-              <p
-                className="mt-1 text-sm leading-6 text-[#6f7a71]"
-                id="pantry-picker-description"
-              >
-                Select items that are running low and enter how much to buy.
-              </p>
-            </div>
-            <button
-              aria-label="Close pantry picker"
-              className="pantry-dialog-close"
-              onClick={closeDialog}
-              ref={closeRef}
-              type="button"
-            >
-              Close
-            </button>
-          </div>
+          <DialogHeader closeLabel="Close pantry picker" closeRef={closeRef} description="Select items that are running low and enter how much to buy." descriptionId="pantry-picker-description" onClose={closeDialog} title="Add from pantry" titleId="pantry-picker-title" tone="groceries" />
 
           <div className="min-h-28 flex-1 overflow-y-auto px-5 py-4">
             {error ? (

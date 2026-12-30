@@ -53,13 +53,9 @@ export function useWeeklyPlanImport(weekStart: string | null, editor: GroceryDra
     }
 
     const hasImportedWeek = draft.importedWeeklyPlanId !== null;
-    if (hasImportedWeek || editor.isDirty) {
+    if (hasImportedWeek) {
       const previousCount = draft.recipes.filter(({ source }) => source === "WEEKLY_PLAN").length;
-      const planChange = hasImportedWeek
-        ? `Replace the currently imported week's ${countMeals(previousCount)} with ${countMeals(plan.meals.length)} from the selected week?`
-        : `Add ${countMeals(plan.meals.length)} from the selected week?`;
-      const unsaved = editor.isDirty ? " Your unsaved grocery list changes will be included in this save." : "";
-      if (!window.confirm(`${planChange} Manual recipes will stay. The updated grocery list will be saved immediately.${unsaved}`)) {
+      if (!window.confirm(`Replace the currently imported week's ${countMeals(previousCount)} with ${countMeals(plan.meals.length)} from the selected week? Manual recipes will stay.`)) {
         return;
       }
     }

@@ -108,7 +108,7 @@ describe("recipe import service", () => {
     });
   });
 
-  it("returns missing quantities for user review without inventing them", async () => {
+  it("returns a finished draft when only an amount is missing, without inventing it", async () => {
     geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({
       isRecipe: true,
       name: "Toast",
@@ -116,10 +116,8 @@ describe("recipe import service", () => {
       instructions: ["Toast bread."],
     }) });
     await expect(importRecipe({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" }))
-      .resolves.toMatchObject({
-        status: "needs_input",
-        draft: { ingredients: [{ name: "Bread", quantity: "" }] },
-        missingFields: ["ingredients.0.quantity"],
+      .resolves.toEqual({
+        draft: { name: "Toast", ingredients: [{ name: "Bread", quantity: "" }], instructions: ["Toast bread."] },
         imageCandidate: null,
       });
   });
@@ -135,7 +133,7 @@ describe("recipe import service", () => {
       instructions: ["Toast bread."],
     }) });
     const result = await importRecipe({ type: "url", url: "https://youtube.com/shorts/AbC123_-xyz" });
-    expect(result).toMatchObject({ status: "needs_input", missingFields: ["ingredients.1.quantity"] });
+    expect(result).not.toHaveProperty("missingFields");
     if (!("draft" in result)) {throw new Error("Expected a recipe draft");}
     expect(result.draft.ingredients).toEqual([
       { name: "Bread", quantity: "2" },

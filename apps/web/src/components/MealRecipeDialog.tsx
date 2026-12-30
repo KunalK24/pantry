@@ -2,6 +2,7 @@
 
 import { recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
 import { useEffect, useRef, useState } from "react";
+import DialogHeader from "@/components/DialogHeader";
 import MealSlotChoice from "@/components/MealSlotChoice";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
 import type { MealSlot } from "@/lib/meal-slots";
@@ -82,42 +83,18 @@ export default function MealRecipeDialog({
       ref={dialogRef}
     >
       <div className="flex max-h-[min(38rem,calc(100dvh-2rem))] flex-col">
-        <div className="flex items-start justify-between gap-4 border-b border-[#e5e1d8] px-5 py-4">
-          <div>
-            <h2
-              className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]"
-              id="meal-recipe-dialog-title"
-            >
-              Add meal
-            </h2>
-            <p
-              className="mt-1 text-sm leading-6 text-[#6f7a71]"
-              id="meal-recipe-dialog-description"
-            >
-              Choose a recipe for {dayLabel}.
-            </p>
-          </div>
-          <button
-            aria-label="Close recipe picker"
-            className="pantry-dialog-close"
-            onClick={closeDialog}
-            ref={closeRef}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
+        <DialogHeader closeLabel="Close recipe picker" closeRef={closeRef} description={<>Choose a recipe for {dayLabel}.</>} descriptionId="meal-recipe-dialog-description" onClose={closeDialog} title="Add meal" titleId="meal-recipe-dialog-title" tone="planner" />
 
         <div className="min-h-28 flex-1 overflow-y-auto px-5 py-4">
           <MealSlotChoice label="Plan it for" onChange={onChangeMealSlot} value={mealSlot} />
           <label
-            className="mt-4 block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]"
+            className="mt-4 block pantry-label mb-0!"
             htmlFor="meal-recipe-search"
           >
             Search recipes
           </label>
           <input
-            className="mt-2 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]"
+            className="mt-2 pantry-input"
             id="meal-recipe-search"
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Find a recipe by name"
@@ -126,13 +103,13 @@ export default function MealRecipeDialog({
             value={search}
           />
           <label
-            className="mt-4 block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]"
+            className="mt-4 block pantry-label mb-0!"
             htmlFor="meal-recipe-type"
           >
             Recipe type
           </label>
           <select
-            className="mt-2 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] focus:border-[#35644f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+            className="mt-2 pantry-input"
             id="meal-recipe-type"
             onChange={(event) => setMealType(event.target.value)}
             value={mealType}

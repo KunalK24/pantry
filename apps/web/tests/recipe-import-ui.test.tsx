@@ -68,7 +68,7 @@ describe("recipe import UI", () => {
 
   it("keeps review actions together in a sticky area", () => {
     const markup = renderToStaticMarkup(<RecipeForm onCancel={() => undefined} />);
-    expect(markup).toContain("sticky bottom-0");
+    expect(markup).toContain("pantry-dialog-actions");
     expect(markup).toContain("Save recipe");
     expect(markup).toContain("Cancel</button>");
   });

@@ -1,8 +1,11 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
+import DialogHeader from "@/components/DialogHeader";
+import PhotoPicker, { useFilePreview } from "@/components/PhotoPicker";
 import { clientFetch } from "@/lib/client-cache";
 
-import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { z } from "zod";
 
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
@@ -42,6 +45,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
   const extractingRef = useRef(false);
   const savingRef = useRef(false);
   const [image, setImage] = useState<File | null>(null);
+  const imagePreview = useFilePreview(image);
   const [rows, setRows] = useState<DraftRow[] | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -76,7 +80,6 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
     setNotice(null);
     setIsConfirmingDiscard(false);
     setStage(null);
-    if (fileInputRef.current) {fileInputRef.current.value = "";}
     dialogRef.current?.showModal();
     requestAnimationFrame(() => fileInputRef.current?.focus());
   }
@@ -96,8 +99,8 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
     dialogRef.current?.close();
   }
 
-  function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
-    setImage(event.target.files?.[0] ?? null);
+  function selectImage(file: File) {
+    setImage(file);
     setError(null);
     setNotice(null);
   }
@@ -296,46 +299,45 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
         onClose={() => (returnFocusRef.current ?? triggerRef.current)?.focus()}
         ref={dialogRef}
       >
+        <DialogHeader closeLabel="Close pantry import dialog" description={rows === null ? "Take a photo of your groceries and Pantry lists what it can see." : "Check each suggestion. Edit or remove items, then select the ones you want to add."} isCloseDisabled={isSaving} onClose={() => closeDialog()} title="Import pantry items" titleId="pantry-import-title" tone="pantry" />
         <div className="p-5 sm:p-7">
-            <div className="mb-6 flex items-center justify-between gap-4 border-b border-[#e5e1d8] pb-4">
-              <h2 id="pantry-import-title" className="[font-family:Georgia,serif] text-2xl font-bold">Import pantry items</h2>
-              <button aria-label="Close pantry import dialog" className="pantry-dialog-close" disabled={isSaving} onClick={() => closeDialog()} type="button">Close</button>
-            </div>
             {rows === null ? (
-              <form onSubmit={handleExtract}>
-                <p className="mb-4 text-sm leading-6 text-[#6f7a71]">Upload a photo of your groceries. It’s sent to Google Gemini to find the items in it. Review the suggestions before adding them to your pantry.</p>
-                <label className="block text-sm font-bold" htmlFor="pantry-import-image">Pantry image</label>
-                <input accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full rounded-xl border border-[#d8d3c8] bg-white p-3 text-sm" disabled={isExtracting} id="pantry-import-image" onChange={handleImageChange} ref={fileInputRef} type="file" />
-                <p className="mt-2 text-xs text-[#6f7a71]">JPEG, PNG, or WebP, up to 20 MiB. Large images are resized before import.</p>
-                {isExtracting && <p aria-live="polite" className="mt-4 text-sm">{stage ?? "Reading image..."}</p>}
-                {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-                <button className="pantry-button-primary mt-6" disabled={isExtracting} type="submit">{isExtracting ? "Importing..." : "Review items"}</button>
+              <form className="space-y-5" onSubmit={handleExtract}>
+                <div className="pantry-card">
+                <PhotoPicker describedBy="pantry-import-disclosure" disabled={isExtracting} emptyTitle="Add a photo of your groceries" id="pantry-import-image" imageAlt="Your groceries" imageUrl={imagePreview} label="Pantry image" onSelect={selectImage} ref={fileInputRef} showWholePhoto />
+                <p className="mt-3 text-xs leading-5 text-[#6f7a71]" id="pantry-import-disclosure">Your photo is sent to Google Gemini to find the items in it. Nothing is added until you’ve reviewed the list.</p>
+                </div>
+                {isExtracting && <p aria-live="polite" className="text-sm font-semibold text-[#6f7a71]">{stage ?? "Reading image..."}</p>}
+                {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{error}</p>}
+                <div className="pantry-dialog-actions">
+                  {image ? <button className="pantry-button-primary" disabled={isExtracting} type="submit">{isExtracting ? "Importing..." : "Review items"}</button> : null}
+                  <button className="pantry-button-secondary" onClick={() => closeDialog()} type="button">Cancel</button>
+                </div>
               </form>
             ) : (
-              <div>
-                <p className="mb-4 text-sm leading-6 text-[#6f7a71]">Check each suggestion. Edit or remove items, then select the ones you want to add.</p>
-                {rows.length === 0 && !notice && <p role="status" className="rounded-xl bg-white p-4 text-sm">No items found in this image. Choose another image to try again.</p>}
+              <div className="space-y-5">
+                {rows.length === 0 && !notice && <p role="status" className="pantry-card text-sm">No items found in this image. Choose another image to try again.</p>}
                 <div className="space-y-3">
                   {rows.map((row) => (
-                    <div className="rounded-xl border border-[#ded9cf] bg-white p-4" key={row.id}>
+                    <div className="pantry-card" key={row.id}>
                       <div className="mb-3 flex items-center justify-between gap-3">
-                        <label className="flex items-center gap-2 text-sm font-bold"><input checked={row.selected} disabled={isSaving} onChange={(event) => updateRow(row.id, { selected: event.target.checked })} type="checkbox" />Add item {row.id + 1}</label>
-                        <button className="text-sm font-bold text-red-700 underline disabled:opacity-60" disabled={isSaving} onClick={() => setRows((current) => current?.filter((item) => item.id !== row.id) ?? null)} type="button">Remove</button>
+                        <label className="flex items-center gap-2 text-sm font-bold"><input checked={row.selected} disabled={isSaving} className="size-5 accent-[#35644f]" onChange={(event) => updateRow(row.id, { selected: event.target.checked })} type="checkbox" />Add item {row.id + 1}</label>
+                        <button aria-label={`Remove item ${row.id + 1}`} className="pantry-row-button pantry-row-button-danger -my-2" disabled={isSaving} onClick={() => setRows((current) => current?.filter((item) => item.id !== row.id) ?? null)} type="button"><ActionIcon action="delete" className="size-5" /></button>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-                        <label className="text-sm font-bold" htmlFor={`pantry-import-name-${row.id}`}>Name<input className="mt-1 w-full rounded-lg border border-[#d8d3c8] p-2 font-normal" disabled={isSaving} id={`pantry-import-name-${row.id}`} maxLength={200} onChange={(event) => updateRow(row.id, { name: event.target.value })} value={row.name} /></label>
-                        <label className="text-sm font-bold" htmlFor={`pantry-import-quantity-${row.id}`}>Quantity<input className="mt-1 w-full rounded-lg border border-[#d8d3c8] p-2 font-normal" disabled={isSaving} id={`pantry-import-quantity-${row.id}`} maxLength={100} onChange={(event) => updateRow(row.id, { quantity: event.target.value })} value={row.quantity} /></label>
-                        <label className="text-sm font-bold" htmlFor={`pantry-import-unit-${row.id}`}>Unit<input className="mt-1 w-full rounded-lg border border-[#d8d3c8] p-2 font-normal" disabled={isSaving} id={`pantry-import-unit-${row.id}`} maxLength={100} onChange={(event) => updateRow(row.id, { unit: event.target.value })} value={row.unit} /></label>
+                        <label className="pantry-label mb-0!" htmlFor={`pantry-import-name-${row.id}`}>Name<input className="pantry-input mt-1.5 font-normal" disabled={isSaving} id={`pantry-import-name-${row.id}`} maxLength={200} onChange={(event) => updateRow(row.id, { name: event.target.value })} value={row.name} /></label>
+                        <label className="pantry-label mb-0!" htmlFor={`pantry-import-quantity-${row.id}`}>Quantity<input className="pantry-input mt-1.5 font-normal" disabled={isSaving} id={`pantry-import-quantity-${row.id}`} maxLength={100} onChange={(event) => updateRow(row.id, { quantity: event.target.value })} value={row.quantity} /></label>
+                        <label className="pantry-label mb-0!" htmlFor={`pantry-import-unit-${row.id}`}>Unit<input className="pantry-input mt-1.5 font-normal" disabled={isSaving} id={`pantry-import-unit-${row.id}`} maxLength={100} onChange={(event) => updateRow(row.id, { unit: event.target.value })} value={row.unit} /></label>
                       </div>
                       {row.error && <p role="alert" className="mt-2 text-sm text-red-700">{row.error}</p>}
                     </div>
                   ))}
                 </div>
-                {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-                {notice && <p role="status" className="mt-4 text-sm text-[#35644f]">{notice}</p>}
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <button className="pantry-button-secondary" disabled={isSaving} onClick={() => { setRows(null); setImage(null); setError(null); setNotice(null); if (fileInputRef.current) {fileInputRef.current.value = "";} requestAnimationFrame(() => fileInputRef.current?.focus()); }} type="button">Choose another image</button>
+                {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{error}</p>}
+                {notice && <p role="status" className="rounded-xl border border-[#d9e7d9] bg-[#f2f7f1] px-4 py-3 text-sm font-semibold text-[#35644f]">{notice}</p>}
+                <div className="pantry-dialog-actions">
                   <button className="pantry-button-primary" disabled={isSaving || rows.length === 0 || !rows.some((row) => row.selected)} onClick={() => void handleSave()} type="button">{isSaving ? "Saving..." : "Save selected items"}</button>
+                  <button className="pantry-button-secondary" disabled={isSaving} onClick={() => { setRows(null); setImage(null); setError(null); setNotice(null); requestAnimationFrame(() => fileInputRef.current?.focus()); }} type="button">Choose another photo</button>
                 </div>
               </div>
             )}

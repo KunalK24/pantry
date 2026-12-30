@@ -30,7 +30,9 @@ function focusItemsHeading() {
 /** Progress, actions, and every item on the open list. */
 export default function GroceryItems({ editor, trip, disabled, onAddItem, onReload }: GroceryItemsProps) {
   const [shareMessage, setShareMessage] = useState<string | null>(null);
-  const { draft, preview, list, isDirty } = editor;
+  // Changing an amount can move a staple to another section, so an open item stays where it was opened.
+  const [openStaples, setOpenStaples] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const { draft, preview, list } = editor;
   if (!draft || !preview || !list) {
     return null;
   }
@@ -42,12 +44,20 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   const removedItems = draft.items.filter((item) => item.dismissed);
   const shown = draft.items.filter((item) => !item.dismissed);
   const remaining = shown.filter((item) => !item.checked);
-  // Going by the saved amount keeps a staple in place while its amount is being edited.
-  const mayBeAtHome = (item: GroceryItem) => {
-    const saved = savedItems.get(item.lineKey);
-    return Boolean(item.store?.isCheck || lines.get(item.lineKey)?.pantryCheck) &&
-      (saved?.quantityOverride ?? saved?.unitOverride ?? null) === null;
-  };
+  const mayBeAtHome = (item: GroceryItem) => openStaples.get(item.lineKey) ??
+    (Boolean(item.store?.isCheck || lines.get(item.lineKey)?.pantryCheck) && (item.quantityOverride ?? item.unitOverride) === null);
+  function holdPlace(item: GroceryItem, isOpen: boolean) {
+    const isStaple = mayBeAtHome(item);
+    setOpenStaples((current) => {
+      const next = new Map(current);
+      if (isOpen) {
+        next.set(item.lineKey, isStaple);
+      } else {
+        next.delete(item.lineKey);
+      }
+      return next;
+    });
+  }
   // Items to buy by store section, then ones that may be at home already, then purchased items.
   const sections: { title: string; items: GroceryItem[] }[] = [
     ...groupByAisle(remaining.filter((item) => !mayBeAtHome(item))),
@@ -86,6 +96,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
 
   function removeItem(item: GroceryItem) {
     const index = items.findIndex(({ lineKey }) => lineKey === item.lineKey);
+    holdPlace(item, false);
     if (isManualGroceryItem(item)) {
       editor.removeItem(item.lineKey);
     } else {
@@ -119,7 +130,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   // Items already in the pantry stay locked until the trip is reset, even if the list is never finished.
   const canReset = isComplete || items.some((item) => savedItems.get(item.lineKey)?.transferred);
   // Phones show the actions two to a row, so an odd one out widens Add item.
-  const hasOddActions = canTransfer === canReset;
+  const hasOddActions = canTransfer !== canReset;
 
   return (
     <>
@@ -139,22 +150,18 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
         </div>
       ) : null}
       <div className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-        {canTransfer ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.reviewTransfer()} type="button">Add to pantry</button> : null}
-        {canReset ? <button className="pantry-button-secondary" disabled={isDirty || disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
+        {canTransfer ? <button className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.reviewTransfer()} type="button">Add to pantry</button> : null}
+        {canReset ? <button className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
         <button className="pantry-button-secondary" disabled={disabled || purchasedCount === items.length} onClick={() => void shareList(list.name)} type="button">Share list</button>
         <button aria-haspopup="dialog" className={`pantry-button-primary max-sm:order-first ${hasOddActions ? "max-sm:col-span-2" : ""}`} data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
-        <button className="pantry-button-primary max-sm:order-first" disabled={!isDirty || disabled} onClick={() => void editor.save()} type="button">
-          {editor.busy === "saving" ? "Saving..." : "Save list"}
-        </button>
-        {isDirty ? <span className="col-span-2 text-sm font-semibold text-[#9b5f34]">Unsaved changes</span> : null}
       </div>
       {shareMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{shareMessage}</p> : null}
       {items.length ? (
         <p className="mb-4 text-sm text-[#6f7a71]">
-          Select an item to see details or change its amount. Check marks save automatically.
+          Select an item to see details or change its amount. Changes save automatically.
         </p>
       ) : null}
-      {editor.ticksOffline ? <p className="mb-3 text-sm font-semibold text-[#9b5f34]" role="status">Can’t reach Pantry right now. Your check marks are kept here and will save automatically.</p> : null}
+      {editor.ticksOffline || editor.saveState === "offline" ? <p className="mb-3 text-sm font-semibold text-[#9b5f34]" role="status">Can’t reach Pantry right now. Your changes are kept here and will save automatically.</p> : null}
       {editor.busy === "calculating" ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">Updating your list…</p> : null}
       {trip.message ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">{trip.message}</p> : null}
       {trip.tripError && !trip.isTransferOpen ? <p className="mb-3 text-sm font-semibold text-red-800" role="alert">{trip.tripError} <button className="underline" onClick={onReload} type="button">Reload list</button></p> : null}
@@ -174,6 +181,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
               key={item.lineKey}
               line={lines.get(item.lineKey)}
               onChange={(change) => editor.updateItem(item.lineKey, change)}
+              onOpenChange={(isOpen) => holdPlace(item, isOpen)}
               onRemove={() => removeItem(item)}
               onToggle={() => void trip.toggleItem(item, items.every(({ lineKey, checked }) => checked || lineKey === item.lineKey))}
               source={describeSource(item)}

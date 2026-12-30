@@ -1,5 +1,6 @@
 "use client";
 
+import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import { isRecipeSummaryPage, recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
@@ -150,35 +151,11 @@ export default function RecipePickerDialog({
         ref={dialogRef}
       >
         <div className="flex max-h-[min(38rem,calc(100dvh-2rem))] flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-[#e5e1d8] px-5 py-4">
-            <div>
-              <h2
-                className="[font-family:Georgia,serif] text-2xl font-bold text-[#24342b]"
-                id="recipe-picker-title"
-              >
-                Add from recipes
-              </h2>
-              <p
-                className="mt-1 text-sm leading-6 text-[#6f7a71]"
-                id="recipe-picker-description"
-              >
-                Choose how many times you plan to make each recipe to calculate the ingredients you still need.
-              </p>
-            </div>
-            <button
-              aria-label="Close recipe picker"
-              className="pantry-dialog-close"
-              onClick={closeDialog}
-              ref={closeRef}
-              type="button"
-            >
-              Close
-            </button>
-          </div>
+          <DialogHeader closeLabel="Close recipe picker" closeRef={closeRef} description="Choose how many times you plan to make each recipe to calculate the ingredients you still need." descriptionId="recipe-picker-description" onClose={closeDialog} title="Add from recipes" titleId="recipe-picker-title" tone="groceries" />
 
           <div className="min-h-28 flex-1 overflow-y-auto px-5 py-4">
-            <label className="block text-xs font-bold uppercase tracking-[0.12em] text-[#6f7a71]" htmlFor="grocery-recipe-search">Search recipes</label>
-            <input className="mt-2 mb-4 h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-semibold text-[#24342b] outline-none placeholder:text-[#a0a69e] focus:border-[#35644f]" id="grocery-recipe-search" onChange={(event) => setSearch(event.target.value)} placeholder="Find a recipe by name" ref={searchRef} type="search" value={search} />
+            <label className="block pantry-label mb-0!" htmlFor="grocery-recipe-search">Search recipes</label>
+            <input className="mt-2 mb-4 pantry-input" id="grocery-recipe-search" onChange={(event) => setSearch(event.target.value)} placeholder="Find a recipe by name" ref={searchRef} type="search" value={search} />
             {error ? (
               <div className="space-y-3" role="alert">
                 <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">

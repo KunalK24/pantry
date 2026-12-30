@@ -13,7 +13,7 @@ export default function NewPantryItemPage() {
             Back to pantry
           </Link>
         </ShelfHeader>
-        <div className="pantry-page-content rounded-[1.75rem] border border-[#ded9cf] bg-white p-5 sm:p-7">
+        <div className="pantry-page-content">
           <PantryItemForm hideIntro />
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
-import { prepareRecipeImage } from "./recipe-import-image";
+import { prepareCoverPhoto, prepareRecipeImage } from "./recipe-import-image";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -34,5 +34,29 @@ describe("recipe image preparation", () => {
     expect(fillRect).toHaveBeenCalledTimes(2);
     expect(drawImage).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  function stubBrowser(outputBytes: number) {
+    const canvas = {
+      width: 0, height: 0, getContext: () => ({ fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() }),
+      toBlob: (done: (blob: Blob) => void) => done(new Blob([new Uint8Array(outputBytes)], { type: "image/jpeg" })),
+    };
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 4000, height: 3000, close: vi.fn() }));
+    vi.stubGlobal("document", { createElement: () => canvas });
+    return canvas;
+  }
+
+  it("shrinks a cover photo that would be slow to upload", async () => {
+    const canvas = stubBrowser(300_000);
+    const prepared = await prepareCoverPhoto(new File([new Uint8Array(2_000_000)], "dish.png", { type: "image/png" }));
+    expect([prepared.name, prepared.size, canvas.width, canvas.height]).toEqual(["dish.jpg", 300_000, 1600, 1200]);
+  });
+
+  it("keeps a cover photo that is small, or that shrinking would make bigger", async () => {
+    const small = new File([new Uint8Array(100)], "small.png", { type: "image/png" });
+    expect(await prepareCoverPhoto(small)).toBe(small);
+    stubBrowser(900_000);
+    const dense = new File([new Uint8Array(500_000)], "dense.webp", { type: "image/webp" });
+    expect(await prepareCoverPhoto(dense)).toBe(dense);
   });
 });
