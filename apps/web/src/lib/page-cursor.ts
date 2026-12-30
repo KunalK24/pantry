@@ -25,7 +25,7 @@ export function encodePageCursor(key: PageKey): string {
   return Buffer.from(JSON.stringify(key)).toString("base64url");
 }
 
-function decodePageCursor(cursor: string, sample: PageKey | undefined): PageKey {
+export function decodePageCursor(cursor: string, sample: PageKey | undefined): PageKey {
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));

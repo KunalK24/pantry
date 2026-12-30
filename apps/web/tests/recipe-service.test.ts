@@ -9,9 +9,10 @@ const {
   transactionMock,
   transactionFindRecipeMock,
   transactionUpdateRecipeMock,
-  transactionDeleteRecipeIngredientsMock,
+  transactionFindSavedRecipeMock,
+  transactionCreateRecipeIngredientsMock,
   transactionDeleteRecipeMock,
-  transactionDeleteIngredientsMock,
+  transactionRemoveIngredientsMock,
   transactionClearPlannedServingsMock,
 } = vi.hoisted(() => ({
   transactionClearPlannedServingsMock: vi.fn(),
@@ -23,9 +24,10 @@ const {
   transactionMock: vi.fn(),
   transactionFindRecipeMock: vi.fn(),
   transactionUpdateRecipeMock: vi.fn(),
-  transactionDeleteRecipeIngredientsMock: vi.fn(),
+  transactionFindSavedRecipeMock: vi.fn(),
+  transactionCreateRecipeIngredientsMock: vi.fn(),
   transactionDeleteRecipeMock: vi.fn(),
-  transactionDeleteIngredientsMock: vi.fn(),
+  transactionRemoveIngredientsMock: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -123,17 +125,18 @@ beforeEach(() => {
 
   transactionMock.mockImplementation(async (operation) =>
     Array.isArray(operation) ? Promise.all(operation) : operation({
+      $executeRaw: transactionRemoveIngredientsMock,
       recipe: {
         findUnique: transactionFindRecipeMock,
+        findUniqueOrThrow: transactionFindSavedRecipeMock,
         update: transactionUpdateRecipeMock,
         delete: transactionDeleteRecipeMock,
       },
       recipeIngredient: {
-        deleteMany: transactionDeleteRecipeIngredientsMock,
+        createMany: transactionCreateRecipeIngredientsMock,
       },
       ingredient: {
         createMany: transactionCreateIngredientsMock,
-        deleteMany: transactionDeleteIngredientsMock,
       },
       plannedMeal: {
         updateMany: transactionClearPlannedServingsMock,
@@ -145,12 +148,11 @@ beforeEach(() => {
 const ingredientOrder = [{ position: "asc" }, { ingredientId: "asc" }];
 
 /** All ingredients are saved by one statement, and each link points at its own ingredient in order. */
-function expectIngredientBatch(createIngredients: Mock, saveRecipe: Mock, names: [name: string, normalizedName: string][]) {
+function expectIngredientBatch(createIngredients: Mock, links: { ingredientId: string }[], names: [name: string, normalizedName: string][]) {
   expect(createIngredients).toHaveBeenCalledOnce();
   const { data } = createIngredients.mock.calls[0][0] as { data: { id: string; name: string; normalizedName: string }[] };
   expect(data.map(({ name, normalizedName }) => [name, normalizedName])).toEqual(names);
   expect(new Set(data.map(({ id }) => id)).size).toBe(names.length);
-  const links = saveRecipe.mock.calls[0][0].data.ingredients.createMany.data as { ingredientId: string }[];
   expect(links.map(({ ingredientId }) => ingredientId)).toEqual(data.map(({ id }) => id));
 }
 
@@ -190,7 +192,7 @@ describe("createRecipe", () => {
         ingredients: { createMany: { data: [expect.objectContaining({ quantity: "3/4" })] } },
       }),
     }));
-    expectIngredientBatch(createIngredientsMock, createRecipeMock, [["Olive Oil", "olive oil"]]);
+    expectIngredientBatch(createIngredientsMock, createRecipeMock.mock.calls[0][0].data.ingredients.createMany.data, [["Olive Oil", "olive oil"]]);
   });
 
   it("creates and flattens a recipe with ingredients", async () => {
@@ -376,7 +378,7 @@ describe("createRecipe", () => {
         },
       },
     });
-    expectIngredientBatch(createIngredientsMock, createRecipeMock,
+    expectIngredientBatch(createIngredientsMock, createRecipeMock.mock.calls[0][0].data.ingredients.createMany.data,
       [["Tomatoes", "tomatoes"], ["Stock", "stock"], ["Simmer Time", "simmer time"], ["Salt", "salt"]]);
   });
 });
@@ -538,28 +540,13 @@ describe("updateRecipe", () => {
         { name: "Salt", quantity: "to taste" },
       ],
     } satisfies RecipeInput;
-    transactionFindRecipeMock.mockResolvedValue({
-      ingredients: [
-        { ingredientId: "ingredient_old_1" },
-        { ingredientId: "ingredient_old_2" },
-      ],
-    });
-    transactionUpdateRecipeMock.mockResolvedValue(completeRecipe);
-    transactionDeleteIngredientsMock.mockResolvedValue({ count: 2 });
+    transactionFindSavedRecipeMock.mockResolvedValue(completeRecipe);
 
     await expect(
       updateRecipe(userId, completeRecipe.id, input),
     ).resolves.toEqual(flattenedRecipe);
 
     expect(transactionMock).toHaveBeenCalledOnce();
-    expect(transactionFindRecipeMock).toHaveBeenCalledWith({
-      where: { id: completeRecipe.id, userId },
-      select: {
-        ingredients: {
-          select: { ingredientId: true },
-        },
-      },
-    });
     expect(transactionUpdateRecipeMock).toHaveBeenCalledOnce();
     expect(transactionUpdateRecipeMock.mock.calls[0][0].data).not.toHaveProperty("servings");
     expect(transactionUpdateRecipeMock).toHaveBeenCalledWith({
@@ -570,54 +557,23 @@ describe("updateRecipe", () => {
         instructions: input.instructions,
         mealType: input.mealType,
         timeMinutes: input.timeMinutes,
-        ingredients: {
-          deleteMany: {},
-          createMany: { data: [
-            {
-              position: 0,
-              quantity: "2",
-              unit: "can",
-              brand: null,
-              modifiers: [],
-              packageQuantity: null,
-              packageUnit: null,
-              ingredientId: expect.any(String),
-            },
-            {
-              position: 1,
-              quantity: "to taste",
-              unit: null,
-              brand: null,
-              modifiers: [],
-              packageQuantity: null,
-              packageUnit: null,
-              ingredientId: expect.any(String),
-            },
-          ] },
-        },
       },
-      include: {
-        image: { select: { updatedAt: true } },
-        savedFromUser: { select: { name: true } },
-        share: { select: { recipeId: true } },
-        ingredients: {
-          orderBy: ingredientOrder,
-          include: { ingredient: true },
-        },
-      },
+      select: { id: true },
     });
-    expectIngredientBatch(transactionCreateIngredientsMock, transactionUpdateRecipeMock, [["Tomatoes", "tomatoes"], ["Salt", "salt"]]);
-    expect(transactionDeleteIngredientsMock).toHaveBeenCalledWith({
-      where: {
-        id: { in: ["ingredient_old_1", "ingredient_old_2"] },
-        recipes: { none: {} },
-      },
-    });
+    const line = { recipeId: completeRecipe.id, brand: null, modifiers: [], packageQuantity: null, packageUnit: null, ingredientId: expect.any(String) };
+    expect(transactionCreateRecipeIngredientsMock).toHaveBeenCalledWith({ data: [
+      { ...line, position: 0, quantity: "2", unit: "can" },
+      { ...line, position: 1, quantity: "to taste", unit: null },
+    ] });
+    expectIngredientBatch(transactionCreateIngredientsMock, transactionCreateRecipeIngredientsMock.mock.calls[0][0].data, [["Tomatoes", "tomatoes"], ["Salt", "salt"]]);
+    // Checking the owner comes first, and the old ingredients go before the new ones are linked.
+    const order = [transactionUpdateRecipeMock, transactionRemoveIngredientsMock, transactionCreateRecipeIngredientsMock]
+      .map((mock) => mock.mock.invocationCallOrder[0]);
+    expect(order).toEqual(order.toSorted((left, right) => left - right));
   });
 
   it("updates or clears servings only when the caller explicitly supplies it", async () => {
-    transactionFindRecipeMock.mockResolvedValue({ ingredients: [] });
-    transactionUpdateRecipeMock.mockResolvedValue(completeRecipe);
+    transactionFindSavedRecipeMock.mockResolvedValue(completeRecipe);
     const input = {
       name: "Tomato Soup", instructions: ["Simmer"],
       ingredients: [{ name: "Tomato", quantity: "1" }],
@@ -636,24 +592,7 @@ describe("updateRecipe", () => {
     });
   });
 
-  it("throws before writing when the recipe does not exist", async () => {
-    transactionFindRecipeMock.mockResolvedValue(null);
-
-    await expect(
-      updateRecipe(userId, completeRecipe.id, {
-        name: "Missing",
-        instructions: ["None"],
-        ingredients: [{ name: "Salt", quantity: "to taste" }],
-      }),
-    ).rejects.toBeInstanceOf(RecipeNotFoundError);
-
-    expect(transactionUpdateRecipeMock).not.toHaveBeenCalled();
-  });
-
-  it("reports a not-found result when the recipe disappears before updating", async () => {
-    transactionFindRecipeMock.mockResolvedValue({
-      ingredients: [{ ingredientId: "ingredient_old_1" }],
-    });
+  it("changes nothing else when the recipe does not exist", async () => {
     transactionUpdateRecipeMock.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError("Record to update not found", {
         code: "P2025",
@@ -669,13 +608,10 @@ describe("updateRecipe", () => {
       }),
     ).rejects.toBeInstanceOf(RecipeNotFoundError);
 
-    expect(transactionDeleteIngredientsMock).not.toHaveBeenCalled();
+    expect(transactionRemoveIngredientsMock).not.toHaveBeenCalled();
   });
 
   it("propagates non-not-found Prisma errors unchanged", async () => {
-    transactionFindRecipeMock.mockResolvedValue({
-      ingredients: [{ ingredientId: "ingredient_old_1" }],
-    });
     const prismaError = new Prisma.PrismaClientKnownRequestError(
       "Unique constraint failed",
       {
@@ -693,7 +629,7 @@ describe("updateRecipe", () => {
       }),
     ).rejects.toBe(prismaError);
 
-    expect(transactionDeleteIngredientsMock).not.toHaveBeenCalled();
+    expect(transactionRemoveIngredientsMock).not.toHaveBeenCalled();
   });
 
   it("propagates transaction failures", async () => {
@@ -710,11 +646,8 @@ describe("updateRecipe", () => {
 });
 
 describe("deleteRecipe", () => {
-  it("deletes joins before the recipe, cleans up only orphaned ingredients, and returns the flattened recipe", async () => {
+  it("removes ingredients before the recipe, and returns the flattened recipe", async () => {
     transactionFindRecipeMock.mockResolvedValue(completeRecipe);
-    transactionDeleteRecipeIngredientsMock.mockResolvedValue({ count: 2 });
-    transactionDeleteRecipeMock.mockResolvedValue(completeRecipe);
-    transactionDeleteIngredientsMock.mockResolvedValue({ count: 1 });
 
     await expect(deleteRecipe(userId, completeRecipe.id)).resolves.toEqual(
       flattenedRecipe,
@@ -733,26 +666,11 @@ describe("deleteRecipe", () => {
         },
       },
     });
-    expect(transactionDeleteRecipeIngredientsMock).toHaveBeenCalledWith({
-      where: { recipeId: completeRecipe.id },
-    });
     expect(transactionDeleteRecipeMock).toHaveBeenCalledWith({
       where: { id: completeRecipe.id, userId },
     });
-    expect(transactionDeleteIngredientsMock).toHaveBeenCalledWith({
-      where: {
-        id: { in: ["ingredient_new_1", "ingredient_new_2"] },
-        recipes: { none: {} },
-      },
-    });
-    expect(
-      transactionDeleteRecipeIngredientsMock.mock.invocationCallOrder[0],
-    ).toBeLessThan(transactionDeleteRecipeMock.mock.invocationCallOrder[0]);
-    expect(
-      transactionDeleteRecipeMock.mock.invocationCallOrder[0],
-    ).toBeLessThan(
-      transactionDeleteIngredientsMock.mock.invocationCallOrder[0],
-    );
+    expect(transactionRemoveIngredientsMock.mock.invocationCallOrder[0])
+      .toBeLessThan(transactionDeleteRecipeMock.mock.invocationCallOrder[0]);
   });
 
   it("throws the domain error before deleting when the recipe does not exist", async () => {
@@ -762,9 +680,8 @@ describe("deleteRecipe", () => {
       deleteRecipe(userId, completeRecipe.id),
     ).rejects.toBeInstanceOf(RecipeNotFoundError);
 
-    expect(transactionDeleteRecipeIngredientsMock).not.toHaveBeenCalled();
+    expect(transactionRemoveIngredientsMock).not.toHaveBeenCalled();
     expect(transactionDeleteRecipeMock).not.toHaveBeenCalled();
-    expect(transactionDeleteIngredientsMock).not.toHaveBeenCalled();
   });
 
   it("maps a P2025 deletion failure to RecipeNotFoundError", async () => {
@@ -780,8 +697,7 @@ describe("deleteRecipe", () => {
       deleteRecipe(userId, completeRecipe.id),
     ).rejects.toBeInstanceOf(RecipeNotFoundError);
 
-    expect(transactionDeleteRecipeIngredientsMock).toHaveBeenCalledOnce();
-    expect(transactionDeleteIngredientsMock).not.toHaveBeenCalled();
+    expect(transactionRemoveIngredientsMock).toHaveBeenCalledOnce();
   });
 
   it("propagates unexpected database errors unchanged", async () => {
@@ -792,8 +708,7 @@ describe("deleteRecipe", () => {
       databaseError,
     );
 
-    expect(transactionDeleteRecipeIngredientsMock).not.toHaveBeenCalled();
+    expect(transactionRemoveIngredientsMock).not.toHaveBeenCalled();
     expect(transactionDeleteRecipeMock).not.toHaveBeenCalled();
-    expect(transactionDeleteIngredientsMock).not.toHaveBeenCalled();
   });
 });

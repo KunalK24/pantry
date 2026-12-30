@@ -211,16 +211,15 @@ export function buildGroceryListPreview(
 }
 
 export async function previewGroceryList(userId: string, id: string, input: GroceryListPreviewInput) {
-  const list = await getGroceryList(userId, id);
-  if (!list) {throw new NamedGroceryListNotFoundError();}
-
-  const [recipes, pantryItems, importedPlanCount] = await Promise.all([
+  const [list, recipes, pantryItems, importedPlanCount] = await Promise.all([
+    getGroceryList(userId, id),
     listRecipes(userId),
     listPantryItems(userId),
     input.importedWeeklyPlanId
       ? prisma.weeklyPlan.count({ where: { userId, id: input.importedWeeklyPlanId } })
       : Promise.resolve(1),
   ]);
+  if (!list) {throw new NamedGroceryListNotFoundError();}
   if (importedPlanCount !== 1) {throw new GroceryListPreviewReferenceError();}
   return buildGroceryListPreview(list, recipes, pantryItems, input);
 }

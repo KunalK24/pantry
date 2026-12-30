@@ -118,6 +118,8 @@ export async function saveFriendRecipe(userId: string, recipeId: string): Promis
     return existing.id;
   }
   const original = await prisma.recipe.findFirst({
+    // A join would send the photo as JSON text, which is larger than the photo itself.
+    relationLoadStrategy: "query",
     where: { id: recipeId, ...sharedWith(userId) },
     include: { ingredients: { include: { ingredient: true } }, image: true },
   });

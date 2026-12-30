@@ -57,33 +57,44 @@ function isForeignKeyError(error: unknown) {
 }
 
 export async function getWeeklyPlan(userId: string, weekStart: string) {
-  const plan = await prisma.weeklyPlan.findUnique({
-    where: {
-      userId_weekStart: {
-        userId,
-        weekStart: weekStartToDate(weekStart),
+  const weekStartDate = weekStartToDate(weekStart);
+  const [plan, cookedMeals] = await Promise.all([
+    prisma.weeklyPlan.findUnique({
+      where: {
+        userId_weekStart: {
+          userId,
+          weekStart: weekStartDate,
+        },
       },
-    },
-    select: weeklyPlanSelect,
-  });
+      select: weeklyPlanSelect,
+    }),
+    prisma.cookedMeal.findMany({
+      where: { userId, plannedDate: { gte: weekStartDate, lte: dateForDay(weekStartDate, 6) } },
+      orderBy: { cookedAt: "asc" },
+      select: cookedMealSelect,
+    }),
+  ]);
 
-  return plan ? withCookedMeals(userId, serializeWeeklyPlan(plan)) : null;
+  return plan ? withCookedMeals(serializeWeeklyPlan(plan), cookedMeals) : null;
+}
+
+const cookedMealSelect = { id: true, recipeId: true, plannedDate: true, mealSlot: true } satisfies Prisma.CookedMealSelect;
+
+function dateForDay(weekStart: Date, dayOffset: number) {
+  return new Date(weekStart.getTime() + dayOffset * 24 * 60 * 60 * 1000);
 }
 
 /** Mark cooked meals by day, slot, and recipe, since saving a plan gives its meals new IDs. */
-async function withCookedMeals(userId: string, plan: ReturnType<typeof serializeWeeklyPlan>) {
+function withCookedMeals(
+  plan: ReturnType<typeof serializeWeeklyPlan>,
+  cookedMeals: Prisma.CookedMealGetPayload<{ select: typeof cookedMealSelect }>[],
+) {
   const weekStart = weekStartToDate(plan.weekStart);
-  const dateForDay = (dayOffset: number) => new Date(weekStart.getTime() + dayOffset * 24 * 60 * 60 * 1000);
-  const cookedMeals = await prisma.cookedMeal.findMany({
-    where: { userId, plannedDate: { gte: weekStart, lte: dateForDay(6) } },
-    orderBy: { cookedAt: "asc" },
-    select: { id: true, recipeId: true, plannedDate: true, mealSlot: true },
-  });
 
   return {
     ...plan,
     meals: plan.meals.map((meal) => {
-      const date = dateForDay(meal.dayOffset).getTime();
+      const date = dateForDay(weekStart, meal.dayOffset).getTime();
       const index = cookedMeals.findIndex((cooked) => cooked.recipeId === meal.recipeId &&
         cooked.mealSlot === meal.mealSlot && cooked.plannedDate?.getTime() === date);
       const [cookedMeal] = index === -1 ? [] : cookedMeals.splice(index, 1);
@@ -101,38 +112,25 @@ export async function saveWeeklyPlan(
   const recipeIds = [...new Set(input.meals.map(({ recipeId }) => recipeId))];
 
   try {
+    const recipes = recipeIds.length > 0
+      ? await prisma.recipe.findMany({
+        where: { userId, id: { in: recipeIds } },
+        select: { id: true, servings: true },
+      })
+      : [];
+    if (recipes.length !== recipeIds.length) {
+      throw new WeeklyPlanReferenceError();
+    }
+
+    // A recipe whose servings were cleared can no longer be scaled, so its planned
+    // servings are dropped instead of failing the whole week.
+    const scalableRecipeIds = new Set(recipes.filter(({ servings }) => servings !== null).map(({ id }) => id));
+    const meals = input.meals.map((meal) =>
+      meal.plannedServings != null && !scalableRecipeIds.has(meal.recipeId)
+        ? { ...meal, plannedServings: null }
+        : meal);
+
     const plan = await prisma.$transaction(async (transaction) => {
-      if (recipeIds.length > 0) {
-        const recipeCount = await transaction.recipe.count({
-          where: {
-            userId,
-            id: {
-              in: recipeIds,
-            },
-          },
-        });
-
-        if (recipeCount !== recipeIds.length) {
-          throw new WeeklyPlanReferenceError();
-        }
-      }
-
-      // A recipe whose servings were cleared can no longer be scaled, so its planned
-      // servings are dropped instead of failing the whole week.
-      const scaledRecipeIds = [...new Set(input.meals
-        .filter((meal) => meal.plannedServings != null)
-        .map((meal) => meal.recipeId))];
-      const scalableRecipeIds = new Set(scaledRecipeIds.length > 0
-        ? (await transaction.recipe.findMany({
-          where: { userId, id: { in: scaledRecipeIds }, servings: { not: null } },
-          select: { id: true },
-        })).map(({ id }) => id)
-        : []);
-      const meals = input.meals.map((meal) =>
-        meal.plannedServings != null && !scalableRecipeIds.has(meal.recipeId)
-          ? { ...meal, plannedServings: null }
-          : meal);
-
       let savedPlan: { id: string };
       if (input.expectedRevision === null) {
         savedPlan = await transaction.weeklyPlan.create({
@@ -140,24 +138,21 @@ export async function saveWeeklyPlan(
           select: { id: true },
         });
       } else {
-        const updated = await transaction.weeklyPlan.updateMany({
+        const [updated] = await transaction.weeklyPlan.updateManyAndReturn({
           where: { userId, weekStart: weekStartDate, revision: input.expectedRevision },
           data: { revision: { increment: 1 }, updatedAt: new Date() },
-        });
-        if (updated.count !== 1) {
-          throw new WeeklyPlanRevisionConflictError();
-        }
-        savedPlan = await transaction.weeklyPlan.findUniqueOrThrow({
-          where: { userId_weekStart: { userId, weekStart: weekStartDate } },
           select: { id: true },
         });
+        if (!updated) {
+          throw new WeeklyPlanRevisionConflictError();
+        }
+        savedPlan = updated;
+        await transaction.plannedMeal.deleteMany({
+          where: {
+            weeklyPlanId: savedPlan.id,
+          },
+        });
       }
-
-      await transaction.plannedMeal.deleteMany({
-        where: {
-          weeklyPlanId: savedPlan.id,
-        },
-      });
 
       if (meals.length > 0) {
         await transaction.plannedMeal.createMany({

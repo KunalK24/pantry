@@ -3,10 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   findWeeklyPlanMock,
   transactionMock,
-  countRecipesMock,
   createWeeklyPlanMock,
   updateWeeklyPlanMock,
-  findPlanIdMock,
   deleteMealsMock,
   createMealsMock,
   findSavedWeeklyPlanMock,
@@ -16,10 +14,8 @@ const {
   findRecipesMock: vi.fn(),
   findWeeklyPlanMock: vi.fn(),
   transactionMock: vi.fn(),
-  countRecipesMock: vi.fn(),
   createWeeklyPlanMock: vi.fn(),
   updateWeeklyPlanMock: vi.fn(),
-  findPlanIdMock: vi.fn(),
   deleteMealsMock: vi.fn(),
   createMealsMock: vi.fn(),
   findSavedWeeklyPlanMock: vi.fn(),
@@ -30,6 +26,9 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     weeklyPlan: {
       findUnique: findWeeklyPlanMock,
+    },
+    recipe: {
+      findMany: findRecipesMock,
     },
     cookedMeal: {
       findMany: findCookedMealsMock,
@@ -93,15 +92,10 @@ beforeEach(() => {
   findCookedMealsMock.mockResolvedValue([]);
   transactionMock.mockImplementation(async (operation) =>
     operation({
-      recipe: {
-        count: countRecipesMock,
-        findMany: findRecipesMock,
-      },
       weeklyPlan: {
         create: createWeeklyPlanMock,
-        updateMany: updateWeeklyPlanMock,
-        findUniqueOrThrow: vi.fn().mockImplementation((query) =>
-          Object.keys(query.select).length === 1 ? findPlanIdMock(query) : findSavedWeeklyPlanMock(query)),
+        updateManyAndReturn: updateWeeklyPlanMock,
+        findUniqueOrThrow: findSavedWeeklyPlanMock,
       },
       plannedMeal: {
         deleteMany: deleteMealsMock,
@@ -168,8 +162,7 @@ describe("saveWeeklyPlan", () => {
         { recipeId: secondRecipeId, dayOffset: 2, position: 1, mealSlot: "dinner" as const },
       ],
     };
-    countRecipesMock.mockResolvedValueOnce(2);
-    findRecipesMock.mockResolvedValueOnce([{ id: recipeId }]);
+    findRecipesMock.mockResolvedValueOnce([{ id: recipeId, servings: 4 }, { id: secondRecipeId, servings: null }]);
     createWeeklyPlanMock.mockResolvedValue({ id: planId });
     findSavedWeeklyPlanMock.mockResolvedValue(persistedPlan);
 
@@ -179,15 +172,13 @@ describe("saveWeeklyPlan", () => {
     });
 
     expect(transactionMock).toHaveBeenCalledOnce();
-    expect(countRecipesMock).toHaveBeenCalledWith({
+    expect(findRecipesMock).toHaveBeenCalledExactlyOnceWith({
       where: { userId, id: { in: [recipeId, secondRecipeId] } },
+      select: { id: true, servings: true },
     });
     expect(createWeeklyPlanMock).toHaveBeenCalledWith({
       data: { userId, weekStart: weekStartDate },
       select: { id: true },
-    });
-    expect(deleteMealsMock).toHaveBeenCalledWith({
-      where: { weeklyPlanId: planId },
     });
     expect(createMealsMock).toHaveBeenCalledWith({
       data: input.meals.map((meal) => ({ weeklyPlanId: planId, ...meal })),
@@ -204,13 +195,13 @@ describe("saveWeeklyPlan", () => {
 
     await saveWeeklyPlan(userId, weekStart, { expectedRevision: null, meals: [] });
 
-    expect(countRecipesMock).not.toHaveBeenCalled();
+    expect(findRecipesMock).not.toHaveBeenCalled();
     expect(createMealsMock).not.toHaveBeenCalled();
-    expect(deleteMealsMock).toHaveBeenCalledOnce();
+    expect(deleteMealsMock).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown recipe before replacing the plan", async () => {
-    countRecipesMock.mockResolvedValue(0);
+    findRecipesMock.mockResolvedValue([]);
 
     await expect(
       saveWeeklyPlan(userId, weekStart, {
@@ -224,8 +215,7 @@ describe("saveWeeklyPlan", () => {
   });
 
   it("drops planned servings for a recipe whose serving yield was cleared", async () => {
-    countRecipesMock.mockResolvedValueOnce(2);
-    findRecipesMock.mockResolvedValueOnce([{ id: secondRecipeId }]);
+    findRecipesMock.mockResolvedValueOnce([{ id: recipeId, servings: null }, { id: secondRecipeId, servings: 2 }]);
     createWeeklyPlanMock.mockResolvedValue({ id: planId });
     findSavedWeeklyPlanMock.mockResolvedValue(persistedPlan);
 
@@ -237,10 +227,6 @@ describe("saveWeeklyPlan", () => {
       ],
     });
 
-    expect(findRecipesMock).toHaveBeenCalledWith({
-      where: { userId, id: { in: [recipeId, secondRecipeId] }, servings: { not: null } },
-      select: { id: true },
-    });
     expect(createMealsMock).toHaveBeenCalledWith({
       data: [
         { weeklyPlanId: planId, recipeId, dayOffset: 0, position: 0, plannedServings: null },
@@ -250,7 +236,7 @@ describe("saveWeeklyPlan", () => {
   });
 
   it("translates a foreign-key race to a safe reference error", async () => {
-    countRecipesMock.mockResolvedValue(1);
+    findRecipesMock.mockResolvedValue([{ id: recipeId, servings: null }]);
     createWeeklyPlanMock.mockResolvedValue({ id: planId });
     deleteMealsMock.mockResolvedValue({ count: 0 });
     createMealsMock.mockRejectedValue(
@@ -269,8 +255,7 @@ describe("saveWeeklyPlan", () => {
   });
 
   it("updates an existing week only at the loaded revision", async () => {
-    updateWeeklyPlanMock.mockResolvedValue({ count: 1 });
-    findPlanIdMock.mockResolvedValue({ id: planId });
+    updateWeeklyPlanMock.mockResolvedValue([{ id: planId }]);
     findSavedWeeklyPlanMock.mockResolvedValue({ ...persistedPlan, revision: 4 });
 
     await expect(saveWeeklyPlan(userId, weekStart, { expectedRevision: 3, meals: [] }))
@@ -278,11 +263,13 @@ describe("saveWeeklyPlan", () => {
     expect(updateWeeklyPlanMock).toHaveBeenCalledWith({
       where: { userId, weekStart: weekStartDate, revision: 3 },
       data: { revision: { increment: 1 }, updatedAt: expect.any(Date) },
+      select: { id: true },
     });
+    expect(deleteMealsMock).toHaveBeenCalledWith({ where: { weeklyPlanId: planId } });
   });
 
   it("rejects a stale week before replacing meals", async () => {
-    updateWeeklyPlanMock.mockResolvedValue({ count: 0 });
+    updateWeeklyPlanMock.mockResolvedValue([]);
     await expect(saveWeeklyPlan(userId, weekStart, { expectedRevision: 2, meals: [] }))
       .rejects.toBeInstanceOf(WeeklyPlanRevisionConflictError);
     expect(deleteMealsMock).not.toHaveBeenCalled();

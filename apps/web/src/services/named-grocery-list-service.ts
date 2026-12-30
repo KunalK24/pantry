@@ -42,6 +42,8 @@ const listSelect = {
   },
 } satisfies Prisma.GroceryListSelect;
 
+const latestFirst = [{ updatedAt: "desc" }, { id: "asc" }] satisfies Prisma.GroceryListOrderByWithRelationInput[];
+
 type SelectedGroceryList = Prisma.GroceryListGetPayload<{ select: typeof listSelect }>;
 
 function serializeGroceryList(list: SelectedGroceryList) {
@@ -93,7 +95,7 @@ export class NamedGroceryListRevisionConflictError extends Error {
 export async function listGroceryLists(userId: string) {
   const lists = await prisma.groceryList.findMany({
     where: { userId },
-    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    orderBy: latestFirst,
     select: {
       id: true,
       name: true,
@@ -124,6 +126,16 @@ export async function getGroceryList(userId: string, id: string) {
   return list ? serializeGroceryList(list) : null;
 }
 
+/** The list both apps open first: the one changed last. */
+export async function getLatestGroceryList(userId: string) {
+  const list = await prisma.groceryList.findFirst({
+    where: { userId },
+    orderBy: latestFirst,
+    select: listSelect,
+  });
+  return list ? serializeGroceryList(list) : null;
+}
+
 export async function renameGroceryList(userId: string, id: string, name: string, expectedRevision: number) {
   const changed = await prisma.groceryList.updateMany({
     where: { userId, id, revision: expectedRevision },
@@ -149,61 +161,56 @@ export async function deleteGroceryList(userId: string, id: string) {
   }
 }
 
+type ListRecipe = { recipeId: string; source: string; plannedServings?: number | null };
+
+function hasSameRecipes(left: ListRecipe[], right: ListRecipe[]) {
+  const keys = (recipes: ListRecipe[]) => recipes
+    .map(({ recipeId, source, plannedServings }) => JSON.stringify([recipeId, source, plannedServings ?? null])).sort().join();
+  return keys(left) === keys(right);
+}
+
 export async function saveGroceryList(
   userId: string,
   id: string,
   input: NamedGroceryListSaveInput,
 ) {
   try {
-    return await prisma.$transaction(async (transaction) => {
-      const list = await transaction.groceryList.findFirst({
+    const recipeIds = [...new Set(input.recipes.map(({ recipeId }) => recipeId))];
+    const pantryItemIds = [
+      ...new Set(input.items.flatMap(({ pantryItemId }) => pantryItemId ? [pantryItemId] : [])),
+    ];
+    // Read together before the transaction. A change to the list in between fails the revision check below.
+    const [list, recipeCount, pantryItemCount, weeklyPlanCount] = await Promise.all([
+      prisma.groceryList.findFirst({
         where: { userId, id },
-        select: { id: true, items: { select: {
-          lineKey: true,
-          name: true,
-          baseQuantity: true,
-          baseUnit: true,
-          pantryItemId: true,
-          purchaseInstanceId: true,
-        } } },
-      });
+        select: {
+          id: true,
+          recipes: { select: { recipeId: true, source: true, plannedServings: true } },
+          items: { select: {
+            lineKey: true,
+            name: true,
+            baseQuantity: true,
+            baseUnit: true,
+            pantryItemId: true,
+            purchaseInstanceId: true,
+          } },
+        },
+      }),
+      recipeIds.length > 0 ? prisma.recipe.count({ where: { userId, id: { in: recipeIds } } }) : 0,
+      pantryItemIds.length > 0 ? prisma.pantryItem.count({ where: { userId, id: { in: pantryItemIds } } }) : 0,
+      input.importedWeeklyPlanId
+        ? prisma.weeklyPlan.count({ where: { userId, id: input.importedWeeklyPlanId } }) : 0,
+    ]);
 
-      if (!list) {
-        throw new NamedGroceryListNotFoundError();
-      }
+    if (!list) {
+      throw new NamedGroceryListNotFoundError();
+    }
+    if (recipeCount !== recipeIds.length || pantryItemCount !== pantryItemIds.length ||
+      weeklyPlanCount !== (input.importedWeeklyPlanId ? 1 : 0)) {
+      throw new NamedGroceryListReferenceError();
+    }
 
-      const recipeIds = [...new Set(input.recipes.map(({ recipeId }) => recipeId))];
-      const pantryItemIds = [
-        ...new Set(input.items.flatMap(({ pantryItemId }) => pantryItemId ? [pantryItemId] : [])),
-      ];
-
-      if (recipeIds.length > 0) {
-        const count = await transaction.recipe.count({
-          where: { userId, id: { in: recipeIds } },
-        });
-        if (count !== recipeIds.length) {
-          throw new NamedGroceryListReferenceError();
-        }
-      }
-
-      if (pantryItemIds.length > 0) {
-        const count = await transaction.pantryItem.count({
-          where: { userId, id: { in: pantryItemIds } },
-        });
-        if (count !== pantryItemIds.length) {
-          throw new NamedGroceryListReferenceError();
-        }
-      }
-
-      if (input.importedWeeklyPlanId) {
-        const count = await transaction.weeklyPlan.count({
-          where: { userId, id: input.importedWeeklyPlanId },
-        });
-        if (count !== 1) {
-          throw new NamedGroceryListReferenceError();
-        }
-      }
-
+    return await prisma.$transaction(async (transaction) => {
       const changed = await transaction.groceryList.updateMany({
         where: { id, userId, revision: input.expectedRevision },
         data: { importedWeeklyPlanId: input.importedWeeklyPlanId, revision: { increment: 1 } },
@@ -211,14 +218,17 @@ export async function saveGroceryList(
       if (changed.count !== 1) {
         throw new NamedGroceryListRevisionConflictError();
       }
-      await transaction.groceryListRecipe.deleteMany({ where: { groceryListId: id } });
-      await transaction.groceryItem.deleteMany({ where: { groceryListId: id } });
 
-      if (input.recipes.length > 0) {
-        await transaction.groceryListRecipe.createMany({
-          data: input.recipes.map((recipe) => ({ groceryListId: id, ...recipe })),
-        });
+      // Most saves change only items, so the recipes are left alone unless they changed.
+      if (!hasSameRecipes(list.recipes, input.recipes)) {
+        await transaction.groceryListRecipe.deleteMany({ where: { groceryListId: id } });
+        if (input.recipes.length > 0) {
+          await transaction.groceryListRecipe.createMany({
+            data: input.recipes.map((recipe) => ({ groceryListId: id, ...recipe })),
+          });
+        }
       }
+      await transaction.groceryItem.deleteMany({ where: { groceryListId: id } });
       if (input.items.length > 0) {
         const previous = new Map(list.items.map((item) => [item.lineKey, item]));
         const outdated = list.items.filter(isOutdatedGroceryItem);
@@ -256,22 +266,6 @@ export async function setGroceryItemChecked(
   input: GroceryItemCheckedInput,
 ) {
   return prisma.$transaction(async (transaction) => {
-    const list = await transaction.groceryList.findFirst({
-      where: { userId, id: listId },
-      select: { id: true },
-    });
-    if (!list) {
-      throw new NamedGroceryListNotFoundError();
-    }
-
-    const item = await transaction.groceryItem.findFirst({
-      where: { groceryListId: listId, lineKey },
-      select: { id: true },
-    });
-    if (!item) {
-      throw new NamedGroceryListItemNotFoundError();
-    }
-
     // Ticks on different items don't conflict, so without an expected revision the tick
     // is applied to the latest list and that list is returned for the caller to adopt.
     const changed = await transaction.groceryList.updateMany({
@@ -283,11 +277,20 @@ export async function setGroceryItemChecked(
       data: { revision: { increment: 1 } },
     });
     if (changed.count !== 1) {
-      throw new NamedGroceryListRevisionConflictError();
+      // Only a failed tick needs to find out why.
+      const list = await transaction.groceryList.findFirst({
+        where: { userId, id: listId },
+        select: { items: { where: { lineKey }, select: { id: true } } },
+      });
+      if (!list) {
+        throw new NamedGroceryListNotFoundError();
+      }
+      throw list.items.length > 0 ? new NamedGroceryListRevisionConflictError() : new NamedGroceryListItemNotFoundError();
     }
 
+    // Throwing here also undoes the revision change above.
     const updated = await transaction.groceryItem.updateMany({
-      where: { id: item.id, groceryListId: listId },
+      where: { groceryListId: listId, lineKey },
       data: { checked: input.checked },
     });
     if (updated.count !== 1) {

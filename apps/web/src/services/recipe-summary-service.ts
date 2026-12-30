@@ -2,7 +2,7 @@ import { recipeMealTypes, type RecipeSummary, type RecipeSummaryPage } from "@pa
 
 import { Prisma } from "@/generated/prisma/client";
 import { indexPantry, summarizeRecipeAvailability, type PantryIndex } from "@/lib/grocery-list";
-import { takePage } from "@/lib/page-cursor";
+import { decodePageCursor, encodePageCursor, InvalidPageCursorError, takePage } from "@/lib/page-cursor";
 import { prisma } from "@/lib/prisma";
 import { escapeLikePattern } from "@/lib/search-text";
 import type { RecipeSummaryQuery } from "@/schemas/list-page";
@@ -52,15 +52,24 @@ function recipeFilter(userId: string, { q, mealType, favorite, shared }: RecipeS
 // Newest first, then by ID so recipes saved in the same moment keep one order.
 const pageKey = (recipe: { id: string; updatedAt: Date }) => [-recipe.updatedAt.getTime(), recipe.id];
 
+/** Recipes that come after the last one on the previous page. */
+function afterCursor(cursor: string): Prisma.RecipeWhereInput {
+  const [time, id] = decodePageCursor(cursor, [0, ""]);
+  const updatedAt = new Date(-Number(time));
+  if (Number.isNaN(updatedAt.getTime())) {
+    throw new InvalidPageCursorError();
+  }
+  return { OR: [{ updatedAt: { lt: updatedAt } }, { updatedAt, id: { gt: String(id) } }] };
+}
+
 /** Recipe cards with pantry availability. Without a limit, returns every match. */
 export async function listRecipeSummaries(userId: string, query: RecipeSummaryQuery): Promise<RecipeSummaryPage> {
   const where = recipeFilter(userId, query);
-  const pantryRequest = listPantryItems(userId).then(indexPantry);
 
   if (query.ready || !query.limit) {
     // Availability depends on every ingredient, so "ready" cannot be filtered in the database.
     const [pantry, rows] = await Promise.all([
-      pantryRequest,
+      listPantryItems(userId).then(indexPantry),
       prisma.recipe.findMany({ where, select: listedRecipeSelect }),
     ]);
     const matches = rows.map((row) => ({
@@ -72,22 +81,22 @@ export async function listRecipeSummaries(userId: string, query: RecipeSummaryQu
     return { recipes: page.rows.map(({ summary }) => summary), nextCursor: page.nextCursor, total: matches.length };
   }
 
-  const matches = await prisma.recipe.findMany({ where, select: { id: true, updatedAt: true } });
-  const page = takePage(matches, pageKey, query);
-  const [pantry, rows] = await Promise.all([
-    pantryRequest,
+  const after = query.cursor ? afterCursor(query.cursor) : null;
+  const [pantry, total, rows] = await Promise.all([
+    listPantryItems(userId).then(indexPantry),
+    prisma.recipe.count({ where }),
     prisma.recipe.findMany({
-      where: { userId, id: { in: page.rows.map(({ id }) => id) } },
+      where: after ? { AND: [where, after] } : where,
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      // One more than the page holds shows whether another page follows.
+      take: query.limit + 1,
       select: listedRecipeSelect,
     }),
   ]);
-  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const page = rows.slice(0, query.limit);
   return {
-    recipes: page.rows.flatMap(({ id }) => {
-      const row = rowById.get(id);
-      return row ? [summarizeRecipe(serializeListedRecipe(row), pantry)] : [];
-    }),
-    nextCursor: page.nextCursor,
-    total: matches.length,
+    recipes: page.map((row) => summarizeRecipe(serializeListedRecipe(row), pantry)),
+    nextCursor: rows.length > page.length ? encodePageCursor(pageKey(page[page.length - 1])) : null,
+    total,
   };
 }

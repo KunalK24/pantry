@@ -123,10 +123,10 @@ function locationRank(location: string | null) {
 
 /** One page of the pantry, grouped by location, with counts for the whole pantry. */
 export async function listPantryPage(userId: string, query: PantryPageQuery): Promise<PantryPage> {
-  // The small sort fields of every item give the order and the counts in one read.
+  // Every item is needed for the order and the counts, so the page comes from the same read.
   const rows = await prisma.pantryItem.findMany({
     where: { userId },
-    select: { id: true, name: true, brand: true, normalizedName: true, location: true, expiresOn: true },
+    select: pantryItemPublicSelect,
   });
   const lastSoonDate = addCalendarDays(query.today, EXPIRING_DAYS);
   const expiryOf = (expiresOn: Date | null) => {
@@ -157,16 +157,8 @@ export async function listPantryPage(userId: string, query: PantryPageQuery): Pr
   }
   const page = takePage(matches, (row) =>
     [locationRank(row.location), row.location ?? "", row.normalizedName, row.id], query);
-  const items = await prisma.pantryItem.findMany({
-    where: { userId, id: { in: page.rows.map(({ id }) => id) } },
-    select: pantryItemPublicSelect,
-  });
-  const itemById = new Map(items.map((item) => [item.id, item]));
   return {
-    items: page.rows.flatMap(({ id }) => {
-      const item = itemById.get(id);
-      return item ? [{ ...serializePantryItem(item), updatedAt: item.updatedAt.toISOString() }] : [];
-    }),
+    items: page.rows.map((item) => ({ ...serializePantryItem(item), updatedAt: item.updatedAt.toISOString() })),
     nextCursor: page.nextCursor,
     counts,
     matchesByLocation,

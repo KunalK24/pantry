@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   findList: vi.fn(),
-  findItem: vi.fn(),
   updateList: vi.fn(),
   updateItem: vi.fn(),
   findSavedList: vi.fn(),
@@ -27,10 +26,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.transaction.mockImplementation(async (operation) => operation({
     groceryList: { findFirst: mocks.findList, updateMany: mocks.updateList, findUniqueOrThrow: mocks.findSavedList },
-    groceryItem: { findFirst: mocks.findItem, updateMany: mocks.updateItem },
+    groceryItem: { updateMany: mocks.updateItem },
   }));
-  mocks.findList.mockResolvedValue({ id: listId });
-  mocks.findItem.mockResolvedValue({ id: "item-1" });
+  mocks.findList.mockResolvedValue({ items: [{ id: "item-1" }] });
   mocks.updateList.mockResolvedValue({ count: 1 });
   mocks.updateItem.mockResolvedValue({ count: 1 });
 });
@@ -41,18 +39,13 @@ describe("setGroceryItemChecked", () => {
       checked: true,
       expectedRevision: 3,
     })).resolves.toEqual({ lineKey, checked: true, revision: 4 });
-    expect(mocks.findList).toHaveBeenCalledWith({
-      where: { userId: "user-1", id: listId }, select: { id: true },
-    });
-    expect(mocks.findItem).toHaveBeenCalledWith({
-      where: { groceryListId: listId, lineKey }, select: { id: true },
-    });
+    expect(mocks.findList).not.toHaveBeenCalled();
     expect(mocks.updateList).toHaveBeenCalledWith({
       where: { id: listId, userId: "user-1", revision: 3 },
       data: { revision: { increment: 1 } },
     });
     expect(mocks.updateItem).toHaveBeenCalledWith({
-      where: { id: "item-1", groceryListId: listId }, data: { checked: true },
+      where: { groceryListId: listId, lineKey }, data: { checked: true },
     });
   });
 
@@ -75,27 +68,31 @@ describe("setGroceryItemChecked", () => {
       data: { revision: { increment: 1 } },
     });
     expect(mocks.updateItem).toHaveBeenCalledWith({
-      where: { id: "item-1", groceryListId: listId }, data: { checked: true },
+      where: { groceryListId: listId, lineKey }, data: { checked: true },
     });
     expect(result).toMatchObject({ lineKey, checked: true, revision: 9 });
     expect(result.list?.items.map((item) => [item.name, item.checked])).toEqual([["Rice", true], ["Milk", true]]);
   });
 
   it("does not touch another user's list", async () => {
+    mocks.updateList.mockResolvedValue({ count: 0 });
     mocks.findList.mockResolvedValue(null);
     await expect(setGroceryItemChecked("user-2", listId, lineKey, {
       checked: true, expectedRevision: 0,
     })).rejects.toBeInstanceOf(NamedGroceryListNotFoundError);
-    expect(mocks.findItem).not.toHaveBeenCalled();
-    expect(mocks.updateList).not.toHaveBeenCalled();
+    expect(mocks.updateList).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: listId, userId: "user-2", revision: 0 },
+    }));
+    expect(mocks.updateItem).not.toHaveBeenCalled();
   });
 
   it("rejects a line not saved on this list", async () => {
-    mocks.findItem.mockResolvedValue(null);
+    mocks.updateList.mockResolvedValue({ count: 0 });
+    mocks.findList.mockResolvedValue({ items: [] });
     await expect(setGroceryItemChecked("user-1", listId, "custom:unsaved", {
       checked: true, expectedRevision: 0,
     })).rejects.toBeInstanceOf(NamedGroceryListItemNotFoundError);
-    expect(mocks.updateList).not.toHaveBeenCalled();
+    expect(mocks.updateItem).not.toHaveBeenCalled();
   });
 
   it("rejects stale revisions without changing the item", async () => {
@@ -106,7 +103,7 @@ describe("setGroceryItemChecked", () => {
     expect(mocks.updateItem).not.toHaveBeenCalled();
   });
 
-  it("fails the transaction when the item was replaced concurrently", async () => {
+  it("fails the transaction, undoing the new revision, when the line is not on the list", async () => {
     mocks.updateItem.mockResolvedValue({ count: 0 });
     await expect(setGroceryItemChecked("user-1", listId, lineKey, {
       checked: true, expectedRevision: 0,

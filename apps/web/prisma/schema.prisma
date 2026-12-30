@@ -4,8 +4,10 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Reads a record and its relations in one trip to the database instead of one per relation.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

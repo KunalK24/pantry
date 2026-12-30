@@ -122,6 +122,8 @@ export async function createFriendInvite(userId: string): Promise<FriendInviteLi
 
 async function findOpenInvite(token: string) {
   const invite = await prisma.friendInvite.findFirst({
+    // A join would send the photo as JSON text, which is larger than the photo itself.
+    relationLoadStrategy: "query",
     where: { tokenHash: hashInviteToken(token), usedAt: null, expiresAt: { gt: new Date() } },
     select: { id: true, inviter: { select: { ...friendSelect, photo: { select: { updatedAt: true, data: true } } } } },
   });

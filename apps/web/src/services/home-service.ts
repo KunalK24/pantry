@@ -8,7 +8,7 @@ import { isMealSlot } from "@/lib/meal-slots";
 import { buildGroceryListPreview, GroceryListPreviewLimitError, GroceryListPreviewReferenceError } from "@/services/grocery-list-preview-service";
 import { listFriendDates } from "@/services/friend-service";
 import { listUnsavedFriendRecipes } from "@/services/shared-recipe-service";
-import { getGroceryList, listGroceryLists } from "@/services/named-grocery-list-service";
+import { getLatestGroceryList } from "@/services/named-grocery-list-service";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
 import { summarizeRecipe } from "@/services/recipe-summary-service";
@@ -22,13 +22,7 @@ const MAX_FRIEND_RECOMMENDATIONS = 2;
 const MAX_NEW_FROM_FRIENDS = 4;
 const NEW_FROM_FRIENDS_MS = 7 * 24 * 60 * 60 * 1000;
 
-type SavedGroceryList = NonNullable<Awaited<ReturnType<typeof getGroceryList>>>;
-
-/** The list both apps open first: the one changed last. */
-async function getLatestGroceryList(userId: string) {
-  const [latest] = await listGroceryLists(userId);
-  return latest ? getGroceryList(userId, latest.id) : null;
-}
+type SavedGroceryList = NonNullable<Awaited<ReturnType<typeof getLatestGroceryList>>>;
 
 function summarizeGroceryList(
   list: SavedGroceryList,

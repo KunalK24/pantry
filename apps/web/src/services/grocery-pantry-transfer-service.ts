@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { Prisma } from "@/generated/prisma/client";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
@@ -30,37 +28,46 @@ export async function startGroceryShoppingCycle(userId: string, listId: string, 
 
 export async function transferGroceryItemsToPantry(userId: string, listId: string, input: GroceryTransferInput) {
   const transferred = await prisma.$transaction(async (transaction) => {
+    const instances = input.items.map((item) => item.purchaseInstanceId);
     const list = await transaction.groceryList.findFirst({
       where: { id: listId, userId },
-      select: { id: true, revision: true, shoppingCycle: true },
+      select: {
+        revision: true,
+        shoppingCycle: true,
+        items: {
+          where: { lineKey: { in: input.items.map((item) => item.lineKey) } },
+          select: { lineKey: true, name: true, purchaseInstanceId: true, checked: true, dismissed: true },
+        },
+        pantryTransfers: {
+          where: { shoppingCycle: input.shoppingCycle, purchaseInstanceId: { in: instances } },
+          select: { id: true },
+        },
+      },
     });
     if (!list) {throw new NamedGroceryListNotFoundError();}
     if (list.shoppingCycle !== input.shoppingCycle) {throw new GroceryTransferCycleConflictError();}
     if (list.revision !== input.expectedRevision) {throw new NamedGroceryListRevisionConflictError();}
 
-    const lines = await transaction.groceryItem.findMany({
-      where: { groceryListId: listId, lineKey: { in: input.items.map((item) => item.lineKey) } },
-    });
-    const byKey = new Map(lines.map((line) => [line.lineKey, line]));
-    if (lines.length !== input.items.length) {throw new GroceryTransferReferenceError();}
-    const instances = input.items.map((item) => item.purchaseInstanceId);
-    const already = await transaction.groceryPantryTransfer.count({
-      where: { groceryListId: listId, shoppingCycle: input.shoppingCycle, purchaseInstanceId: { in: instances } },
-    });
-    if (already > 0) {throw new GroceryTransferAlreadyDoneError();}
+    const byKey = new Map(list.items.map((line) => [line.lineKey, line]));
+    if (list.items.length !== input.items.length) {throw new GroceryTransferReferenceError();}
+    if (list.pantryTransfers.length > 0) {throw new GroceryTransferAlreadyDoneError();}
 
-    const results: Array<{ lineKey: string; purchaseInstanceId: string; pantryItemId: string }> = [];
+    const targetIds = input.items.flatMap((item) => item.action === "merge" && item.pantryItemId ? [item.pantryItemId] : []);
+    const targets = targetIds.length > 0
+      ? await transaction.pantryItem.findMany({ where: { id: { in: targetIds }, userId } }) : [];
+    const targetById = new Map(targets.map((target) => [target.id, target]));
+
+    const mergedQuantities = new Map<string, string>();
+    const newItems: Prisma.PantryItemCreateManyInput[] = [];
+    const mergedIds = new Map<string, string>();
     for (const item of input.items) {
       const line = byKey.get(item.lineKey);
       if (!line || line.purchaseInstanceId !== item.purchaseInstanceId || !line.checked || line.dismissed) {
         throw new GroceryTransferReferenceError();
       }
       if (!isPositiveIngredientQuantity(item.quantity)) {throw new GroceryTransferInvalidError("Invalid quantity");}
-      let pantryItemId: string;
       if (item.action === "merge") {
-        const target = await transaction.pantryItem.findFirst({
-          where: { id: item.pantryItemId, userId },
-        });
+        const target = targetById.get(item.pantryItemId ?? "");
         if (!target) {throw new GroceryTransferReferenceError();}
         const sourceName = identifyIngredient(line.name, item.unit).normalizedName;
         const targetName = identifyIngredient(target.name, target.unit).normalizedName;
@@ -69,39 +76,48 @@ export async function transferGroceryItemsToPantry(userId: string, listId: strin
           target.packageQuantity || target.packageUnit) {
           throw new GroceryTransferInvalidError("Pantry item is not a compatible lot");
         }
-        const combined = combineCompatibleIngredientQuantities(target.quantity, target.unit, item.quantity, item.unit);
+        // Two lines can go into one pantry item, so each adds to what the last one made.
+        const combined = combineCompatibleIngredientQuantities(
+          mergedQuantities.get(target.id) ?? target.quantity, target.unit, item.quantity, item.unit,
+        );
         if (!combined) {throw new GroceryTransferInvalidError("Pantry quantities cannot be combined");}
-        await transaction.pantryItem.update({ where: { id: target.id }, data: { quantity: combined } });
-        pantryItemId = target.id;
+        mergedQuantities.set(target.id, combined);
+        mergedIds.set(item.lineKey, target.id);
       } else {
         const parsed = parseIngredientDetails(line.name, { quantity: item.quantity, unit: item.unit });
-        const created = await transaction.pantryItem.create({
-          data: {
-            userId,
-            name: titleCaseIngredientName(line.name),
-            normalizedName: parsed.normalizedName,
-            quantity: item.quantity,
-            unit: item.unit || null,
-            brand: parsed.brand,
-            modifiers: parsed.modifiers,
-            packageQuantity: parsed.packageQuantity,
-            packageUnit: parsed.packageUnit,
-            location: item.location,
-            expiresOn: item.expiresOn ? new Date(`${item.expiresOn}T00:00:00.000Z`) : null,
-          },
-          select: { id: true },
+        newItems.push({
+          userId,
+          name: titleCaseIngredientName(line.name),
+          normalizedName: parsed.normalizedName,
+          quantity: item.quantity,
+          unit: item.unit || null,
+          brand: parsed.brand,
+          modifiers: parsed.modifiers,
+          packageQuantity: parsed.packageQuantity,
+          packageUnit: parsed.packageUnit,
+          location: item.location,
+          expiresOn: item.expiresOn ? new Date(`${item.expiresOn}T00:00:00.000Z`) : null,
         });
-        pantryItemId = created.id;
       }
-      await transaction.groceryPantryTransfer.create({
-        data: {
-          id: randomUUID(), groceryListId: listId, shoppingCycle: input.shoppingCycle,
-          purchaseInstanceId: item.purchaseInstanceId, lineKey: item.lineKey,
-          pantryItemId, quantity: item.quantity, unit: item.unit,
-        },
-      });
-      results.push({ lineKey: item.lineKey, purchaseInstanceId: item.purchaseInstanceId, pantryItemId });
     }
+
+    for (const [id, quantity] of mergedQuantities) {
+      await transaction.pantryItem.update({ where: { id }, data: { quantity }, select: { id: true } });
+    }
+    // The new rows come back in the order they were given.
+    const created = newItems.length > 0
+      ? await transaction.pantryItem.createManyAndReturn({ data: newItems, select: { id: true } }) : [];
+    const createdIds = created.map(({ id }) => id).values();
+    const results = input.items.map(({ lineKey, purchaseInstanceId }) => {
+      const pantryItemId = mergedIds.get(lineKey) ?? createdIds.next().value;
+      if (!pantryItemId) {throw new Error("A pantry item was not created");}
+      return { lineKey, purchaseInstanceId, pantryItemId };
+    });
+    await transaction.groceryPantryTransfer.createMany({
+      data: input.items.map(({ quantity, unit }, index) => ({
+        ...results[index], groceryListId: listId, shoppingCycle: input.shoppingCycle, quantity, unit,
+      })),
+    });
 
     const changed = await transaction.groceryList.updateMany({
       where: { id: listId, userId, revision: input.expectedRevision, shoppingCycle: input.shoppingCycle },
@@ -112,11 +128,10 @@ export async function transferGroceryItemsToPantry(userId: string, listId: strin
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   // Full pantry items, so clients can check them like any other pantry response.
-  const pantryItems = await getPantryItemsByIds(userId, [...new Set(transferred.map((entry) => entry.pantryItemId))]);
-  return {
-    list: await getGroceryList(userId, listId),
-    pantryItems,
-    transferred,
-  };
+  const [list, pantryItems] = await Promise.all([
+    getGroceryList(userId, listId),
+    getPantryItemsByIds(userId, [...new Set(transferred.map((entry) => entry.pantryItemId))]),
+  ]);
+  return { list, pantryItems, transferred };
 }
 

@@ -27,6 +27,10 @@ The server does every calculation that both apps show, so they always agree:
 
 The pantry is read and indexed once per request, then each recipe is compared against that index.
 
+## Keeping database trips low
+
+Each statement is a round trip to the database, which costs far more than the query itself. Prisma's `relationJoins` preview feature reads a record with its relations in one statement. Reads that do not depend on each other run together, and saves check what they refer to before opening a transaction, then write rows in batches. Queries that load photo bytes through a relation use `relationLoadStrategy: "query"`, since a join would send them as JSON text.
+
 ## Lists load in pages
 
 Recipes (`GET /api/recipes?view=summary`) and pantry items (`GET /api/pantry-items?view=page`) are filtered on the server and returned a page at a time, with a cursor for the next page. Calling either without `view` still returns everything, for older mobile builds.

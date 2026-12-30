@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), repeated: vi.fn(), recipe: vi.fn(), plannedCount: vi.fn(), cookedCount: vi.fn(),
-  createCooked: vi.fn(), deleteCooked: vi.fn(), pantryItems: vi.fn(), pantryItem: vi.fn(),
+  createCooked: vi.fn(), deleteCooked: vi.fn(), pantryItems: vi.fn(),
   updatePantry: vi.fn(), deletePantry: vi.fn(), createPantry: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: {
   $transaction: mocks.transaction,
+  recipe: { findFirst: mocks.recipe },
   cookedMeal: { findFirst: mocks.repeated },
 } }));
 
@@ -37,12 +38,11 @@ const input = { id, recipeId, servings: 4, plannedMeal: null, items: [useRice] }
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.transaction.mockImplementation(async (callback) => callback({
-    recipe: { findFirst: mocks.recipe },
     plannedMeal: { count: mocks.plannedCount },
     cookedMeal: { findFirst: mocks.repeated, count: mocks.cookedCount, create: mocks.createCooked, delete: mocks.deleteCooked },
     pantryItem: {
-      findMany: mocks.pantryItems, findFirst: mocks.pantryItem,
-      update: mocks.updatePantry, delete: mocks.deletePantry, create: mocks.createPantry,
+      findMany: mocks.pantryItems,
+      update: mocks.updatePantry, deleteMany: mocks.deletePantry, createMany: mocks.createPantry,
     },
   }));
   mocks.recipe.mockResolvedValue({ id: recipeId });
@@ -65,7 +65,7 @@ describe("recordCookedMeal", () => {
   it("removes items that are used up", async () => {
     await recordCookedMeal(userId, { ...input, items: [{ ...useRice, quantity: "0" }] });
 
-    expect(mocks.deletePantry).toHaveBeenCalledWith({ where: { id: rice.id, userId } });
+    expect(mocks.deletePantry).toHaveBeenCalledWith({ where: { id: { in: [rice.id] }, userId } });
     expect(mocks.createCooked.mock.calls[0][0].data.changes[0].after).toBeNull();
   });
 
@@ -79,9 +79,10 @@ describe("recordCookedMeal", () => {
 
   it("returns the winner when the same request runs twice at once", async () => {
     mocks.transaction.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("Duplicate", { code: "P2002", clientVersion: "7" }));
-    mocks.repeated.mockResolvedValue({ id });
+    mocks.repeated.mockResolvedValueOnce(null).mockResolvedValueOnce({ id });
 
     await expect(recordCookedMeal(userId, input)).resolves.toEqual({ id });
+    expect(mocks.transaction).toHaveBeenCalledOnce();
   });
 
   it("rejects amounts that changed, grew, or belong to someone else", async () => {
@@ -117,17 +118,17 @@ describe("undoCookedMeal", () => {
   it("restores amounts and brings back removed items", async () => {
     const eggs = { ...before, id: "eggs", name: "Eggs", quantity: "2", unit: null };
     mocks.repeated.mockResolvedValue({ changes: [{ before, after: { quantity: "700", unit: "g" } }, { before: eggs, after: null }] });
-    mocks.pantryItem.mockResolvedValueOnce({ ...rice, quantity: "700", unit: "g" }).mockResolvedValueOnce(null);
+    mocks.pantryItems.mockResolvedValue([{ ...rice, quantity: "700", unit: "g" }]);
 
     await expect(undoCookedMeal(userId, id)).resolves.toEqual({ unrestoredNames: [] });
     expect(mocks.updatePantry).toHaveBeenCalledWith({ where: { id: rice.id, userId }, data: { quantity: "1", unit: "kg" } });
-    expect(mocks.createPantry.mock.calls[0][0].data).toMatchObject({ id: "eggs", userId, quantity: "2", expiresOn: rice.expiresOn });
+    expect(mocks.createPantry.mock.calls[0][0].data).toMatchObject([{ id: "eggs", userId, quantity: "2", expiresOn: rice.expiresOn }]);
     expect(mocks.deleteCooked).toHaveBeenCalledWith({ where: { id, userId } });
   });
 
   it("names items it could not restore", async () => {
     mocks.repeated.mockResolvedValue({ changes: [{ before, after: { quantity: "700", unit: "g" } }] });
-    mocks.pantryItem.mockResolvedValue(null);
+    mocks.pantryItems.mockResolvedValue([]);
 
     await expect(undoCookedMeal(userId, id)).resolves.toEqual({ unrestoredNames: ["Rice"] });
     expect(mocks.createPantry).not.toHaveBeenCalled();
