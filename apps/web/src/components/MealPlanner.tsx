@@ -1,11 +1,12 @@
 "use client";
 
+import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache, peekClientCache, rememberClientCache } from "@/lib/client-cache";
 
 import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import MealRecipeDialog from "@/components/MealRecipeDialog";
 import MealSlotChoice from "@/components/MealSlotChoice";
@@ -20,7 +21,8 @@ import {
   resolveWeekStart,
   shiftWeek,
 } from "@/lib/week";
-import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
+import { useAutosave } from "@/hooks/useAutosave";
+import type { SaveFailure } from "@/lib/autosave";
 
 type WeeklyPlanMeal = {
   id: string;
@@ -147,6 +149,26 @@ function toPlanInput(
   });
 }
 
+const SAVE_MESSAGES: Partial<Record<string, string>> = {
+  offline: "Can’t reach Pantry right now. Your changes are kept here and will save automatically.",
+  conflict: "This week changed elsewhere, so your last change was not saved. Load the latest plan to keep planning.",
+  rejected: "Could not save your last change. It’s still here, so you can try again.",
+};
+
+class PlanSaveError extends Error {
+  constructor(readonly status: number) {
+    super("Unable to save weekly plan");
+  }
+}
+
+function classifySaveError(error: unknown): SaveFailure {
+  if (!(error instanceof PlanSaveError)) {
+    // The browser reports a failed connection as a TypeError.
+    return error instanceof TypeError ? "offline" : "rejected";
+  }
+  return error.status === 409 ? "conflict" : error.status >= 500 ? "offline" : "rejected";
+}
+
 export default function MealPlanner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -168,11 +190,8 @@ export default function MealPlanner() {
   const [servingsInputs, setServingsInputs] = useState<Record<string, string>>({});
   const [planLoadState, setPlanLoadState] = useState<PlanLoadState>(() => cachedPlan ? "ready" : "loading");
   const [loadedWeek, setLoadedWeek] = useState<string | null>(() => cachedPlan ? weekStart : null);
-  const [planRevision, setPlanRevision] = useState<number | null>(() => cachedPlan?.plan?.revision ?? null);
   const [planRequestNumber, setPlanRequestNumber] = useState(0);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [servingsError, setServingsError] = useState(false);
   const [placementNotice, setPlacementNotice] = useState<string | null>(null);
   const [pickerTarget, setPickerTarget] = useState<{
     dayOffset: number;
@@ -186,10 +205,45 @@ export default function MealPlanner() {
   const recipesRef = useRef<RecipeSummary[]>(cachedRecipes ?? []);
   const recipesReadyRef = useRef(Boolean(cachedRecipes));
   const planReadyRef = useRef(Boolean(cachedPlan));
-  const dirtyRef = useRef(false);
+  // Saves outlive the render that started them, so they read the latest plan here.
+  const planRef = useRef({ week: weekStart, meals: draftMeals, revision: cachedPlan?.plan?.revision ?? null });
   const hasInvalidServings = draftMeals.some((meal) =>
     !validServingsInput(servingsInputs[meal.key] ?? String(meal.plannedServings ?? "")),
   );
+
+  const recipeById = useMemo(
+    () => new Map(recipes.map((recipe) => [recipe.id, recipe])),
+    [recipes],
+  );
+
+  const autosave = useAutosave(async () => {
+    const { week, meals, revision } = planRef.current;
+    const response = await clientFetch(`/api/weekly-plans/${week}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ meals: toPlanInput(meals, recipeById), expectedRevision: revision }),
+    });
+    const payload: unknown = await response.json().catch(() => null);
+    if (!response.ok || !isWeeklyPlanResponse(payload) || !payload.plan) {
+      throw new PlanSaveError(response.status);
+    }
+    rememberClientCache(`/api/weekly-plans/${week}`, payload);
+    // Saving gives meals new ids. Keeping the ones on screen leaves an open meal open.
+    if (planRef.current.week === week) {
+      planRef.current.revision = payload.plan.revision;
+    }
+  }, classifySaveError);
+
+  /** Shows a change at once. It saves itself in a moment. */
+  function changeMeals(meals: PlannerDraftMeal[]) {
+    planRef.current.meals = meals;
+    setDraftMeals(meals);
+    setServingsError(false);
+    setPlacementNotice(null);
+    // Home must not show the plan from before this change.
+    invalidateClientCache(["/api/weekly-plans", "/api/home"]);
+    autosave.markChanged();
+  }
 
   useEffect(() => {
     const header = document.querySelector<HTMLElement>("[data-signed-in-header]");
@@ -241,17 +295,9 @@ export default function MealPlanner() {
         if (planReadyRef.current) {
           const recipeIds = new Set(payload.recipes.map((recipe) => recipe.id));
 
-          setDraftMeals((current) => {
-            const available = current.filter((meal) =>
-              recipeIds.has(meal.recipeId),
-            );
-
-            if (available.length !== current.length) {
-              dirtyRef.current = true;
-    setDirty(true);
-            }
-            return available;
-          });
+          // Deleting a recipe already took its meals off the saved plan.
+          planRef.current.meals = planRef.current.meals.filter((meal) => recipeIds.has(meal.recipeId));
+          setDraftMeals(planRef.current.meals);
         }
       })
       .catch((error: unknown) => {
@@ -264,6 +310,10 @@ export default function MealPlanner() {
 
     return () => controller.abort();
   }, [recipeRequestNumber]);
+
+  const hasUnsavedMeals = useEffectEvent(() => autosave.hasUnsaved());
+  const discardUnsavedMeals = useEffectEvent(() => autosave.discard());
+  const sendUnsavedMeals = useEffectEvent(() => void autosave.flush());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -284,19 +334,20 @@ export default function MealPlanner() {
           ? loadedMeals.filter((meal) => recipeIds.has(meal.recipeId))
           : loadedMeals;
 
-        if (dirtyRef.current) {
-          return;
-        }
         planReadyRef.current = true;
-        setDraftMeals(availableMeals);
-        setServingsInputs({});
-        setPlanRevision(payload.plan?.revision ?? null);
-        dirtyRef.current = availableMeals.length !== loadedMeals.length;
-        setDirty(dirtyRef.current);
-        setSaveError(null);
-        setPickerTarget(null);
         setLoadedWeek(weekStart);
         setPlanLoadState("ready");
+        if (hasUnsavedMeals()) {
+          if (planRef.current.week === weekStart) {
+            return;
+          }
+          discardUnsavedMeals();
+        }
+        planRef.current = { week: weekStart, meals: availableMeals, revision: payload.plan?.revision ?? null };
+        setDraftMeals(availableMeals);
+        setServingsInputs({});
+        setServingsError(false);
+        setPickerTarget(null);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -307,87 +358,38 @@ export default function MealPlanner() {
         setPlanLoadState("error");
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      // The browser's own back button can change the week without going through navigateToWeek.
+      sendUnsavedMeals();
+    };
   }, [planRequestNumber, weekStart]);
 
-  useUnsavedChangesWarning(dirty);
-
-  const recipeById = useMemo(
-    () => new Map(recipes.map((recipe) => [recipe.id, recipe])),
-    [recipes],
-  );
   const quickRecipe = requestedRecipeId ? recipeById.get(requestedRecipeId) : null;
 
   function clearQuickRecipe() {
     router.replace(`/meal-planner?week=${weekStart}${guideQuery}`);
   }
 
-  const savePlan = useCallback(async () => {
-    if (planLoadState !== "ready" || loadedWeek !== weekStart || saving) {
-      return false;
-    }
-
-    if (draftMeals.length > MAX_MEALS_PER_WEEK) {
-      setSaveError("A weekly plan can have at most 70 meals.");
-      return false;
-    }
-    if (hasInvalidServings) {
-      setSaveError("Enter 1 to 10,000 planned servings, or leave the field empty for one recipe batch.");
-      return false;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-
-    try {
-      const response = await clientFetch(`/api/weekly-plans/${weekStart}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ meals: toPlanInput(draftMeals, recipeById), expectedRevision: planRevision }),
-      });
-      const payload: unknown = await response.json().catch(() => null);
-
-      if (response.status === 409) {
-        setSaveError("This plan changed elsewhere. Reload the week before saving.");
-        return false;
-      }
-      if (!response.ok || !isWeeklyPlanResponse(payload) || !payload.plan) {
-        throw new Error("Unable to save weekly plan");
-      }
-
-      rememberClientCache(`/api/weekly-plans/${weekStart}`, payload);
-      setDraftMeals(toDraftMeals(payload.plan));
-      setServingsInputs({});
-      setPlanRevision(payload.plan.revision);
-      dirtyRef.current = false;
-    setDirty(false);
-      return true;
-    } catch {
-      setSaveError("Unable to save plan. Your changes are still here.");
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [draftMeals, hasInvalidServings, loadedWeek, planLoadState, planRevision, recipeById, saving, weekStart]);
-
-  function navigateToWeek(nextWeek: string) {
+  async function navigateToWeek(nextWeek: string) {
     if (nextWeek === weekStart) {
       return;
     }
 
-    if (dirty && !window.confirm("Discard unsaved changes and change weeks?")) {
-      return;
+    if (!(await autosave.flush())) {
+      if (!window.confirm("Your last changes could not be saved. Discard them and change weeks?")) {
+        return;
+      }
+      autosave.discard();
     }
 
     planReadyRef.current = false;
     setPlanLoadState("loading");
     setLoadedWeek(null);
-    setPlanRevision(null);
     setDraftMeals([]);
     setServingsInputs({});
-    dirtyRef.current = false;
-    setDirty(false);
-    setSaveError(null);
+    setServingsError(false);
+    setPlacementNotice(null);
     setPickerTarget(null);
     setDuplicateTarget(null);
     router.push(`/meal-planner?week=${nextWeek}${requestedRecipeId ? `&recipeId=${encodeURIComponent(requestedRecipeId)}` : ""}${guideQuery}`);
@@ -396,14 +398,13 @@ export default function MealPlanner() {
   function addMeal(recipeId: string) {
     if (
       pickerTarget === null ||
-      saving ||
       draftMeals.length >= MAX_MEALS_PER_WEEK
     ) {
       return;
     }
 
-    setDraftMeals((current) => [
-      ...current,
+    changeMeals([
+      ...planRef.current.meals,
       {
         key: crypto.randomUUID(),
         recipeId,
@@ -412,50 +413,33 @@ export default function MealPlanner() {
         plannedServings: null,
       },
     ]);
-    dirtyRef.current = true;
-    setDirty(true);
-    setSaveError(null);
     setPickerTarget(null);
   }
 
   function placeQuickRecipe(dayOffset: number) {
-    if (!quickRecipe || saving || planLoadState !== "ready" || loadedWeek !== weekStart || draftMeals.length >= MAX_MEALS_PER_WEEK) {
+    if (!quickRecipe || planLoadState !== "ready" || loadedWeek !== weekStart || draftMeals.length >= MAX_MEALS_PER_WEEK) {
       return;
     }
-    setDraftMeals((current) => [...current, {
+    changeMeals([...planRef.current.meals, {
       key: crypto.randomUUID(), recipeId: quickRecipe.id, dayOffset, mealSlot: quickMealSlot, plannedServings: null,
     }]);
-    dirtyRef.current = true;
-    setDirty(true);
-    setSaveError(null);
-    setPlacementNotice(`${quickRecipe.name} added to ${mealSlotLabel(quickMealSlot)} on ${dayFormatter.format(weekDates[dayOffset])}. Save your plan to keep it.`);
+    setPlacementNotice(`${quickRecipe.name} added to ${mealSlotLabel(quickMealSlot)} on ${dayFormatter.format(weekDates[dayOffset])}.`);
     clearQuickRecipe();
   }
 
   function assignMealSlot(key: string, mealSlot: MealSlot) {
-    if (saving) {
-      return;
-    }
-
-    setDraftMeals((current) => current.map((meal) =>
+    changeMeals(planRef.current.meals.map((meal) =>
       meal.key === key ? { ...meal, mealSlot } : meal,
     ));
-    dirtyRef.current = true;
-    setDirty(true);
-    setSaveError(null);
   }
 
   function changePlannedServings(key: string, rawValue: string) {
-    if (saving) {return;}
     setServingsInputs((current) => ({ ...current, [key]: rawValue }));
     if (!validServingsInput(rawValue)) {return;}
     const plannedServings = rawValue === "" ? null : Number(rawValue);
-    setDraftMeals((current) => current.map((meal) =>
+    changeMeals(planRef.current.meals.map((meal) =>
       meal.key === key ? { ...meal, plannedServings } : meal,
     ));
-    dirtyRef.current = true;
-    setDirty(true);
-    setSaveError(null);
   }
 
   /** Breakfast first, with meals that have no meal type last. */
@@ -466,10 +450,6 @@ export default function MealPlanner() {
   }
 
   function removeMeal(key: string) {
-    if (saving) {
-      return;
-    }
-
     const removedMeal = draftMeals.find((meal) => meal.key === key);
     if (!removedMeal) {
       return;
@@ -477,10 +457,7 @@ export default function MealPlanner() {
     const dayMeals = mealsOnDay(removedMeal.dayOffset);
     const removedIndex = dayMeals.findIndex((meal) => meal.key === key);
 
-    setDraftMeals((current) => current.filter((meal) => meal.key !== key));
-    dirtyRef.current = true;
-    setDirty(true);
-    setSaveError(null);
+    changeMeals(planRef.current.meals.filter((meal) => meal.key !== key));
     requestAnimationFrame(() => {
       const removeButtons = document.querySelectorAll<HTMLButtonElement>(
         `[data-meal-remove-day="${removedMeal.dayOffset}"]`,
@@ -496,7 +473,7 @@ export default function MealPlanner() {
   }
 
   function duplicateMeal() {
-    if (!duplicateTarget || saving || !planReadyRef.current ||
+    if (!duplicateTarget || !planReadyRef.current ||
         duplicateDays.length === 0 ||
         duplicateDays.length > MAX_MEALS_PER_WEEK - draftMeals.length) {
       return;
@@ -510,11 +487,8 @@ export default function MealPlanner() {
       MAX_MEALS_PER_WEEK,
     );
     if (result.added > 0) {
-      setDraftMeals(result.meals);
-      dirtyRef.current = true;
-      setDirty(true);
-      setSaveError(null);
-      setPlacementNotice(`Copied ${recipeById.get(duplicateTarget.recipeId)?.name ?? "meal"} to ${result.added} ${result.added === 1 ? "day" : "days"}. Save your plan to keep it.`);
+      changeMeals(result.meals);
+      setPlacementNotice(`Copied ${recipeById.get(duplicateTarget.recipeId)?.name ?? "meal"} to ${result.added} ${result.added === 1 ? "day" : "days"}.`);
     }
     setDuplicateTarget(null);
     setDuplicateDays([]);
@@ -522,14 +496,22 @@ export default function MealPlanner() {
 
   async function addWeekToGroceryList() {
     if (hasInvalidServings) {
-      setSaveError("Correct planned servings before adding this week to your grocery list.");
+      setServingsError(true);
       return;
     }
-    if (dirty && !(await savePlan())) {
+    if (!(await autosave.flush())) {
       return;
     }
 
     router.push(`/grocery-list?importWeek=${weekStart}${guideQuery}`);
+  }
+
+  function loadLatestPlan() {
+    planReadyRef.current = false;
+    setPlanLoadState("loading");
+    setLoadedWeek(null);
+    invalidateClientCache([`/api/weekly-plans/${weekStart}`]);
+    setPlanRequestNumber((current) => current + 1);
   }
 
   const planReady = planLoadState === "ready" && loadedWeek === weekStart;
@@ -537,7 +519,9 @@ export default function MealPlanner() {
     loadedWeek === weekStart ? planLoadState : "loading";
   const hasLoadError =
     visiblePlanLoadState === "error" || recipeLoadState === "error";
-  const mutationsDisabled = saving || !planReady;
+  const hasConflict = autosave.state === "conflict";
+  const saveMessage = SAVE_MESSAGES[autosave.state];
+  const mutationsDisabled = !planReady || hasConflict;
   const addMealDisabled =
     mutationsDisabled ||
     recipeLoadState !== "ready" ||
@@ -547,7 +531,7 @@ export default function MealPlanner() {
     !planReady ||
     recipeLoadState !== "ready" ||
     hasLoadError ||
-    saving ||
+    hasConflict ||
     draftMeals.length === 0;
   const currentWeekStart = formatLocalDate(getLocalWeekStart());
   const isCurrentWeek = weekStart === currentWeekStart;
@@ -568,16 +552,15 @@ export default function MealPlanner() {
 
   return (
     <div className="space-y-5 sm:space-y-7">
-      {quickRecipe ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b8d3bd] bg-[#e8f0e8] p-4"><div><p className="font-bold text-[#24342b]">Plan {quickRecipe.name}</p><p className="mt-1 text-sm text-[#526354]">Choose a meal, then select Plan here on a day. Save your plan when you finish.</p></div><MealSlotChoice label="Plan it for" onChange={setQuickMealSlot} value={quickMealSlot} /><button className="min-h-10 rounded-lg px-3 text-sm font-bold text-[#35644f] hover:bg-white/60" onClick={clearQuickRecipe} type="button">Cancel</button></div> : requestedRecipeId && recipeLoadState === "ready" ? <div className="flex flex-wrap items-center gap-3" role="alert"><p className="text-sm text-red-800">That recipe is no longer available.</p><button className="text-sm font-bold text-[#35644f] underline" onClick={clearQuickRecipe} type="button">Choose another recipe</button></div> : null}
-      {placementNotice && dirty ? <p className="text-sm font-semibold text-[#35644f]" role="status">{placementNotice}</p> : null}
+      {quickRecipe ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b8d3bd] bg-[#e8f0e8] p-4"><div><p className="font-bold text-[#24342b]">Plan {quickRecipe.name}</p><p className="mt-1 text-sm text-[#526354]">Choose a meal, then select Plan here on a day.</p></div><MealSlotChoice label="Plan it for" onChange={setQuickMealSlot} value={quickMealSlot} /><button className="min-h-10 rounded-lg px-3 text-sm font-bold text-[#35644f] hover:bg-white/60" onClick={clearQuickRecipe} type="button">Cancel</button></div> : requestedRecipeId && recipeLoadState === "ready" ? <div className="flex flex-wrap items-center gap-3" role="alert"><p className="text-sm text-red-800">That recipe is no longer available.</p><button className="text-sm font-bold text-[#35644f] underline" onClick={clearQuickRecipe} type="button">Choose another recipe</button></div> : null}
+      {placementNotice ? <p className="text-sm font-semibold text-[#35644f]" role="status">{placementNotice}</p> : null}
       <div className="-mx-2 bg-background px-2 pb-1 lg:sticky lg:z-20 lg:pt-3" style={{ top: headerHeight }}>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <section aria-label="Choose planning week" className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
             <button
               aria-label="Previous week"
               className={weekButton}
-              disabled={saving}
-              onClick={() => navigateToWeek(shiftWeek(weekStart, -1))}
+              onClick={() => void navigateToWeek(shiftWeek(weekStart, -1))}
               title="Previous week"
               type="button"
             >
@@ -590,8 +573,7 @@ export default function MealPlanner() {
               {isCurrentWeek ? <p className="text-sm font-bold text-[#5d3e48]">This week</p> : (
                 <button
                   className="rounded-md text-sm font-bold text-[#35644f] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50"
-                  disabled={saving}
-                  onClick={() => navigateToWeek(currentWeekStart)}
+                  onClick={() => void navigateToWeek(currentWeekStart)}
                   type="button"
                 >
                   Go to this week
@@ -601,8 +583,7 @@ export default function MealPlanner() {
             <button
               aria-label="Next week"
               className={weekButton}
-              disabled={saving}
-              onClick={() => navigateToWeek(shiftWeek(weekStart, 1))}
+              onClick={() => void navigateToWeek(shiftWeek(weekStart, 1))}
               title="Next week"
               type="button"
             >
@@ -612,18 +593,10 @@ export default function MealPlanner() {
           <div aria-label="Plan actions" className="flex flex-wrap items-center gap-2 max-sm:w-full sm:gap-3" role="group">
             <span
               aria-live="polite"
-              className={`text-sm font-semibold max-sm:w-full max-sm:text-center ${dirty ? "text-[#9b5f34]" : "text-[#35644f]"}`}
+              className={`text-sm font-semibold max-sm:w-full max-sm:text-center ${saveMessage ? "text-[#9b5f34]" : "text-[#35644f]"}`}
             >
-              {dirty ? "Unsaved changes" : planReady ? "Plan saved" : ""}
+              {!planReady ? "" : saveMessage ? "Not saved" : autosave.state === "saved" ? "Plan saved" : "Saving…"}
             </span>
-            <button
-              className="pantry-button-secondary"
-              disabled={!dirty || !planReady || saving}
-              onClick={() => void savePlan()}
-              type="button"
-            >
-              {saving ? "Saving..." : "Save plan"}
-            </button>
             <button
               className="pantry-button-primary max-sm:flex-1"
               disabled={groceryDisabled}
@@ -637,16 +610,23 @@ export default function MealPlanner() {
 
       </div>
 
-      {saveError && planReady ? (
+      {servingsError ? <p className="text-sm font-semibold text-red-800" role="alert">Correct planned servings before adding this week to your grocery list.</p> : null}
+      {saveMessage && planReady ? (
         <div className="flex flex-wrap items-center gap-3" role="alert">
-          <p className="text-sm font-semibold text-red-800">{saveError}</p>
+          <p className="text-sm font-semibold text-red-800">{saveMessage}</p>
           <button
-            className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 disabled:opacity-50"
-            disabled={saving}
-            onClick={() => void savePlan()}
+            className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50"
+            onClick={() => {
+              if (hasConflict) {
+                autosave.discard();
+                loadLatestPlan();
+              } else {
+                void autosave.flush();
+              }
+            }}
             type="button"
           >
-            Try again
+            {hasConflict ? "Load latest plan" : "Try again"}
           </button>
         </div>
       ) : null}
@@ -685,15 +665,7 @@ export default function MealPlanner() {
           </p>
           <button
             className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
-            onClick={() => {
-              planReadyRef.current = false;
-              setPlanLoadState(loadedWeek === weekStart ? "ready" : "loading");
-              if (loadedWeek !== weekStart) {
-                setLoadedWeek(null);
-              }
-              invalidateClientCache([`/api/weekly-plans/${weekStart}`]);
-              setPlanRequestNumber((current) => current + 1);
-            }}
+            onClick={loadLatestPlan}
             type="button"
           >
             Try again
@@ -787,17 +759,15 @@ export default function MealPlanner() {
       />
       <dialog
         aria-labelledby="duplicate-meal-title"
-        className="pantry-dialog pantry-dialog-compact pantry-dialog-inset"
+        className="pantry-dialog pantry-dialog-compact"
         onClose={() => { setDuplicateTarget(null); setDuplicateDays([]); }}
         ref={duplicateDialogRef}
       >
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="[font-family:Georgia,serif] text-2xl font-bold" id="duplicate-meal-title">Copy meal to days</h2>
-          <button aria-label="Close copy meal dialog" className="pantry-dialog-close" onClick={() => duplicateDialogRef.current?.close()} type="button">Close</button>
-        </div>
+        <DialogHeader closeLabel="Close copy meal dialog" onClose={() => duplicateDialogRef.current?.close()} title="Copy meal to days" titleId="duplicate-meal-title" tone="planner" />
+        <div className="p-5 sm:p-7">
         {duplicateTarget ? (
           <>
-            <p className="mt-2 text-sm text-[#69736b]">
+            <p className="text-sm font-semibold text-[#4e5c52]">
               {recipeById.get(duplicateTarget.recipeId)?.name ?? "Meal"} · {duplicateTarget.mealSlot ? mealSlotLabel(duplicateTarget.mealSlot) : "Unassigned"}
             </p>
             <fieldset className="mt-5 grid grid-cols-2 gap-2">
@@ -838,12 +808,13 @@ export default function MealPlanner() {
           <button className="pantry-button-secondary" onClick={() => duplicateDialogRef.current?.close()} type="button">Cancel</button>
           <button
             className="pantry-button-primary"
-            disabled={duplicateDays.length === 0 || duplicateDays.length > MAX_MEALS_PER_WEEK - draftMeals.length || saving}
+            disabled={duplicateDays.length === 0 || duplicateDays.length > MAX_MEALS_PER_WEEK - draftMeals.length}
             onClick={duplicateMeal}
             type="button"
           >
             Copy to {duplicateDays.length} {duplicateDays.length === 1 ? "day" : "days"}
           </button>
+        </div>
         </div>
       </dialog>
     </div>

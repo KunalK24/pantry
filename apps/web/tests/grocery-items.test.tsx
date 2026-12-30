@@ -19,7 +19,7 @@ function renderWithSaved(items: GroceryItem[], saved: GroceryItem[]) {
     draft: { importedWeeklyPlanId: null, recipes: [], pantryItemIds: [], items },
     preview: { lines: [], recipes: [] },
     list: { id: "list", name: "Weekly", items: saved },
-    isDirty: false, busy: null,
+    saveState: "saved", busy: null,
   } as unknown as Props["editor"];
   const trip = { isTransferOpen: false, message: null, tripError: null } as unknown as Props["trip"];
   return renderToStaticMarkup(<GroceryItems disabled={false} editor={editor} onAddItem={() => {}} onReload={() => {}} trip={trip} />);
@@ -53,5 +53,11 @@ describe("moving a grocery list to the pantry", () => {
     const html = render(item("Limes", { checked: true }), item("Rice", { checked: true }));
     expect(html).toContain("Add to pantry</button>");
     expect(hasReset(html)).toBe(true);
+  });
+
+  it("saves changes without a Save button", () => {
+    const html = render(item("Limes"));
+    expect(html).not.toContain("Save list");
+    expect(html).toContain("Changes save automatically.");
   });
 });

@@ -46,6 +46,29 @@ describe("clientFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("holds Home until a plan that is still saving is done", async () => {
+    vi.useRealTimers();
+    const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+    const homePath = "/api/home?date=2026-12-29";
+    let finishSave = () => {};
+    let meals = ["Tacos"];
+    vi.stubGlobal("fetch", vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        await new Promise<void>((resolve) => { finishSave = resolve; });
+        meals = [];
+      }
+      return Response.json({ meals });
+    }));
+
+    await clientFetch(homePath);
+    const saving = clientFetch("/api/weekly-plans/2026-12-28", { method: "PUT" });
+    expect(peekClientCache(homePath, isObject)).toBeNull();
+    const home = clientFetch(homePath);
+    finishSave();
+    await saving;
+    expect(await (await home).json()).toEqual({ meals: [] });
+  });
+
   it("shows a saved plan straight away and never the meals it removed", async () => {
     const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
     const planPath = "/api/weekly-plans/2026-12-28";

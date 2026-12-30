@@ -1,10 +1,12 @@
 import type { GroceryListSummary } from "@pantry/shared/grocery";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef } from "react";
+
+import NewGroceryListForm from "@/components/grocery/NewGroceryListForm";
 
 type GrocerySidebarProps = {
   lists: GroceryListSummary[];
   selectedListId: string | null;
-  /** Counts unsaved items on the open list. */
+  /** Counts what is on the open list now, which can be ahead of its last save. */
   selectedItemCount?: number;
   isCreating: boolean;
   error: string | null;
@@ -17,7 +19,6 @@ type GrocerySidebarProps = {
 export default function GrocerySidebar({
   lists, selectedListId, selectedItemCount, isCreating, error, disabled, onCreatingChange, onCreate, onSelect,
 }: GrocerySidebarProps) {
-  const [name, setName] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
 
   // On smaller screens the lists scroll sideways, so bring the open one into view. The row is
@@ -42,25 +43,14 @@ export default function GrocerySidebar({
     return () => observer.disconnect();
   }, [selectedListId, lists.length]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (name.trim() && !disabled) {
-      onCreate(name.trim());
-    }
-  }
-
   return (
-    <aside aria-label="Your grocery lists" className="min-w-0 rounded-[1.75rem] border border-[#e5e1d8] bg-white p-4 lg:max-h-1/2 lg:shrink-0 lg:overflow-y-auto">
+    <aside aria-label="Your grocery lists" className={`min-w-0 rounded-[1.75rem] border border-[#e5e1d8] bg-white p-4 ${lists.length ? "lg:max-h-1/2 lg:shrink-0 lg:overflow-y-auto" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[#69766c]">Your lists</h2>
-        <button className="min-h-9 rounded-full bg-[#e4ede5] px-3 py-1.5 text-xs font-bold text-[#35644f] hover:bg-[#dbe9dc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" data-first-use-target="grocery-list" disabled={disabled} onClick={() => { setName(""); onCreatingChange(true); }} type="button">+ New list</button>
+        <button className="min-h-9 rounded-full bg-[#e4ede5] px-3 py-1.5 text-xs font-bold text-[#35644f] hover:bg-[#dbe9dc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] disabled:opacity-50" data-first-use-target="grocery-list" disabled={disabled} onClick={() => onCreatingChange(true)} type="button">+ New list</button>
       </div>
       {isCreating ? (
-        <form className="mt-4 space-y-2" onSubmit={submit}>
-          <label className="block text-xs font-bold text-[#4d5b50]" htmlFor="new-grocery-list-name">List name</label>
-          <input autoFocus className="h-11 w-full rounded-lg border border-[#cbd5cb] px-3 text-base outline-none sm:text-sm focus:border-[#35644f]" id="new-grocery-list-name" maxLength={100} onChange={(event) => setName(event.target.value)} placeholder="e.g. Weekend shop" required value={name} />
-          <div className="flex gap-2"><button className="pantry-button-primary" disabled={disabled} type="submit">Create</button><button className="min-h-11 rounded-lg px-2 py-2 text-xs font-bold text-[#69766c]" onClick={() => onCreatingChange(false)} type="button">Cancel</button></div>
-        </form>
+        <NewGroceryListForm className="mt-4" disabled={disabled} onCancel={() => onCreatingChange(false)} onCreate={onCreate} />
       ) : null}
       {error ? <p className="mt-3 text-sm text-red-800" role="alert">{error}</p> : null}
       {lists.length ? <ul ref={listRef} className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:mt-4 lg:block lg:space-y-1.5 lg:overflow-visible lg:px-0 lg:pb-0">{lists.map((list) => (

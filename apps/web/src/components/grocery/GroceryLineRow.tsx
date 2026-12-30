@@ -16,6 +16,7 @@ type GroceryLineRowProps = {
   isTransferred: boolean;
   onToggle: () => void;
   onChange: (change: Partial<GroceryItem>) => void;
+  onOpenChange: (isOpen: boolean) => void;
   onRemove: () => void;
 };
 
@@ -26,7 +27,7 @@ const focusGreen = "focus-visible:outline-2 focus-visible:outline-offset-2 focus
 
 /** One item to buy: its name, then its amount. Selecting it shows where it came from, and changes or removes it. */
 export default function GroceryLineRow({
-  item, line, source, disabled, toggleDisabled, isTransferred, onToggle, onChange, onRemove,
+  item, line, source, disabled, toggleDisabled, isTransferred, onToggle, onChange, onOpenChange, onRemove,
 }: GroceryLineRowProps) {
   const id = useId();
   const detailsButtonRef = useRef<HTMLButtonElement>(null);
@@ -47,8 +48,13 @@ export default function GroceryLineRow({
     onChange(groceryAmountOverride(item, next.quantity, next.unit));
   }
 
+  function show(nextOpen: boolean) {
+    setIsOpen(nextOpen);
+    onOpenChange(nextOpen);
+  }
+
   function close() {
-    setIsOpen(false);
+    show(false);
     requestAnimationFrame(() => detailsButtonRef.current?.focus());
   }
 
@@ -90,7 +96,7 @@ export default function GroceryLineRow({
             aria-expanded={isOpen}
             className={`flex min-h-11 w-full items-center justify-between gap-4 rounded-lg text-left text-base sm:pr-3 sm:text-lg ${focusGreen}`}
             data-grocery-line-details
-            onClick={() => setIsOpen((open) => !open)}
+            onClick={() => show(!isOpen)}
             ref={detailsButtonRef}
             title="Details and changes"
             type="button"

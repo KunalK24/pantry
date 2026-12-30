@@ -64,8 +64,7 @@ const steps: GuideStep[] = [
     tone: "planner",
     foods: ["pot", "carrots", "milk"],
     actions: [
-      { control: "+ Add", detail: "On the day you want to cook, choose a meal, then a recipe." },
-      { control: "Save plan", detail: "Save once the week looks right." },
+      { control: "+ Add", detail: "On the day you want to cook, choose a meal, then a recipe. Your plan saves as you go." },
       { control: "Add week to grocery list", detail: "Send every ingredient you need to a list." },
     ],
     tip: { lead: "Making it again?", detail: "Select the pencil on a meal to copy it to other days, or to change its meal or servings." },
@@ -79,7 +78,7 @@ const steps: GuideStep[] = [
     foods: ["greens", "bread", "apple"],
     actions: [
       { control: "+ New list", detail: "Name a list for your trip, or open one you already have." },
-      { control: "+ Add item", detail: "Type an item, or add from your recipes and pantry. Then select Save list." },
+      { control: "+ Add item", detail: "Type an item, or add from your recipes and pantry. Your list saves as you go." },
       { control: "Check items off", detail: "Select each one as it goes in your cart." },
       { control: "Add to pantry", detail: "Move what you’ve checked off into your pantry, even if the list isn’t finished." },
     ],

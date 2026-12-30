@@ -168,9 +168,54 @@ function affectedPaths(path: string): string[] {
   return [path];
 }
 
-export async function clientFetch(input: string, init?: RequestInit): Promise<Response> {
+/** Plans and lists save in the background, so another page can ask for them before the save is done. */
+const BACKGROUND_SAVE_PATHS = ["/api/weekly-plans", "/api/grocery-lists"];
+const MAX_WRITE_WAIT_MS = 8000;
+const pendingWrites = new Set<{ paths: string[]; done: Promise<unknown> }>();
+
+/** Holds a read until the saves that change its answer are done, so it never shows what was just replaced. */
+async function waitForWrites(path: string) {
+  const deadline = Date.now() + MAX_WRITE_WAIT_MS;
+  while (Date.now() < deadline) {
+    const writes = [...pendingWrites].filter(({ paths }) => paths.some((prefix) => path.startsWith(prefix)));
+    if (!writes.length) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled(writes.map(({ done }) => done)),
+      new Promise((resolve) => { timer = setTimeout(resolve, deadline - Date.now()); }),
+    ]);
+    clearTimeout(timer);
+    // Lets a save that was waiting behind this one start first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+export function clientFetch(input: string, init?: RequestInit): Promise<Response> {
+  const isWrite = (init?.method?.toUpperCase() ?? "GET") !== "GET";
+  if (!isWrite || !BACKGROUND_SAVE_PATHS.some((path) => input.startsWith(path))) {
+    return sendRequest(input, init);
+  }
+  const paths = affectedPaths(input);
+  if (!paths.length) {
+    return sendRequest(input, init);
+  }
+  invalidateClientCache(paths);
+  const done = sendRequest(input, init);
+  const write = { paths, done };
+  pendingWrites.add(write);
+  const release = () => { pendingWrites.delete(write); };
+  done.then(release, release);
+  return done;
+}
+
+async function sendRequest(input: string, init?: RequestInit): Promise<Response> {
   watchAuthChanges();
   const method = init?.method?.toUpperCase() ?? "GET";
+  if (method === "GET" && pendingWrites.size > 0) {
+    await waitForWrites(input);
+  }
   const cacheable = method === "GET" && shouldCache(input) && init?.cache !== "no-store";
   if (init?.signal?.aborted) {
     throw new DOMException("Request aborted", "AbortError");

@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import GroceryListEditor from "@/components/grocery/GroceryListEditor";
 import GrocerySidebar from "@/components/grocery/GrocerySidebar";
+import NewGroceryListForm from "@/components/grocery/NewGroceryListForm";
 import { EmptyShelf } from "@/components/Shelf";
 import { isWeekStart } from "@/hooks/grocery/useWeeklyPlanImport";
 import { invalidateClientCache, peekClientCache } from "@/lib/client-cache";
@@ -130,8 +131,8 @@ export default function GroceryList() {
     <div className="grid gap-5 sm:gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
       <GrocerySidebar
         disabled={isBusy || loadFailed}
-        error={error}
-        isCreating={isCreating}
+        error={isCreating ? null : error}
+        isCreating={false}
         lists={[]}
         onCreate={(name) => void create(name)}
         onCreatingChange={setIsCreating}
@@ -146,7 +147,14 @@ export default function GroceryList() {
       ) : (
         <EmptyShelf foods={["greens", "bread", "eggs"]} title="Your shopping starts with a list">
           <p className="mt-2 text-sm text-[#69766c]">Name a list for a trip, a meal plan, or the week ahead.</p>
-          <button className="pantry-button-primary mt-5" onClick={() => setIsCreating(true)} type="button">Create your first list</button>
+          {isCreating ? (
+            <>
+              <NewGroceryListForm className="mx-auto mt-5 max-w-sm" disabled={isBusy} onCancel={() => setIsCreating(false)} onCreate={(name) => void create(name)} />
+              {error ? <p className="mt-3 text-sm font-semibold text-red-800" role="alert">{error}</p> : null}
+            </>
+          ) : (
+            <button className="pantry-button-primary mt-5" onClick={() => setIsCreating(true)} type="button">Create your first list</button>
+          )}
         </EmptyShelf>
       )}
     </div>

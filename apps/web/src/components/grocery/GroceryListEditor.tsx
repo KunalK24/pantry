@@ -44,14 +44,17 @@ export default function GroceryListEditor({
   const addItemRef = useRef<AddGroceryItemDialogHandle>(null);
   const [isRenamingOrDeleting, setIsRenamingOrDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const { draft, list, preview, isDirty } = editor;
+  const { draft, list, preview } = editor;
+  const hasFailedSave = editor.saveState === "offline" || editor.saveState === "conflict" || editor.saveState === "rejected";
   const isLoading = !editor.loadFailed && !draft;
   const disabled = !draft || editor.busy !== null || trip.isTripBusy || weekImport.isImporting || isListBusy || isRenamingOrDeleting;
 
-  useUnsavedChangesWarning(isDirty || editor.ticksOffline, editor.hasPendingTicks);
+  // A failed save already warns, so this only covers check marks.
+  useUnsavedChangesWarning(editor.ticksOffline && !hasFailedSave, editor.hasPendingTicks);
 
+  /** Changes save themselves, so this only asks when some could not be saved. */
   function confirmDiscard(action: string) {
-    return !(isDirty || editor.ticksOffline) || window.confirm(`Discard unsaved changes and ${action}?`);
+    return !(hasFailedSave || editor.ticksOffline) || window.confirm(`Discard unsaved changes and ${action}?`);
   }
 
   async function rename(name: string) {
@@ -84,6 +87,7 @@ export default function GroceryListEditor({
     setActionError(null);
     try {
       await deleteGroceryList(listId);
+      editor.discardChanges();
       onDeleted();
     } catch {
       setActionError("Could not delete the list. Please try again.");
@@ -135,6 +139,7 @@ export default function GroceryListEditor({
             <div className="flex flex-wrap items-center gap-3" role="alert">
               <p className="text-sm font-semibold text-red-800">{editor.error}</p>
               {editor.error.includes("Reload") ? <button className={errorButton} onClick={() => { if (confirmDiscard("reload this grocery list")) { onReload(); } }} type="button">Reload list</button> : null}
+              {editor.saveState === "rejected" ? <button className={errorButton} onClick={() => void editor.save()} type="button">Try again</button> : null}
             </div>
           ) : null}
           {weekImport.isImporting ? <p className="text-sm font-semibold text-[#69736b]" role="status">Importing weekly plan...</p> : null}
