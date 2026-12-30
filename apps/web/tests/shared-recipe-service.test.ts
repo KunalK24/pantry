@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
+  $transaction: vi.fn(),
+  ingredient: { createMany: vi.fn() },
   pantryItem: { findMany: vi.fn() },
   recipe: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
   recipeShare: { createMany: vi.fn(), deleteMany: vi.fn() },
@@ -39,6 +41,7 @@ const wire = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  db.$transaction.mockImplementation((work: Promise<unknown>[]) => Promise.all(work));
   db.user.findUnique.mockResolvedValue({ friendsSeenAt: new Date(Date.UTC(2026, 11, 5)) });
   db.pantryItem.findMany.mockResolvedValue([]);
   db.recipe.findUnique.mockResolvedValue(null);
@@ -94,6 +97,9 @@ describe("saving a friend's recipe", () => {
     const { data } = db.recipe.create.mock.calls[0][0];
     expect(data).toMatchObject({ userId: me, savedFromRecipeId: "r", savedFromUserId: "sam", sourceUrl: "https://www.example.com/dish" });
     expect(data).not.toHaveProperty("share");
+    const [egg] = db.ingredient.createMany.mock.calls[0][0].data;
+    expect(egg).toEqual({ id: expect.any(String), name: "Egg", normalizedName: "egg" });
+    expect(data.ingredients.createMany.data).toEqual([expect.objectContaining({ ingredientId: egg.id, position: 0, quantity: "1" })]);
     expect((await sharp(data.image.create.data).metadata()).exif).toBeUndefined();
   });
 

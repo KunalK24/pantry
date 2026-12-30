@@ -4,7 +4,7 @@ const {
   createSessionMock,
   createUserMock,
   deleteManySessionsMock,
-  findSessionMock,
+  queryRawMock,
   findUserMock,
   findApprovalMock,
   consumeInvitationMock,
@@ -15,7 +15,7 @@ const {
   createSessionMock: vi.fn(),
   createUserMock: vi.fn(),
   deleteManySessionsMock: vi.fn(),
-  findSessionMock: vi.fn(),
+  queryRawMock: vi.fn(),
   findUserMock: vi.fn(),
   findApprovalMock: vi.fn(),
   consumeInvitationMock: vi.fn(),
@@ -43,10 +43,10 @@ vi.mock("node:crypto", async (importOriginal) => {
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: transactionMock,
+    $queryRaw: queryRawMock,
     session: {
       create: createSessionMock,
       deleteMany: deleteManySessionsMock,
-      findUnique: findSessionMock,
     },
     user: {
       create: createUserMock,
@@ -345,34 +345,23 @@ describe("signIn", () => {
 });
 
 describe("getSessionUser", () => {
-  it("returns the public user for an active session token", async () => {
-    findSessionMock.mockResolvedValue({
-      expiresAt: new Date(Date.now() + 60_000),
-      user,
-    });
+  const session = { ...user, expiresAt: new Date(Date.now() + 60_000), isApproved: true };
+
+  it("returns the public user for an active session token, in one query", async () => {
+    queryRawMock.mockResolvedValue([session]);
 
     await expect(getSessionUser("raw-token")).resolves.toEqual(user);
-    expect(findSessionMock).toHaveBeenCalledWith({
-      where: {
-        tokenHash: hashSessionToken("raw-token"),
-      },
-      select: {
-        expiresAt: true,
-        user: {
-          select: {
-            id: true,
-            email: true,
-          },
-        },
-      },
-    });
+    expect(queryRawMock).toHaveBeenCalledOnce();
+    expect(queryRawMock.mock.calls[0].slice(1)).toEqual([hashSessionToken("raw-token")]);
+  });
+
+  it("rejects an unknown token", async () => {
+    queryRawMock.mockResolvedValue([]);
+    await expect(getSessionUser("raw-token")).resolves.toBeNull();
   });
 
   it("deletes expired sessions and returns null", async () => {
-    findSessionMock.mockResolvedValue({
-      expiresAt: new Date(Date.now() - 60_000),
-      user,
-    });
+    queryRawMock.mockResolvedValue([{ ...session, expiresAt: new Date(Date.now() - 60_000) }]);
 
     await expect(getSessionUser("raw-token")).resolves.toBeNull();
     expect(deleteManySessionsMock).toHaveBeenCalledWith({
@@ -383,11 +372,7 @@ describe("getSessionUser", () => {
   });
 
   it("rejects a live session after approval is removed", async () => {
-    findSessionMock.mockResolvedValue({
-      expiresAt: new Date(Date.now() + 60_000),
-      user,
-    });
-    findApprovalMock.mockResolvedValue(null);
+    queryRawMock.mockResolvedValue([{ ...session, isApproved: false }]);
 
     await expect(getSessionUser("raw-token")).resolves.toBeNull();
   });
