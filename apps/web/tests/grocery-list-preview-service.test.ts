@@ -188,11 +188,12 @@ describe("grocery list preview", () => {
     })).toThrow(GroceryListPreviewReferenceError);
   });
 
-  it("does not query other records when the list is not owned by the user", async () => {
+  it("rejects a list not owned by the user, and reads only their own records", async () => {
     mocks.getGroceryList.mockResolvedValue(null);
     await expect(previewGroceryList("user-1", "other-list", input)).rejects.toThrow();
     expect(mocks.getGroceryList).toHaveBeenCalledWith("user-1", "other-list");
-    expect(mocks.listRecipes).not.toHaveBeenCalled();
+    expect(mocks.listRecipes).toHaveBeenCalledWith("user-1");
+    expect(mocks.listPantryItems).toHaveBeenCalledWith("user-1");
   });
 
   it("rejects an imported plan not owned by the user", async () => {

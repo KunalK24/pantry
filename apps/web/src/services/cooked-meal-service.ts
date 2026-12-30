@@ -104,6 +104,7 @@ async function applyPantryChanges(
   });
   const pantryItemById = new Map(pantryItems.map((item) => [item.id, item]));
   const changes: PantryChanges = [];
+  const usedUpIds: string[] = [];
 
   for (const item of items) {
     const pantryItem = pantryItemById.get(item.pantryItemId);
@@ -126,7 +127,7 @@ async function applyPantryChanges(
     if (after) {
       await transaction.pantryItem.update({ where: { id: pantryItem.id, userId }, data: after });
     } else {
-      await transaction.pantryItem.delete({ where: { id: pantryItem.id, userId } });
+      usedUpIds.push(pantryItem.id);
     }
     changes.push({
       before: pantrySnapshotSchema.parse({
@@ -137,28 +138,28 @@ async function applyPantryChanges(
       after,
     });
   }
+  if (usedUpIds.length > 0) {
+    await transaction.pantryItem.deleteMany({ where: { id: { in: usedUpIds }, userId } });
+  }
 
   return changes;
 }
 
 export async function recordCookedMeal(userId: string, input: CookedMealInput) {
   try {
-    return await prisma.$transaction(async (transaction) => {
-      const recipe = await transaction.recipe.findFirst({
-        where: { id: input.recipeId, userId },
-        select: { id: true },
-      });
-      if (!recipe) {
-        throw new RecipeNotFoundError(input.recipeId);
-      }
-      const repeated = await transaction.cookedMeal.findFirst({
-        where: { id: input.id, userId },
-        select: { id: true },
-      });
-      if (repeated) {
-        return repeated;
-      }
+    const [recipe, repeated] = await Promise.all([
+      prisma.recipe.findFirst({ where: { id: input.recipeId, userId }, select: { id: true } }),
+      prisma.cookedMeal.findFirst({ where: { id: input.id, userId }, select: { id: true } }),
+    ]);
+    if (!recipe) {
+      throw new RecipeNotFoundError(input.recipeId);
+    }
+    if (repeated) {
+      return repeated;
+    }
 
+    // A repeat that arrives after this check fails on the meal's ID, which undoes its pantry changes.
+    return await prisma.$transaction(async (transaction) => {
       if (input.plannedMeal) {
         await assertPlannedMealIsUncooked(transaction, userId, input.recipeId, input.plannedMeal);
       }
@@ -202,17 +203,21 @@ export async function undoCookedMeal(userId: string, id: string): Promise<{ unre
         throw new CookedMealNotFoundError();
       }
 
+      const changes = pantryChangesSchema.parse(cookedMeal.changes);
+      const pantryItems = await transaction.pantryItem.findMany({
+        where: { userId, id: { in: changes.map(({ before }) => before.id) } },
+      });
+      const pantryItemById = new Map(pantryItems.map((item) => [item.id, item]));
       const unrestoredNames: string[] = [];
-      for (const { before, after } of pantryChangesSchema.parse(cookedMeal.changes)) {
-        const current = await transaction.pantryItem.findFirst({ where: { id: before.id, userId } });
+      const removed: Prisma.PantryItemCreateManyInput[] = [];
+      for (const { before, after } of changes) {
+        const current = pantryItemById.get(before.id);
         if (!after && !current) {
-          await transaction.pantryItem.create({
-            data: {
-              ...before,
-              userId,
-              expiresOn: before.expiresOn ? new Date(before.expiresOn) : null,
-              createdAt: new Date(before.createdAt),
-            },
+          removed.push({
+            ...before,
+            userId,
+            expiresOn: before.expiresOn ? new Date(before.expiresOn) : null,
+            createdAt: new Date(before.createdAt),
           });
           continue;
         }
@@ -224,6 +229,9 @@ export async function undoCookedMeal(userId: string, id: string): Promise<{ unre
         await transaction.pantryItem.update({ where: { id: before.id, userId }, data: restored });
       }
 
+      if (removed.length > 0) {
+        await transaction.pantryItem.createMany({ data: removed });
+      }
       await transaction.cookedMeal.delete({ where: { id, userId } });
       return { unrestoredNames };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

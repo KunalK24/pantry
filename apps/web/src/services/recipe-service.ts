@@ -202,6 +202,20 @@ export async function getRecipeById(userId: string, id: string) {
   return flattenRecipe(recipe);
 }
 
+/** Removes a recipe's ingredients in one statement, keeping any that another recipe uses. */
+async function removeIngredients(transaction: Prisma.TransactionClient, recipeId: string) {
+  await transaction.$executeRaw`
+    WITH removed AS (
+      DELETE FROM "RecipeIngredient" WHERE "recipeId" = ${recipeId} RETURNING "ingredientId"
+    )
+    DELETE FROM "Ingredient" i
+    WHERE i."id" IN (SELECT "ingredientId" FROM removed)
+      AND NOT EXISTS (
+        SELECT 1 FROM "RecipeIngredient" other
+        WHERE other."ingredientId" = i."id" AND other."recipeId" <> ${recipeId}
+      )`;
+}
+
 export async function updateRecipe(
   userId: string,
   id: string,
@@ -209,31 +223,8 @@ export async function updateRecipe(
 ) {
   try {
     return await prisma.$transaction(async (transaction) => {
-      const existingRecipe = await transaction.recipe.findUnique({
-        where: {
-          id,
-          userId,
-        },
-        select: {
-          ingredients: {
-            select: {
-              ingredientId: true,
-            },
-          },
-        },
-      });
-
-      if (!existingRecipe) {
-        throw new RecipeNotFoundError(id);
-      }
-
-      const oldIngredientIds = existingRecipe.ingredients.map(
-        ({ ingredientId }) => ingredientId,
-      );
-
-      const { ingredients, recipeIngredients } = ingredientRows(input);
-      await transaction.ingredient.createMany({ data: ingredients });
-      const recipe = await transaction.recipe.update({
+      // Fails for a recipe that is gone or someone else's before anything else changes.
+      await transaction.recipe.update({
         where: {
           id,
           userId,
@@ -246,12 +237,15 @@ export async function updateRecipe(
           timeMinutes: input.timeMinutes ?? null,
           ...(input.servings !== undefined ? { servings: input.servings } : {}),
           ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
-          ingredients: {
-            deleteMany: {},
-            createMany: { data: recipeIngredients },
-          },
         },
-        include: recipeWithIngredients,
+        select: { id: true },
+      });
+
+      const { ingredients, recipeIngredients } = ingredientRows(input);
+      await removeIngredients(transaction, id);
+      await transaction.ingredient.createMany({ data: ingredients });
+      await transaction.recipeIngredient.createMany({
+        data: recipeIngredients.map((ingredient) => ({ recipeId: id, ...ingredient })),
       });
 
       if (input.servings === null) {
@@ -262,20 +256,7 @@ export async function updateRecipe(
         });
       }
 
-      if (oldIngredientIds.length > 0) {
-        await transaction.ingredient.deleteMany({
-          where: {
-            id: {
-              in: oldIngredientIds,
-            },
-            recipes: {
-              none: {},
-            },
-          },
-        });
-      }
-
-      return flattenRecipe(recipe);
+      return flattenRecipe(await transaction.recipe.findUniqueOrThrow({ where: { id }, include: recipeWithIngredients }));
     });
   } catch (error) {
     if (
@@ -320,35 +301,13 @@ export async function deleteRecipe(userId: string, id: string) {
         throw new RecipeNotFoundError(id);
       }
 
-      const ingredientIds = recipe.ingredients.map(
-        ({ ingredientId }) => ingredientId,
-      );
-
-      await transaction.recipeIngredient.deleteMany({
-        where: {
-          recipeId: id,
-        },
-      });
-
+      await removeIngredients(transaction, id);
       await transaction.recipe.delete({
         where: {
           id,
           userId,
         },
       });
-
-      if (ingredientIds.length > 0) {
-        await transaction.ingredient.deleteMany({
-          where: {
-            id: {
-              in: ingredientIds,
-            },
-            recipes: {
-              none: {},
-            },
-          },
-        });
-      }
 
       return flattenRecipe(recipe);
     });
