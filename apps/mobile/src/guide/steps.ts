@@ -40,7 +40,7 @@ export const guideSteps: GuideStep[] = [
     tone: "pantry",
     foods: ["beans", "rice", "oil"],
     actions: [
-      { title: "Tap + on Pantry", detail: "Choose “Import from a photo”, then add a photo of your groceries." },
+      { title: "Tap + on Pantry", detail: "Choose “Import from a photo”, then add a photo of your groceries. Just been shopping? Choose “Scan a receipt” instead." },
       { title: "Tap Find items", detail: "Pantry lists what it sees. Fix names and amounts, and untick anything you don’t want." },
       { title: "Tap Add to pantry", detail: "They go onto your pantry shelves." },
     ],
@@ -71,7 +71,7 @@ export const guideSteps: GuideStep[] = [
       { title: "Open a list", detail: "Don’t have one yet? Tap New list." },
       { title: "Fill your list", detail: "Type in “Add an item”, or tap + to add this week’s plan or a recipe." },
       { title: "Tick things off", detail: "Tap each item as it goes in your cart." },
-      { title: "Move it to your pantry", detail: "Tap Add to pantry to move what you’ve ticked, even if the list isn’t finished." },
+      { title: "Move it to your pantry", detail: "Tap Add to pantry to move what you’ve ticked, even if the list isn’t finished. Or tap Scan receipt to add everything you bought." },
     ],
     tip: { lead: "More than one list?", detail: "Tap the list’s name at the top to switch, or to start a new one." },
   },

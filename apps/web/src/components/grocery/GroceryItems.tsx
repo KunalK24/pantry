@@ -1,9 +1,11 @@
 import { groupByAisle } from "@pantry/shared/aisle";
 import { shelfArt } from "@pantry/shared/food-art";
 import { isManualGroceryItem, purchasedGroceryAmount, shouldCheckAtHome, type GroceryItem } from "@pantry/shared/grocery";
+import { receiptText } from "@pantry/shared/receipt";
 import { useState } from "react";
 
 import GroceryTransferDialog from "@/components/GroceryTransferDialog";
+import ReceiptScanDialog from "@/components/ReceiptScanDialog";
 import GroceryLineRow from "@/components/grocery/GroceryLineRow";
 import RemovedGroceryItems from "@/components/grocery/RemovedGroceryItems";
 import { EmptyShelf, Plank, ScaledFoodRow } from "@/components/Shelf";
@@ -130,7 +132,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   // Items already in the pantry stay locked until the trip is reset, even if the list is never finished.
   const canReset = isComplete || items.some((item) => savedItems.get(item.lineKey)?.transferred);
   // Phones show the actions two to a row, so an odd one out widens Add item.
-  const hasOddActions = canTransfer !== canReset;
+  const hasOddActions = canTransfer === canReset;
 
   return (
     <>
@@ -151,6 +153,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
       ) : null}
       <div className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
         {canTransfer ? <button className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.reviewTransfer()} type="button">Add to pantry</button> : null}
+        <button aria-haspopup="dialog" className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.scanReceipt()} type="button">{receiptText.action}</button>
         {canReset ? <button className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
         <button className="pantry-button-secondary" disabled={disabled || purchasedCount === items.length} onClick={() => void shareList(list.name)} type="button">Share list</button>
         <button aria-haspopup="dialog" className={`pantry-button-primary max-sm:order-first ${hasOddActions ? "max-sm:col-span-2" : ""}`} data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
@@ -166,6 +169,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
       {trip.message ? <p className="mb-3 text-sm font-semibold text-[#35644f]" role="status">{trip.message}</p> : null}
       {trip.tripError && !trip.isTransferOpen ? <p className="mb-3 text-sm font-semibold text-red-800" role="alert">{trip.tripError} <button className="underline" onClick={onReload} type="button">Reload list</button></p> : null}
       {trip.isTransferOpen ? <GroceryTransferDialog busy={trip.isTripBusy} error={trip.tripError} items={transferItems} onClose={trip.closeTransfer} onSubmit={trip.transfer} /> : null}
+      {trip.isScanOpen ? <ReceiptScanDialog groceryListId={list.id} onClose={trip.closeScan} onSaved={() => void trip.adoptReceipt()} /> : null}
       {items.length ? (
         // One flat list, so a row is not recreated when it moves to another section.
         <ul>

@@ -1,12 +1,10 @@
 import { requireAuth } from "@/lib/auth";
 import { importAccessResponse } from "@/lib/import-access";
-import { checkImportRateLimit } from "@/lib/import-rate-limit";
+import { importErrorResponse, importLimitResponse } from "@/lib/import-responses";
 import { imageContentError, MAX_IMAGE_REQUEST_BYTES } from "@/lib/image-upload";
-import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { pantryExtractionRequestSchema } from "@/schemas/pantry-item";
-import { PantryImportError } from "@/services/pantry-extraction-service";
-import { extractPantrySynchronously, ImportDeadlineError } from "@/services/synchronous-import-service";
+import { extractPantrySynchronously } from "@/services/synchronous-import-service";
 
 export const maxDuration = 120;
 
@@ -55,31 +53,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const rateLimit = await checkImportRateLimit(auth.user.id);
-  if (rateLimit.status === "limited") {
-    return Response.json(
-      { error: "Daily import limit reached. Please try again later." },
-      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } },
-    );
-  }
-  if (rateLimit.status === "unavailable") {
-    return Response.json({ error: "Pantry import is temporarily unavailable" }, { status: 503 });
+  const limitResponse = await importLimitResponse(auth.user.id);
+  if (limitResponse) {
+    return limitResponse;
   }
 
   try {
     const draft = await extractPantrySynchronously(parsed.data, request.signal);
     return Response.json({ draft });
   } catch (error) {
-    if (error instanceof ImportDeadlineError || error instanceof PantryImportError && error.code === "timeout") {
-      return Response.json({ error: "Pantry import timed out. Please try again." }, { status: 504 });
-    }
-    if (error instanceof PantryImportError) {
-      if (error.code === "rate_limited") { return Response.json({ error: "Pantry provider is busy. Please try again." }, { status: 429 }); }
-      if (error.code === "not_configured") { return Response.json({ error: "Pantry import is unavailable" }, { status: 503 }); }
-      if (error.code === "invalid_source") { return Response.json({ error: "Invalid pantry image" }, { status: 400 }); }
-      return Response.json({ error: "Pantry import failed. Please try again." }, { status: 502 });
-    }
-    logger.error("request.failed", error, { method: "POST", route: "/api/pantry-extractions" });
-    return Response.json({ error: "Internal Server Error" }, { status: 500 });
+    return importErrorResponse(error, "/api/pantry-extractions");
   }
 }

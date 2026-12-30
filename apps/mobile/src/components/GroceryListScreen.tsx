@@ -1,4 +1,5 @@
 import { groceryAmountOverride, isManualGroceryItem, MAX_GROCERY_ITEMS, MAX_GROCERY_RECIPES, type GroceryItem } from "@pantry/shared/grocery";
+import { receiptText } from "@pantry/shared/receipt";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -17,6 +18,7 @@ import GroceryRecipeSection from "@/components/grocery/GroceryRecipeSection";
 import GroceryShopView, { type AddSource } from "@/components/grocery/GroceryShopView";
 import { styles as groceryStyles } from "@/components/grocery/styles";
 import GroceryTransferSheet from "@/components/grocery/GroceryTransferSheet";
+import ReceiptScanSheet from "@/components/ReceiptScanSheet";
 import { Banner } from "@/components/ui/form";
 import { SheetHeader } from "@/components/ui/sheet";
 import { shareChecklist } from "@/grocery/export";
@@ -58,6 +60,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   const [nameDialog, setNameDialog] = useState<"create" | "rename" | null>(null);
   /** The item being edited, or "new" while adding one. */
   const [sheetItem, setSheetItem] = useState<GroceryItem | "new" | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
   const disabled = busy || conflict;
   const loading = groceries.loadingLists || groceries.loadingDetail;
   const handoffWeekLabel = handoffWeek ? formatDayLabel(handoffWeek, 0).replace(/^\w+, /, "") : null;
@@ -124,6 +127,13 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     setPage(source);
   }
 
+  /** Opens the receipt scan, once the latest ticks are saved so its matches are right. */
+  async function scanReceipt() {
+    setError(null);
+    setNotice(null);
+    if (await groceries.runChange(async () => await groceries.settleChecks() !== null, () => undefined)) setIsScanning(true);
+  }
+
   function showAddMenu() {
     showActionMenu({ tone: "groceries", title: "Add to list", subtitle: list?.name, options: [
       { label: "Item with an amount", icon: { ios: "square.and.pencil", android: "edit_note", web: "edit_note" }, onPress: () => openAdd("manual") },
@@ -137,6 +147,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     if (!list) return;
     const options: MenuOption[] = [];
     if (transferable.length) options.push({ label: "Add to pantry", icon: { ios: "basket", android: "shopping_basket", web: "shopping_basket" }, onPress: () => void transfer.openReview() });
+    options.push({ label: receiptText.title, icon: { ios: "doc.text.viewfinder", android: "document_scanner", web: "document_scanner" }, onPress: () => void scanReceipt() });
     if (inCart.length) options.push({ label: "Start new trip", icon: { ios: "arrow.counterclockwise", android: "refresh", web: "refresh" }, onPress: transfer.startNewTrip });
     if (items.length > inCart.length) options.push({ label: "Share list", icon: { ios: "square.and.arrow.up", android: "share", web: "share" }, onPress: () => void shareChecklist(list) });
     options.push({ label: "Rename list", icon: { ios: "pencil", android: "edit", web: "edit" }, onPress: () => setNameDialog("rename") });
@@ -191,6 +202,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
           onAdd={openAdd}
           onEdit={openSheet}
           onRemove={undo.removeItem}
+          onScanReceipt={() => void scanReceipt()}
           onStartNewTrip={transfer.startNewTrip}
           onToggle={groceries.toggleItem}
           onTransfer={() => void transfer.openReview()}
@@ -267,6 +279,8 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
         onSubmit={submitName}
         visible={nameDialog !== null}
       />
+      {isScanning && list ? <ReceiptScanSheet userId={session.user.id} token={token} groceryListId={list.id} onUnauthorized={clearSession}
+        onClose={() => setIsScanning(false)} onSaved={() => void groceries.reloadList()} /> : null}
       <GroceryTransferSheet busy={busy} transfer={transfer} />
     </View>
   );

@@ -44,4 +44,5 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 
 ## Background work
 
-- **AiJob**: an AI import (recipe or pantry photo) and its result, kept for a short time so the user can review it.
+- **AiJob**: an AI import (recipe or pantry photo) and its result, kept for a short time so the user can review it. A saved receipt also leaves one for a day, holding only how many items were saved, so the same save cannot run twice.
+- **ReceiptCorrection**: what someone decided about a receipt line at a store: the name, unit, size and place to use, or to leave it out. Only what they changed is set, and never how many they bought. `receiptText` is the printed wording in lower case without spaces or punctuation. Private to that person.

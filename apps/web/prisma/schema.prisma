@@ -111,6 +111,30 @@ model Staple {
   @@unique([userId, normalizedName])
 }
 
+/// What someone chose for a receipt line, so the same wording is right on their next receipt from that store.
+model ReceiptCorrection {
+  id              String   @id @default(cuid())
+  /// The chain's name in small letters, without a branch number. Empty when the receipt did not show one.
+  store           String
+  /// The line's wording in small letters and digits, without its price or codes.
+  receiptText     String
+  /// Empty when they only changed the details and the name still needs checking.
+  name            String
+  /// They left this line out last time, so it starts unselected.
+  isLeftOut       Boolean  @default(false)
+  /// The details they changed. Null means they never did, and empty means they cleared it.
+  unit            String?
+  packageQuantity String?
+  packageUnit     String?
+  location        String?
+  updatedAt       DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, store, receiptText])
+}
+
 model PantryItem {
   id              String    @id @default(cuid())
   name            String
@@ -320,14 +344,15 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  sessions     Session[]
-  recipes      Recipe[]
-  pantryItems  PantryItem[]
-  staples      Staple[]
-  weeklyPlans  WeeklyPlan[]
-  groceryLists GroceryList[]
-  cookedMeals  CookedMeal[]
-  aiJobs       AiJob[]
+  sessions           Session[]
+  recipes            Recipe[]
+  pantryItems        PantryItem[]
+  staples            Staple[]
+  receiptCorrections ReceiptCorrection[]
+  weeklyPlans        WeeklyPlan[]
+  groceryLists       GroceryList[]
+  cookedMeals        CookedMeal[]
+  aiJobs             AiJob[]
 
   /// When this person last opened Friends. Anything shared since is marked new.
   friendsSeenAt   DateTime?

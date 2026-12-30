@@ -14,10 +14,10 @@ function decodedBytes(base64: string): number {
   return (base64.length / 4) * 3 - padding;
 }
 
-export async function prepareImportPhoto(uri: string, width: number, height: number): Promise<PreparedPhoto> {
+async function shrinkPhoto(uri: string, width: number, height: number, sizes: typeof attempts, maxBytes: number): Promise<PreparedPhoto> {
   if (!width || !height) throw new Error("This photo has no usable dimensions. Choose another photo.");
 
-  for (const { maxSide, quality } of attempts) {
+  for (const { maxSide, quality } of sizes) {
     const context = ImageManipulator.manipulate(uri, { maxWidth: maxSide, maxHeight: maxSide });
     const scale = Math.min(1, maxSide / Math.max(width, height));
     if (scale < 1) {
@@ -27,10 +27,28 @@ export async function prepareImportPhoto(uri: string, width: number, height: num
     const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: quality, base64: true });
     if (!result.base64) throw new Error("Could not read the selected photo. Choose another photo.");
     const bytes = decodedBytes(result.base64);
-    if (bytes <= MAX_IMAGE_BYTES) return { uri: result.uri, data: result.base64, bytes };
+    if (bytes <= maxBytes) return { uri: result.uri, data: result.base64, bytes };
   }
 
   throw new Error("This photo is too large after resizing. Choose a smaller photo.");
+}
+
+export function prepareImportPhoto(uri: string, width: number, height: number): Promise<PreparedPhoto> {
+  return shrinkPhoto(uri, width, height, attempts, MAX_IMAGE_BYTES);
+}
+
+/** Receipts are tall and narrow with small print, so they start larger. The same sizes as the website. */
+const receiptAttempts = [
+  { maxSide: 3000, quality: 0.85 },
+  { maxSide: 2600, quality: 0.75 },
+  { maxSide: 2200, quality: 0.7 },
+  { maxSide: 1800, quality: 0.65 },
+  { maxSide: 1500, quality: 0.6 },
+];
+
+/** One of `count` receipt photos, small enough to send together. */
+export function prepareReceiptPhoto(photo: { uri: string; width: number; height: number }, count: number): Promise<PreparedPhoto> {
+  return shrinkPhoto(photo.uri, photo.width, photo.height, receiptAttempts, Math.floor(MAX_IMAGE_BYTES / count));
 }
 
 /** Shorter side of a profile photo, matching the size the server keeps. */

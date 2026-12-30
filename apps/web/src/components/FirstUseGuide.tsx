@@ -50,7 +50,7 @@ const steps: GuideStep[] = [
     tone: "pantry",
     foods: ["beans", "rice", "oil"],
     actions: [
-      { control: "Import from image", detail: "Choose a photo of your groceries." },
+      { control: "Import from image", detail: "Choose a photo of your groceries. Just been shopping? Choose Scan receipt instead." },
       { control: "Review items", detail: "Pantry lists what it finds. Fix names and amounts, and clear anything you don’t want." },
       { control: "Save selected items", detail: "They go onto your pantry shelves." },
     ],
@@ -80,7 +80,7 @@ const steps: GuideStep[] = [
       { control: "+ New list", detail: "Name a list for your trip, or open one you already have." },
       { control: "+ Add item", detail: "Type an item, or add from your recipes and pantry. Your list saves as you go." },
       { control: "Check items off", detail: "Select each one as it goes in your cart." },
-      { control: "Add to pantry", detail: "Move what you’ve checked off into your pantry, even if the list isn’t finished." },
+      { control: "Add to pantry", detail: "Move what you’ve checked off into your pantry, even if the list isn’t finished. Or choose Scan receipt to add everything you bought." },
     ],
     tip: { lead: "Planned your week?", detail: "Add week to grocery list, in the planner, fills a list for you." },
   },

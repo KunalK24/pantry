@@ -8,7 +8,7 @@
 | `apps/mobile` | Expo (React Native) iOS app. Talks only to the web app's API, signed in with a bearer token. |
 | `packages/shared` | Types and response checks used by both apps (`@pantry/shared/pantry`, `/recipe`, `/grocery`, `/home`). No runtime dependencies. |
 | Database | PostgreSQL (Neon in production), through Prisma. Schema in `apps/web/prisma/schema.prisma`. |
-| AI | Google Gemini, only for reading recipes and pantry photos into drafts the user reviews. |
+| AI | Google Gemini, only for reading recipes, pantry photos and receipts into drafts the user reviews. |
 
 ## Inside the web app
 
@@ -34,6 +34,16 @@ Each statement is a round trip to the database, which costs far more than the qu
 ## Lists load in pages
 
 Recipes (`GET /api/recipes?view=summary`) and pantry items (`GET /api/pantry-items?view=page`) are filtered on the server and returned a page at a time, with a cursor for the next page. Calling either without `view` still returns everything, for older mobile builds.
+
+## Receipts
+
+Scanning a receipt takes three requests, and both apps share the review logic and wording in `packages/shared/src/receipt.ts`.
+
+1. `POST /api/receipt-scans` sends up to four photos of one receipt to Gemini in one call, and counts as one import. The AI only reads: `lib/receipt-lines.ts` works out amounts from the printed wording, joins repeated lines, sorts out what is left out, and drops card, member and tax lines. What this person corrected before at the same store is then applied, including its unit, size and place. Photos are never stored or logged.
+2. `POST /api/receipt-scans/matches` finds pantry items a line could top up and grocery items it ticks off. It changes nothing, and the review works without it.
+3. `POST /api/pantry-items/from-receipt` saves everything in one transaction, or nothing. An `AiJob` row named after the scan makes a repeated save return the first result instead of adding twice.
+
+`tests/fixtures/receipts.ts` draws made-up receipts. `PANTRY_LIVE_TEST=1 pnpm --filter @pantry/web exec vitest run tests/api/receipt-scan-live.test.ts` reads them with the real AI, which costs one call each.
 
 ## Photos
 

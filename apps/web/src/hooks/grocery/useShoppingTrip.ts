@@ -5,11 +5,12 @@ import { useState } from "react";
 
 import type { ReviewedTransferItem } from "@/components/GroceryTransferDialog";
 import type { GroceryDraftApi } from "@/hooks/grocery/useGroceryDraft";
-import { isConflict, startShoppingCycle, transferGroceriesToPantry } from "@/lib/grocery-api";
+import { fetchGroceryList, isConflict, startShoppingCycle, transferGroceriesToPantry } from "@/lib/grocery-api";
 
 /** Ticking items off, moving them to the pantry, and starting the next trip. */
 export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
   const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [isScanOpen, setIsScanOpen] = useState(false);
   const [isTripBusy, setIsTripBusy] = useState(false);
   const [tripError, setTripError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -31,6 +32,20 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
   /** Opens the review at any point in the trip, once the latest ticks are saved so none are left out. */
   async function reviewTransfer() {
     await editor.updateSaved(async () => openTransfer());
+  }
+
+  /** Opens the receipt scan, once the latest ticks are saved so its matches are right. */
+  async function scanReceipt() {
+    await editor.updateSaved(async () => setIsScanOpen(true));
+  }
+
+  /** Shows what a saved receipt ticked off. */
+  async function adoptReceipt() {
+    try {
+      await editor.updateSaved(async () => editor.adoptList(await fetchGroceryList(listId)));
+    } catch {
+      setTripError("Your receipt was saved, but this list could not be refreshed.");
+    }
   }
 
   async function transfer(items: ReviewedTransferItem[]) {
@@ -81,6 +96,10 @@ export function useShoppingTrip(listId: string, editor: GroceryDraftApi) {
     message,
     isTransferOpen,
     reviewTransfer,
+    isScanOpen,
+    scanReceipt,
+    closeScan: () => setIsScanOpen(false),
+    adoptReceipt,
     closeTransfer: () => setIsTransferOpen(false),
     toggleItem,
     transfer,

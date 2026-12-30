@@ -13,7 +13,7 @@ import {
 
 const GEMINI_TIMEOUT_MS = 40_000;
 
-type GeminiInputPart =
+export type GeminiInputPart =
   | { type: "text"; text: string }
   | {
       type: "image";
@@ -24,6 +24,7 @@ type GeminiInputPart =
 export type PantryImportErrorCode =
   | "invalid_extraction"
   | "invalid_source"
+  | "not_receipt"
   | "rate_limited"
   | "not_configured"
   | "provider_failure"
@@ -126,10 +127,17 @@ const pantryItemsJSONSchema = {
   required: ["items"],
 } satisfies z.core.JSONSchema.JSONSchema;
 
-async function extractWithGemini(
-  input: GeminiInputPart[],
-  externalSignal?: AbortSignal,
-): Promise<PantryItemInput[]> {
+/** Asks Gemini about photos and returns its JSON answer, which the caller still has to check. */
+export async function askGeminiForJson({ input, instruction, schema, feature, thinkingLevel, timeoutMs = GEMINI_TIMEOUT_MS, externalSignal }: {
+  input: GeminiInputPart[];
+  instruction: string;
+  schema: z.core.JSONSchema.JSONSchema;
+  feature: "pantry" | "receipt";
+  /** Leave out for the model's own default. */
+  thinkingLevel?: "low";
+  timeoutMs?: number;
+  externalSignal?: AbortSignal;
+}): Promise<unknown> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new PantryImportError("not_configured");
@@ -140,7 +148,7 @@ async function extractWithGemini(
 
   try {
     const client = new GoogleGenAI({ apiKey });
-    const timeoutSignal = AbortSignal.timeout(GEMINI_TIMEOUT_MS);
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = externalSignal
       ? AbortSignal.any([timeoutSignal, externalSignal])
       : timeoutSignal;
@@ -149,12 +157,13 @@ async function extractWithGemini(
         {
           model: process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
           input,
-          system_instruction: `Identify the items in the provided image and return a list of them.\n${baseInstruction}`,
+          system_instruction: instruction,
           response_format: {
             type: "text",
             mime_type: "application/json",
-            schema: pantryItemsJSONSchema,
+            schema,
           },
+          ...(thinkingLevel ? { generation_config: { thinking_level: thinkingLevel } } : {}),
           store: false,
         },
         { retries: { strategy: "none" }, signal },
@@ -163,14 +172,14 @@ async function extractWithGemini(
     );
     output = interaction.output_text;
     logger.info("ai.extraction_succeeded", {
-      feature: "pantry",
+      feature,
       sourceType: "image",
       durationMs: Date.now() - startedAt,
       ...aiUsageFields(interaction),
     });
   } catch (error) {
     logger.warn("ai.extraction_failed", {
-      feature: "pantry",
+      feature,
       sourceType: "image",
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
@@ -188,12 +197,24 @@ async function extractWithGemini(
     throw new PantryImportError("invalid_extraction");
   }
 
-  let extracted: unknown;
   try {
-    extracted = JSON.parse(output);
+    return JSON.parse(output);
   } catch (error) {
     throw new PantryImportError("invalid_extraction", { cause: error });
   }
+}
+
+async function extractWithGemini(
+  input: GeminiInputPart[],
+  externalSignal?: AbortSignal,
+): Promise<PantryItemInput[]> {
+  const extracted = await askGeminiForJson({
+    input,
+    instruction: `Identify the items in the provided image and return a list of them.\n${baseInstruction}`,
+    schema: pantryItemsJSONSchema,
+    feature: "pantry",
+    externalSignal,
+  });
 
   const parsed = pantryExtractionSchema.safeParse(extracted);
   if (!parsed.success) {

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
-import { calculateGroceryLines, formatIngredientQuantity, type PantryItemForGroceryList } from "@/lib/grocery-list";
+import { calculateGroceryLines, combineCompatibleIngredientQuantities, formatIngredientQuantity, type PantryItemForGroceryList } from "@/lib/grocery-list";
 import { buildGroceryListPreview } from "@/services/grocery-list-preview-service";
 
 type Row = [name: string, quantity: string, unit?: string];
@@ -98,9 +98,17 @@ describe("amounts on a combined line", () => {
 
   it.each([
     ["333/1000", "1/3"], ["0.33", "1/3"], ["0.667", "2/3"], ["0.66", "2/3"], ["1.333", "1 1/3"], ["0.1667", "1/6"],
-    ["0.35", "7/20"], ["0.375", "3/8"], ["0.3", "3/10"], ["333", "333"],
+    ["0.35", "0.35"], ["0.375", "3/8"], ["0.3", "0.3"], ["333", "333"],
+    ["1 17/20", "1.85"], ["1.85", "1.85"], ["1/12", "1/12"], ["1/16", "1/16"], ["1/1000000", "1/1000000"],
   ])("reads %s as %s", (saved, expected) => {
     expect(formatIngredientQuantity(saved)).toBe(expected);
+  });
+
+  it("keeps a weighed amount as it was, and adds weights as decimals", () => {
+    expect(formatIngredientQuantity("1.67", "lb")).toBe("1.67");
+    expect(formatIngredientQuantity("1.67", "cup")).toBe("1 2/3");
+    expect(combineCompatibleIngredientQuantities("1.67", "lb", "0.19", "lb")).toBe("1.86");
+    expect(combineCompatibleIngredientQuantities("1", "lb", "200", "g")).toBe("1.441");
   });
 
   it("keeps a long combined amount short enough to save", () => {

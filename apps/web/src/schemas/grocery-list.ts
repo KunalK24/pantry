@@ -18,7 +18,7 @@ export const groceryItemInputSchema = z.object({
   name: requiredString(200).transform(titleCaseIngredientName),
   baseQuantity: z.string().trim().max(100).transform((value) => formatIngredientQuantity(value) ?? ""),
   baseUnit: z.string().trim().max(100),
-  quantityOverride: optionalValue(100).transform(formatIngredientQuantity),
+  quantityOverride: optionalValue(100).transform((value) => formatIngredientQuantity(value)),
   unitOverride: optionalValue(100),
   checked: z.boolean(),
   dismissed: z.boolean(),

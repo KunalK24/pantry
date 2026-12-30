@@ -14,6 +14,7 @@ I built Pantry to make those pieces work together. The goal is simple: make it e
 
 - **Collect recipes** by writing them yourself or importing from a URL, text, or an image. Review and edit the imported draft before saving it.
 - **Keep a kitchen inventory** by adding items manually or taking a photo of your fridge, cabinet, or groceries. Review the suggested items before they enter your pantry.
+- **Scan a grocery receipt** after shopping. Pantry works out the shorthand, leaves out what is not food, flags what it is unsure of, and ticks off your grocery list.
 - **Find a useful next recipe** with recommendations that show which ingredients are already in your pantry, which are on your grocery list, and which are still missing.
 - **Plan the week and shop with context** by choosing meals and building an editable grocery list that accounts for pantry stock.
 

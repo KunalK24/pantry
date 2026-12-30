@@ -1,4 +1,5 @@
 import { aisleFor, hasKeyword, type Aisle } from "./aisle";
+import type { PantryLocation } from "./pantry";
 
 /**
  * How many days fresh food usually keeps after buying it, stored where it normally goes. Null keeps too long to guess.
@@ -72,4 +73,25 @@ export function estimateUseBy(item: { name: string; unit?: string | null; locati
   const date = new Date(`${today}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+/** Produce that keeps better out of the fridge. */
+const keptOut = [
+  "potato", "sweet potato", "onion", "shallot", "garlic", "banana", "butternut squash", "acorn squash", "pumpkin", "avocado", "tomato",
+  "mango", "pineapple", "peach", "melon", "watermelon",
+];
+const chilledDrinks = ["orange juice", "kombucha", "cold brew"];
+
+/** Where an item is usually kept, or null when its name does not say. */
+export function usualLocation(name: string): PantryLocation | null {
+  const normalized = name.trim().toLowerCase();
+  const aisle = aisleFor(normalized);
+  if (aisle === "Frozen") return "Freezer";
+  if (preserved.test(normalized)) return "Pantry";
+  if (aisle === "Meat & fish" || aisle === "Dairy & eggs") return "Fridge";
+  if (aisle === "Produce") {
+    return keptOut.some((word) => hasKeyword(normalized, word)) && !hasKeyword(normalized, "green onion") ? "Pantry" : "Fridge";
+  }
+  if (aisle === "Drinks") return chilledDrinks.some((word) => hasKeyword(normalized, word)) ? "Fridge" : "Pantry";
+  return aisle === "Other" ? null : "Pantry";
 }

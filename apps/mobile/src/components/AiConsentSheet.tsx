@@ -12,7 +12,7 @@ const sent: { icon: SymbolViewProps["name"]; title: string; text: string }[] = [
   {
     icon: { ios: "camera", android: "photo_camera", web: "photo_camera" },
     title: "Text and photos",
-    text: "Recipe text, recipe photos and photos of your food go to Google Gemini.",
+    text: "Recipe text, and photos of recipes, food and receipts, go to Google Gemini.",
   },
   {
     icon: { ios: "link", android: "link", web: "link" },
@@ -49,7 +49,7 @@ export default function AiConsentSheet({ allowed = false, onAllow, onDecline, on
             </View>
           </View>)}
         </View>
-        <Text style={styles.body}>Avoid photos of people or private information. You can change this in Account, or add everything by hand.</Text>
+        <Text style={styles.body}>Avoid photos of people or private information, and cover card numbers, names and addresses on receipts. You can change this in Account, or add everything by hand.</Text>
         <Pressable accessibilityRole="link" onPress={() => void openLegalPage("/privacy")} style={styles.link}>
           <Text style={styles.linkText}>Read the privacy policy</Text>
         </Pressable>

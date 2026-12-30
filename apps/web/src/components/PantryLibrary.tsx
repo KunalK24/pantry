@@ -4,6 +4,7 @@ import { clientFetch } from "@/lib/client-cache";
 
 import { shelfArt } from "@pantry/shared/food-art";
 import { isPantryPage, pantryLocations, type PantryItem, type PantryPage } from "@pantry/shared/pantry";
+import { receiptText } from "@pantry/shared/receipt";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import ActionIcon from "@/components/ActionIcon";
@@ -38,12 +39,14 @@ function expirationLabel(expiresOn: string) {
 
 type PantryLibraryProps = {
   onImportRequested?: () => void;
+  onReceiptRequested?: () => void;
   onPantryItemCreated?: () => void;
   refreshSignal?: number;
 };
 
 export default function PantryLibrary({
   onImportRequested,
+  onReceiptRequested,
   onPantryItemCreated,
   refreshSignal = 0,
 }: PantryLibraryProps) {
@@ -243,7 +246,7 @@ export default function PantryLibrary({
           {latest.counts.total === 0 ? (
             <EmptyShelf foods={["beans", "oil", "pasta"]} title="Your pantry is ready.">
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7a71]">
-                Your pantry is empty. Add an ingredient you have on hand or import a photo of your groceries.
+                Your pantry is empty. Scan a receipt, import a photo of your groceries, or add an ingredient you have on hand.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-3">
                 <CreatePantryItemDialog
@@ -252,6 +255,7 @@ export default function PantryLibrary({
                     onPantryItemCreated?.();
                   }}
                 />
+                {onReceiptRequested ? <button className="pantry-button-secondary" onClick={onReceiptRequested} type="button">{receiptText.action}</button> : null}
                 {onImportRequested && (
                   <button
                     className="pantry-button-secondary"
