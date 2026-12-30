@@ -44,23 +44,23 @@ export default function AccountFriends({ session }: { session: Session }) {
 
   function openMenu({ id, name }: FriendsResponse["friends"][number]) {
     const path = encodeURIComponent(id);
-    showActionMenu(name, [
-      { label: "Remove friend", onPress: () => Alert.alert(`Remove ${name}?`, "You stop seeing each other’s recipes. Saved copies stay.", [
+    showActionMenu({ tone: "home", title: name, options: [
+      { label: "Remove friend", icon: { ios: "person.badge.minus", android: "person_remove", web: "person_remove" }, onPress: () => Alert.alert(`Remove ${name}?`, "You stop seeing each other’s recipes. Saved copies stay.", [
         { text: "Cancel", style: "cancel" },
         { text: "Remove", style: "destructive", onPress: () => void change("Couldn’t remove friend", () => deleteNoContent(`/api/friends/${path}`, session.token)) },
       ]) },
-      { label: `Report ${name}`, onPress: () => router.push({ pathname: "/friends/report", params: { friendId: id, name } }) },
-      { label: `Block ${name}`, destructive: true, onPress: () => Alert.alert(`Block ${name}?`, "You stop seeing each other’s recipes, and neither of you can add the other again unless you unblock them. Saved copies stay.", [
+      { label: `Report ${name}`, icon: { ios: "flag", android: "flag", web: "flag" }, onPress: () => router.push({ pathname: "/friends/report", params: { friendId: id, name } }) },
+      { label: `Block ${name}`, icon: { ios: "hand.raised", android: "block", web: "block" }, destructive: true, onPress: () => Alert.alert(`Block ${name}?`, "You stop seeing each other’s recipes, and neither of you can add the other again unless you unblock them. Saved copies stay.", [
         { text: "Cancel", style: "cancel" },
         { text: "Block", style: "destructive", onPress: () => void change("Couldn’t block", () => postNoContent(`/api/friends/blocks/${path}`, session.token)) },
       ]) },
-    ]);
+    ] });
   }
 
   function openBlocked(people: FriendsResponse["blocked"]) {
-    showActionMenu("Unblock someone? Either of you can then send an invite again.", people.map(({ id, name }) => ({
+    showActionMenu({ tone: "home", title: "Unblock someone?", subtitle: "Either of you can then send an invite again.", options: people.map(({ id, name }) => ({
       label: `Unblock ${name}`, onPress: () => void change("Couldn’t unblock", () => deleteNoContent(`/api/friends/blocks/${encodeURIComponent(id)}`, session.token)),
-    })));
+    })) });
   }
 
   return <View style={styles.section}>

@@ -11,7 +11,7 @@ import AddPantryItemForm from "@/components/AddPantryItemForm";
 import EditPantryItemForm from "@/components/EditPantryItemForm";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
-import { SheetHeader } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import SwipeRow from "@/components/ui/SwipeRow";
 import { EmptyShelf, FoodIcon, FoodRow, Plank } from "@/components/Shelf";
 import SearchField from "@/components/SearchField";
@@ -108,10 +108,10 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
 
   function openItemMenu(item: PantryItem) {
     if (itemBusy) return;
-    showActionMenu(item.name, [
-      { label: "Edit", onPress: () => openEdit(item) },
-      { label: "Delete", destructive: true, onPress: () => confirmDelete(item) },
-    ]);
+    showActionMenu({ tone: "pantry", title: item.name, options: [
+      { label: "Edit", icon: { ios: "pencil", android: "edit", web: "edit" }, onPress: () => openEdit(item) },
+      { label: "Delete", icon: { ios: "trash", android: "delete", web: "delete" }, destructive: true, onPress: () => confirmDelete(item) },
+    ] });
   }
 
   function confirmDelete(item: PantryItem) {
@@ -201,16 +201,16 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
           </SwipeRow>;
         }}
       />
-      <FilterSheet visible={draftFilters !== null} applyLabel="Show items" onClose={() => setDraftFilters(null)}
+      <FilterSheet tone="pantry" visible={draftFilters !== null} applyLabel="Show items" onClose={() => setDraftFilters(null)}
         onReset={() => setDraftFilters({ location: null, expiry: "all" })}
         onApply={() => { if (draftFilters) { setLocationFilter(draftFilters.location); setExpiryFilter(draftFilters.expiry); } setDraftFilters(null); }}>
         <FilterGroup label="Expiry">
-          {(["soon", "expired"] as const).map((expiry) => <FilterChip key={expiry} selected={draftFilters?.expiry === expiry}
+          {(["soon", "expired"] as const).map((expiry) => <FilterChip tone="pantry" key={expiry} selected={draftFilters?.expiry === expiry}
             label={expiry === "soon" ? "Use soon" : `Expired${expiredCount ? ` · ${expiredCount}` : ""}`}
             onPress={() => setDraftFilters((draft) => draft && { ...draft, expiry: draft.expiry === expiry ? "all" : expiry })} />)}
         </FilterGroup>
         {locations.length ? <FilterGroup label="Location">
-          {locations.map((location) => <FilterChip key={location} label={location} selected={draftFilters?.location === location}
+          {locations.map((location) => <FilterChip tone="pantry" key={location} label={location} selected={draftFilters?.location === location}
             onPress={() => setDraftFilters((draft) => draft && { ...draft, location: draft.location === location ? null : location })} />)}
         </FilterGroup> : null}
       </FilterSheet>
@@ -228,7 +228,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
             }}
           /> : null}
           {showImportForm ? <>
-            <SheetHeader title="Import from photo"
+            <SheetHeader tone="pantry" title="Import from photo"
               left={{ label: "Done", accessibilityLabel: "Close pantry form", onPress: () => setShowImportForm(false) }} />
             <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
               <ImportPantryItemsForm
@@ -291,6 +291,6 @@ const styles = StyleSheet.create({
   itemExpiry: { borderRadius: 10, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3 },
   expired: { backgroundColor: colors.accent, color: "#ffffff" },
   expiringSoon: { backgroundColor: colors.mustard, color: colors.text },
-  sheet: { backgroundColor: colors.background, flex: 1, paddingTop: 8 },
+  sheet: { backgroundColor: colors.background, flex: 1 },
   sheetContent: { gap: 12, padding: 16, paddingBottom: 40 },
 });

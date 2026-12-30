@@ -1,11 +1,14 @@
 import { isPantryItem, type PantryItem } from "@pantry/shared/pantry";
+import { estimateUseBy } from "@pantry/shared/shelf-life";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { ApiError, postJson } from "@/api/client";
 import PantryItemFields, { type PantryFieldChange, type PantryFieldValues } from "@/components/PantryItemFields";
-import { Banner, FormButton, SheetHeader } from "@/components/ui/form";
+import { Banner, FormButton } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { isValidPantryDate, pantryModifiers, validPantryDetails } from "@/pantry/item";
+import { localDateKey } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
 
 export default function AddPantryItemForm({
@@ -27,7 +30,9 @@ export default function AddPantryItemForm({
   const [packageQuantity, setPackageQuantity] = useState("");
   const [packageUnit, setPackageUnit] = useState("");
   const [location, setLocation] = useState("");
-  const [expiresOn, setExpiresOn] = useState("");
+  // Null until someone picks or clears a date. Until then the estimate follows the name, unit and location.
+  const [chosenExpiry, setChosenExpiry] = useState<string | null>(null);
+  const expiresOn = chosenExpiry ?? estimateUseBy({ name, unit, location }, localDateKey(new Date()));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -80,7 +85,7 @@ export default function AddPantryItemForm({
       onCreated(created, addAnother);
       if (addAnother) {
         setName(""); setQuantity(""); setUnit(""); setBrand(""); setModifiers("");
-        setPackageQuantity(""); setPackageUnit(""); setExpiresOn("");
+        setPackageQuantity(""); setPackageUnit(""); setChosenExpiry(null);
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -103,18 +108,18 @@ export default function AddPantryItemForm({
   const values: PantryFieldValues = { name, quantity, unit, brand, modifiers, packageQuantity, packageUnit, location, expiresOn };
   const setters: { [K in keyof PantryFieldValues]: (value: PantryFieldValues[K]) => void } = {
     name: setName, quantity: setQuantity, unit: setUnit, brand: setBrand, modifiers: setModifiers,
-    packageQuantity: setPackageQuantity, packageUnit: setPackageUnit, location: setLocation, expiresOn: setExpiresOn,
+    packageQuantity: setPackageQuantity, packageUnit: setPackageUnit, location: setLocation, expiresOn: setChosenExpiry,
   };
   const change: PantryFieldChange = (field, value) => { setters[field](value); setError(null); };
 
   return (
     <View style={styles.screen}>
-      <SheetHeader title="Add item"
+      <SheetHeader tone="pantry" title="Add item"
         left={{ label: "Cancel", accessibilityLabel: "Close pantry form", disabled: submitting, onPress: onClose }}
         right={{ label: "Save", accessibilityLabel: "Save item", busy: submitting, onPress: () => void save() }} />
       {error ? <View style={styles.banner}><Banner>{error}</Banner></View> : null}
       <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
-        <PantryItemFields values={values} onChange={change} disabled={submitting} />
+        <PantryItemFields values={values} isExpiryEstimate={chosenExpiry === null} onChange={change} disabled={submitting} />
         <FormButton label="Save & add another" variant="secondary" disabled={submitting} onPress={() => void save(true)} />
       </ScrollView>
     </View>
@@ -123,6 +128,6 @@ export default function AddPantryItemForm({
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  banner: { paddingBottom: 8, paddingHorizontal: 16 },
+  banner: { paddingHorizontal: 16, paddingTop: 16 },
   content: { gap: 20, padding: 16, paddingBottom: 48 },
 });

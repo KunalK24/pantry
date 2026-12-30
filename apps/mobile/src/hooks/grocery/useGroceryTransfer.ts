@@ -1,6 +1,7 @@
 import { isGroceryListResponse, isGroceryTransferResponse, groceryStoreAmount, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
 import { isPantryResponse, type PantryItem } from "@pantry/shared/pantry";
 import { matchPhotoAmounts, photoFillNote } from "@pantry/shared/photo-amounts";
+import { estimateUseBy } from "@pantry/shared/shelf-life";
 import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -12,6 +13,7 @@ import { prepareImportPhoto } from "@/images/photo";
 import { isPantryExtractionResponse } from "@/pantry/extraction";
 import { isValidPantryDate } from "@/pantry/item";
 import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
+import { localDateKey } from "@/recipes/cooking";
 
 const PHOTO_TIMEOUT_MS = 100_000;
 
@@ -23,12 +25,19 @@ export type TransferDraft = {
   unit: string;
   /** Any place up to 60 characters, like the pantry form. */
   location: string | null;
-  expiresOn: string;
+  /** Null until someone picks or clears a date, so the estimate is used. */
+  expiresOn: string | null;
   action: "create" | "merge";
   pantryItemId: string | null;
   /** Left out of the pantry. */
   skipped: boolean;
 };
+
+/** The date a purchase will be saved with, or "" for none. One added to a pantry item keeps that item's date. */
+export function transferUseBy(draft: TransferDraft, pantryItems: PantryItem[]): string {
+  if (draft.action === "merge") return pantryItems.find(({ id }) => id === draft.pantryItemId)?.expiresOn ?? "";
+  return draft.expiresOn ?? estimateUseBy(draft, localDateKey(new Date()));
+}
 
 /** Staples were most likely at home already, and amounts such as "to taste" cannot be stored. */
 function startsSkipped(item: GroceryItem): boolean {
@@ -72,7 +81,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { userId, token, o
       setPantryItems((await pantryRequest).items);
       setDrafts(eligible.map((item) => ({
         lineKey: item.lineKey, purchaseInstanceId: item.purchaseInstanceId!, name: item.name,
-        ...purchasedGroceryAmount(item), skipped: startsSkipped(item), location: null, expiresOn: "",
+        ...purchasedGroceryAmount(item), skipped: startsSkipped(item), location: null, expiresOn: null,
         action: "create", pantryItemId: null,
       })));
       return true;
@@ -143,7 +152,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { userId, token, o
     const included = drafts.filter((draft) => !draft.skipped);
     if (!list || !included.length) return;
     const invalid = included.find((draft) => !draft.quantity.trim() ||
-      (draft.expiresOn.trim() && !isValidPantryDate(draft.expiresOn.trim())) ||
+      (draft.expiresOn && !isValidPantryDate(draft.expiresOn)) ||
       (draft.action === "merge" && !draft.pantryItemId));
     if (invalid) { setError(`Review quantity, expiration date, and matching pantry item for ${invalid.name}.`); return; }
     setError(null);
@@ -154,7 +163,7 @@ export function useGroceryTransfer(groceries: GroceryListApi, { userId, token, o
         items: included.map((draft) => ({
           lineKey: draft.lineKey, purchaseInstanceId: draft.purchaseInstanceId,
           quantity: draft.quantity.trim(), unit: draft.unit.trim(), location: draft.location,
-          expiresOn: draft.expiresOn.trim() || null, action: draft.action,
+          expiresOn: transferUseBy(draft, pantryItems) || null, action: draft.action,
           ...(draft.action === "merge" ? { pantryItemId: draft.pantryItemId } : {}),
         })),
       }, isGroceryTransferResponse, token);

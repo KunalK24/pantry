@@ -34,6 +34,16 @@ function invalidateApiCache() {
   cache.clear();
 }
 
+/** Requests that change what is in the pantry, or when it should be used. */
+const PANTRY_CHANGE = /^\/api\/(pantry-items|cooked-meals|grocery-lists\/[^/]+\/transfer-to-pantry)(\/|$)/u;
+const pantryListeners = new Set<() => void>();
+
+/** Calls back after this app changes the pantry. Returns a function that stops it. */
+export function onPantryChange(listener: () => void): () => void {
+  pantryListeners.add(listener);
+  return () => { pantryListeners.delete(listener); };
+}
+
 export function clearApiCache() {
   invalidateApiCache();
   cacheToken = undefined;
@@ -115,7 +125,10 @@ async function request<T>(
     }
 
     const result = await readResponse(response);
-    if ((options.method ?? "GET") !== "GET") invalidateApiCache();
+    if ((options.method ?? "GET") !== "GET") {
+      invalidateApiCache();
+      if (PANTRY_CHANGE.test(path)) pantryListeners.forEach((listener) => listener());
+    }
     return result;
   };
 

@@ -1,8 +1,11 @@
 "use client";
 
+import { estimateUseBy } from "@pantry/shared/shelf-life";
+
 import ActionIcon from "@/components/ActionIcon";
 import DialogHeader from "@/components/DialogHeader";
 import PhotoPicker, { useFilePreview } from "@/components/PhotoPicker";
+import UseByDateInput from "@/components/UseByDateInput";
 import { clientFetch } from "@/lib/client-cache";
 
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
@@ -10,6 +13,7 @@ import { z } from "zod";
 
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 import { preparePantryImportImage, readImageData } from "@/lib/pantry-import-image";
+import { formatLocalDate } from "@/lib/week";
 import { pantryExtractionSchema, pantryItemInputSchema, type PantryItemInput } from "@/schemas/pantry-item";
 
 type DraftRow = {
@@ -20,9 +24,15 @@ type DraftRow = {
   unit: string;
   originalUnit: string;
   details: Pick<PantryItemInput, "brand" | "modifiers" | "packageQuantity" | "packageUnit">;
+  /** Null until someone picks or clears a date, so the estimate is used. */
+  expiresOn: string | null;
   selected: boolean;
   error: string | null;
 };
+
+function rowUseBy(row: DraftRow): string {
+  return row.expiresOn ?? estimateUseBy(row, formatLocalDate(new Date()));
+}
 
 const TIMEOUT_MS = 100_000;
 const extractionResponseSchema = z.object({ draft: pantryExtractionSchema });
@@ -172,6 +182,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
               packageQuantity: item.packageQuantity,
               packageUnit: item.packageUnit,
             },
+            expiresOn: null,
             selected: true,
             error: null,
       })));
@@ -217,6 +228,7 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
         name: row.name,
         quantity: row.quantity,
         unit: row.unit,
+        expiresOn: rowUseBy(row) || null,
         ...(sameName ? { brand: row.details.brand, modifiers: row.details.modifiers } : {}),
         ...(sameName && sameUnit ? {
           packageQuantity: row.details.packageQuantity,
@@ -328,6 +340,10 @@ export default function ExtractionPantryDialog({ onPantryItemsCreated, openReque
                         <label className="pantry-label mb-0!" htmlFor={`pantry-import-name-${row.id}`}>Name<input className="pantry-input mt-1.5 font-normal" disabled={isSaving} id={`pantry-import-name-${row.id}`} maxLength={200} onChange={(event) => updateRow(row.id, { name: event.target.value })} value={row.name} /></label>
                         <label className="pantry-label mb-0!" htmlFor={`pantry-import-quantity-${row.id}`}>Quantity<input className="pantry-input mt-1.5 font-normal" disabled={isSaving} id={`pantry-import-quantity-${row.id}`} maxLength={100} onChange={(event) => updateRow(row.id, { quantity: event.target.value })} value={row.quantity} /></label>
                         <label className="pantry-label mb-0!" htmlFor={`pantry-import-unit-${row.id}`}>Unit<input className="pantry-input mt-1.5 font-normal" disabled={isSaving} id={`pantry-import-unit-${row.id}`} maxLength={100} onChange={(event) => updateRow(row.id, { unit: event.target.value })} value={row.unit} /></label>
+                      </div>
+                      <div className="mt-3">
+                        <label className="pantry-label mb-1.5!" htmlFor={`pantry-import-expires-on-${row.id}`}>Expiration date</label>
+                        <UseByDateInput className="pantry-input" disabled={isSaving} id={`pantry-import-expires-on-${row.id}`} isEstimate={row.expiresOn === null} onChange={(expiresOn) => updateRow(row.id, { expiresOn })} value={rowUseBy(row)} />
                       </div>
                       {row.error && <p role="alert" className="mt-2 text-sm text-red-700">{row.error}</p>}
                     </div>

@@ -768,7 +768,7 @@ export default function MealPlanner() {
         {duplicateTarget ? (
           <>
             <p className="text-sm font-semibold text-[#4e5c52]">
-              {recipeById.get(duplicateTarget.recipeId)?.name ?? "Meal"} · {duplicateTarget.mealSlot ? mealSlotLabel(duplicateTarget.mealSlot) : "Unassigned"}
+              {recipeById.get(duplicateTarget.recipeId)?.name ?? "Meal"} · {duplicateTarget.mealSlot ? mealSlotLabel(duplicateTarget.mealSlot) : "No meal type"}
             </p>
             <fieldset className="mt-5 grid grid-cols-2 gap-2">
               <legend className="mb-2 text-sm font-bold">Choose destination days</legend>

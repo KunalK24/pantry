@@ -1,10 +1,12 @@
 import { isRecipeSummaryPage, type RecipeMealType, type RecipeSummary } from "@pantry/shared/recipe";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import RecipeCover from "@/components/RecipeCover";
-import { Banner, SheetHeader } from "@/components/ui/form";
+import SearchField from "@/components/SearchField";
+import { Banner } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { FilterChip } from "@/components/ui/filters";
 import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
 import { formatMealType, recipeListPath, recipesOf } from "@/recipes/recipe";
@@ -39,17 +41,12 @@ export default function PlannerRecipePicker({ visible, title, context, token, on
 
   return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
     <View style={styles.screen}>
-      <SheetHeader title={title} left={{ label: "Cancel", accessibilityLabel: "Cancel adding a recipe", onPress: close }} />
+      <SheetHeader tone="planner" title={title} subtitle={context} left={{ label: "Cancel", accessibilityLabel: "Cancel adding a recipe", onPress: close }} />
       <ScrollView contentContainerStyle={styles.content} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
-        <Text style={styles.context}>{context}</Text>
-        <View style={styles.search}>
-          <SymbolView name={{ ios: "magnifyingglass", android: "search", web: "search" }} tintColor={colors.textMuted} size={16} weight="medium" />
-          <TextInput accessibilityLabel="Search recipes to plan" autoCorrect={false} clearButtonMode="while-editing" onChangeText={setQuery}
-            placeholder="Search Recipes" placeholderTextColor={colors.textMuted} returnKeyType="search" style={styles.searchInput} value={query} />
-        </View>
+        <View style={styles.search}><SearchField label="Search recipes to plan" placeholder="Search Recipes" value={query} onChange={setQuery} /></View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipScroller}>
-          <FilterChip label="All" selected={mealType === null} onPress={() => setMealType(null)} />
-          {mealTypes.map((type) => <FilterChip key={type} label={formatMealType(type) ?? type} selected={mealType === type}
+          <FilterChip tone="planner" label="All" selected={mealType === null} onPress={() => setMealType(null)} />
+          {mealTypes.map((type) => <FilterChip key={type} tone="planner" label={formatMealType(type) ?? type} selected={mealType === type}
             onPress={() => setMealType(mealType === type ? null : type)} />)}
         </ScrollView>
         {picks.error ? <Banner>{picks.error}</Banner> : null}
@@ -68,7 +65,7 @@ export default function PlannerRecipePicker({ visible, title, context, token, on
                 </Text>
               </View>
               <View style={styles.add}>
-                <SymbolView name={{ ios: "plus", android: "add", web: "add" }} tintColor={colors.primary} size={14} weight="bold" />
+                <SymbolView name={{ ios: "plus", android: "add", web: "add" }} tintColor={colors.plum} size={14} weight="bold" />
               </View>
             </Pressable>;
           })}
@@ -82,25 +79,21 @@ export default function PlannerRecipePicker({ visible, title, context, token, on
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.background, flex: 1, paddingTop: 8 },
+  screen: { backgroundColor: colors.background, flex: 1 },
   content: { gap: 12, padding: 16, paddingBottom: 40 },
-  context: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, fontWeight: "600", marginTop: -4, textAlign: "center" },
-  search: {
-    alignItems: "center", backgroundColor: colors.surface, borderRadius: 12, flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 12,
-  },
-  searchInput: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, paddingVertical: 10 },
+  search: { flexDirection: "row" },
   chipScroller: { marginHorizontal: -16 },
   chips: { gap: 8, paddingHorizontal: 16 },
-  card: { backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden" },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, overflow: "hidden" },
   row: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 68, paddingHorizontal: 10, paddingVertical: 8 },
   divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
-  pressed: { backgroundColor: colors.surfaceMuted },
+  pressed: { backgroundColor: colors.plumSoft },
   cover: { borderRadius: 12, height: 56, width: 56 },
   copy: { flex: 1, gap: 2 },
   name: { color: colors.text, fontFamily: serifFont, fontSize: 16, fontWeight: "700" },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13 },
   ready: { color: colors.primary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
-  add: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 15, height: 30, justifyContent: "center", width: 30 },
+  add: { alignItems: "center", backgroundColor: colors.plumSoft, borderRadius: 17, height: 34, justifyContent: "center", width: 34 },
   more: { alignItems: "center", justifyContent: "center", minHeight: 44 },
   moreText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
 });

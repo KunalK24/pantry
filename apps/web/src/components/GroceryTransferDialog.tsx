@@ -1,13 +1,16 @@
 "use client";
 
 import { matchPhotoAmounts, photoFillNote } from "@pantry/shared/photo-amounts";
+import { estimateUseBy } from "@pantry/shared/shelf-life";
 
 import DialogHeader from "@/components/DialogHeader";
 import PhotoPicker from "@/components/PhotoPicker";
+import UseByDateInput from "@/components/UseByDateInput";
 import { clientFetch } from "@/lib/client-cache";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
 import { readPantryPhoto } from "@/lib/pantry-photo";
+import { formatLocalDate } from "@/lib/week";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type TransferItem = {
@@ -43,9 +46,16 @@ export type ReviewedTransferItem = {
 type TransferRow = TransferItem & {
   included: boolean;
   location: string;
-  expiresOn: string;
+  /** Null until someone picks or clears a date, so the estimate is used. */
+  expiresOn: string | null;
   pantryItemId: string;
 };
+
+/** The date a purchase will be saved with, or "" for none. One added to a pantry item keeps that item's date. */
+function transferUseBy(row: TransferRow, targets: PantryTarget[]): string {
+  if (row.pantryItemId) { return targets.find((target) => target.id === row.pantryItemId)?.expiresOn ?? ""; }
+  return row.expiresOn ?? estimateUseBy(row, formatLocalDate(new Date()));
+}
 
 const LOCATIONS = ["Fridge", "Pantry", "Cupboard", "Freezer", "Spice Cabinet"];
 
@@ -76,7 +86,7 @@ export default function GroceryTransferDialog({
   const photoRequestRef = useRef<AbortController | null>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const [rows, setRows] = useState<TransferRow[]>(() => items.map((item, index) => ({
-    ...item, included: index < 100 && !item.isCheck && isPositiveIngredientQuantity(item.quantity), location: "Pantry", expiresOn: "", pantryItemId: "",
+    ...item, included: index < 100 && !item.isCheck && isPositiveIngredientQuantity(item.quantity), location: "Pantry", expiresOn: null, pantryItemId: "",
   })));
   const [targets, setTargets] = useState<PantryTarget[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -183,7 +193,7 @@ export default function GroceryTransferDialog({
       quantity: row.quantity.trim(),
       unit: row.unit.trim(),
       location: row.location || null,
-      expiresOn: row.expiresOn || null,
+      expiresOn: transferUseBy(row, targets) || null,
       action: row.pantryItemId ? "merge" : "create",
       ...(row.pantryItemId ? { pantryItemId: row.pantryItemId } : {}),
     })));
@@ -235,7 +245,7 @@ export default function GroceryTransferDialog({
                       <label className="pantry-label col-span-2 mb-0!">Add as
                         <select className="pantry-input mt-1.5 font-normal" onChange={(event) => {
                           const target = targets.find((item) => item.id === event.target.value);
-                          updateRow(row.lineKey, target ? { pantryItemId: target.id, location: target.location ?? "", expiresOn: target.expiresOn ?? "" } : { pantryItemId: "" });
+                          updateRow(row.lineKey, target ? { pantryItemId: target.id, location: target.location ?? "" } : { pantryItemId: "" });
                         }} value={row.pantryItemId}>
                           <option value="">Create separate pantry item</option>
                           {matches.map((target) => <option key={target.id} value={target.id}>Add to {target.name} ({target.quantity ?? "?"} {target.unit ?? ""}{target.location ? ` · ${target.location}` : ""}{target.expiresOn ? ` · expires ${target.expiresOn}` : ""})</option>)}
@@ -248,9 +258,10 @@ export default function GroceryTransferDialog({
                         {LOCATIONS.map((location) => <option key={location} value={location}>{location}</option>)}
                       </select>
                     </label>
-                    <label className="pantry-label mb-0!">Expiration date
-                      <input className="pantry-input mt-1.5 font-normal" disabled={merging} onChange={(event) => updateRow(row.lineKey, { expiresOn: event.target.value })} type="date" value={row.expiresOn} />
-                    </label>
+                    <div>
+                      <label className="pantry-label mb-1.5!" htmlFor={`grocery-expires-on-${row.lineKey}`}>Expiration date</label>
+                      <UseByDateInput className="pantry-input" disabled={merging} id={`grocery-expires-on-${row.lineKey}`} isEstimate={!merging && row.expiresOn === null} onChange={(expiresOn) => updateRow(row.lineKey, { expiresOn })} value={transferUseBy(row, targets)} />
+                    </div>
                     {merging ? <p className="col-span-2 text-xs text-[#69766c]">The existing pantry item keeps its location and expiration date.</p> : null}
                   </div>
                 ) : null}

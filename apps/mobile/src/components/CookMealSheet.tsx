@@ -1,14 +1,15 @@
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, getJson, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
-import { Banner, FormButton, FormSection, formStyles, placeholderColor, SheetHeader } from "@/components/ui/form";
+import { Banner, FormButton, FormSection, formStyles, FormInput } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { formatPantryAmount, isCookedMealResponse, isCookingPreview, type CookingPreview, type PlannedMealToCook } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
-import { sansFont, serifFont } from "@/theme/typography";
+import { sansFont } from "@/theme/typography";
 
 const stockChoices = [{ label: "Still have some", value: undefined }, { label: "Used it up", value: "0" }];
 
@@ -123,10 +124,9 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
   return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={requestClose}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.screen}>
       <SafeAreaView edges={["bottom"]} style={styles.screen}>
-        <SheetHeader title="Mark as cooked" left={{ label: "Cancel", onPress: requestClose, disabled: saving }} />
+        <SheetHeader tone="planner" title="Mark as cooked" subtitle={recipeName} left={{ label: "Cancel", onPress: requestClose, disabled: saving }} />
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.intro}>
-            <Text style={styles.recipe} numberOfLines={2}>{recipeName}</Text>
             <Text style={formStyles.hint}>Check what’s left, then update your pantry.</Text>
           </View>
           {shownServings ? <View style={styles.servings}>
@@ -154,9 +154,9 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
                   </View>
                   {item.remaining ? <View style={styles.left}>
                     <Text style={formStyles.hint}>Left</Text>
-                    <TextInput accessibilityLabel={`${item.name} left`} editable={!busy} maxLength={100} selectTextOnFocus
+                    <FormInput accessibilityLabel={`${item.name} left`} editable={!busy} maxLength={100} selectTextOnFocus
                       keyboardType="numbers-and-punctuation" onChangeText={(value) => setAmountLeft(item.pantryItemId, value)}
-                      placeholderTextColor={placeholderColor} style={styles.input} value={quantity ?? ""} />
+                      style={styles.input} value={quantity ?? ""} />
                     {item.remaining.unit ? <Text style={styles.unit} numberOfLines={1}>{item.remaining.unit}</Text> : null}
                   </View> : null}
                 </View>
@@ -196,13 +196,12 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
   content: { gap: 18, padding: 16, paddingBottom: 24 },
   intro: { gap: 4, paddingHorizontal: 4 },
-  recipe: { color: colors.text, fontFamily: serifFont, fontSize: 24, fontWeight: "700", lineHeight: 30 },
   label: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
   servings: {
-    alignItems: "center", backgroundColor: colors.surface, borderRadius: 16, flexDirection: "row", justifyContent: "space-between", padding: 14, paddingVertical: 10,
+    alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, flexDirection: "row", justifyContent: "space-between", padding: 14, paddingVertical: 10,
   },
   dimmed: { opacity: 0.4 },
-  stepper: { alignItems: "center", backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row" },
+  stepper: { alignItems: "center", backgroundColor: colors.field, borderColor: colors.fieldBorder, borderRadius: 14, borderWidth: 1, flexDirection: "row" },
   step: { alignItems: "center", height: 40, justifyContent: "center", width: 40 },
   servingsCount: { color: colors.text, fontFamily: sansFont, fontSize: 17, fontWeight: "700", minWidth: 28, textAlign: "center" },
   loading: { alignItems: "center", gap: 10, paddingVertical: 32 },
@@ -211,15 +210,14 @@ const styles = StyleSheet.create({
   itemTop: { alignItems: "center", flexDirection: "row", gap: 12 },
   left: { alignItems: "center", flexDirection: "row", gap: 8 },
   input: {
-    backgroundColor: colors.surfaceMuted, borderRadius: 10, color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "600",
-    minHeight: 40, minWidth: 64, paddingHorizontal: 10, textAlign: "right",
+    fontWeight: "600", minWidth: 64, paddingHorizontal: 10, textAlign: "right",
   },
   unit: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, maxWidth: 72 },
-  segments: { backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row", padding: 3 },
-  segment: { alignItems: "center", borderRadius: 8, flex: 1, justifyContent: "center", minHeight: 36 },
-  segmentSelected: { backgroundColor: colors.surface, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 2 },
-  segmentText: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
-  segmentTextSelected: { color: colors.text },
+  segments: { backgroundColor: colors.plumSoft, borderRadius: 20, flexDirection: "row", padding: 3 },
+  segment: { alignItems: "center", borderRadius: 17, flex: 1, justifyContent: "center", minHeight: 36 },
+  segmentSelected: { backgroundColor: colors.plum },
+  segmentText: { color: colors.plum, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
+  segmentTextSelected: { color: colors.onPrimary },
   missing: { paddingHorizontal: 4 },
   footer: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, gap: 10, paddingHorizontal: 16, paddingTop: 12 },
 });

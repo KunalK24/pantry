@@ -1,14 +1,15 @@
 import { readInviteToken } from "@pantry/shared/friends";
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Session } from "@/auth/session";
 import InviteScanner from "@/components/friends/InviteScanner";
 import QrImage from "@/components/friends/QrImage";
 import SegmentedControl from "@/components/SegmentedControl";
-import { Banner, FormButton, placeholderColor, SheetHeader } from "@/components/ui/form";
+import { Banner, FormButton, FormInput } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { useInviteCode } from "@/friends/useInviteCode";
 import { leaveFriendsScreen } from "@/navigation/back";
 import { colors } from "@/theme/colors";
@@ -70,9 +71,9 @@ function ScanOrPaste() {
   return <>
     <InviteScanner onFound={open} />
     <Text style={styles.label}>Got a link instead?</Text>
-    <TextInput accessibilityLabel="Your friend’s invite link" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing"
+    <FormInput accessibilityLabel="Your friend’s invite link" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing"
       onChangeText={(value) => { setText(value); setError(null); }} onSubmitEditing={openPasted} placeholder="Paste an invite link"
-      placeholderTextColor={placeholderColor} returnKeyType="go" spellCheck={false} style={styles.input} value={text} />
+      returnKeyType="go" spellCheck={false} value={text} />
     {error ? <Banner>{error}</Banner> : null}
     <FormButton label="Continue" onPress={openPasted} />
     <Text style={styles.note}>You’ll see who it’s from before you add them.</Text>
@@ -81,28 +82,24 @@ function ScanOrPaste() {
 
 export default function AddFriendScreen({ session }: { session: Session }) {
   const [tab, setTab] = useState<"code" | "scan">("code");
+  const insets = useSafeAreaInsets();
 
-  return <SafeAreaView edges={["bottom"]} style={styles.screen}>
-    <View style={styles.top}><SheetHeader title="Add a friend" left={{ label: "Close", onPress: leaveFriendsScreen }} /></View>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <SegmentedControl options={[{ value: "code", label: "My code" }, { value: "scan", label: "Scan or paste" }]} value={tab} onChange={setTab} />
+  return <View style={styles.screen}>
+    <SheetHeader tone="home" title="Add a friend" left={{ label: "Close", onPress: leaveFriendsScreen }} />
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
+      <SegmentedControl tone="home" options={[{ value: "code", label: "My code" }, { value: "scan", label: "Scan or paste" }]} value={tab} onChange={setTab} />
       {tab === "code" ? <MyCode session={session} /> : <ScanOrPaste />}
     </ScrollView>
-  </SafeAreaView>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  top: { paddingTop: 10 },
   content: { gap: 14, padding: 20 },
   card: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 24, gap: 14, padding: 22 },
   code: { alignItems: "center", height: CODE_SIZE, justifyContent: "center" },
   title: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 21, fontWeight: "700", letterSpacing: -0.4, textAlign: "center" },
   body: { color: "#425347", fontFamily: sansFont, fontSize: 16, lineHeight: 23 },
   label: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", letterSpacing: -0.3, marginTop: 6 },
-  input: {
-    backgroundColor: colors.surface, borderColor: "#cfc9ba", borderRadius: 14, borderWidth: 1, color: colors.text, fontFamily: sansFont, fontSize: 16,
-    minHeight: 50, paddingHorizontal: 14,
-  },
   note: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
 });

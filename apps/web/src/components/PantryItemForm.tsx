@@ -1,8 +1,12 @@
 "use client";
 
+import { estimateUseBy } from "@pantry/shared/shelf-life";
+
 import ActionIcon from "@/components/ActionIcon";
 import ChoiceWithCustomField from "@/components/ChoiceWithCustomField";
+import UseByDateInput from "@/components/UseByDateInput";
 import { clientFetch } from "@/lib/client-cache";
+import { formatLocalDate } from "@/lib/week";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
@@ -87,7 +91,9 @@ export default function PantryItemForm(
   const [packageUnit, setPackageUnit] = useState(initialValues?.packageUnit ?? "");
   const [editedStructuredFields, setEditedStructuredFields] = useState<string[]>([]);
   const [location, setLocation] = useState(initialValues?.location ?? "");
-  const [expiresOn, setExpiresOn] = useState(initialValues?.expiresOn ?? "");
+  // Null until someone picks or clears a date. Until then the estimate follows the name, unit and location.
+  const [chosenExpiry, setChosenExpiry] = useState<string | null>(initialValues?.expiresOn ?? null);
+  const expiresOn = chosenExpiry ?? estimateUseBy({ name, unit, location }, formatLocalDate(new Date()));
   // Bumped after "add another" so the unit and location fields go back to their lists.
   const [formRound, setFormRound] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -221,7 +227,7 @@ export default function PantryItemForm(
         setEditedStructuredFields([]);
         if (!addAnother) {setLocation("");}
         setFormRound((round) => round + 1);
-        setExpiresOn("");
+        setChosenExpiry(null);
         setStatus({
           type: "success",
           message: "Pantry item added successfully.",
@@ -429,12 +435,12 @@ export default function PantryItemForm(
             <label className={labelClasses} htmlFor="pantry-item-expires-on">
               Expiration date <span className={optionalClasses}>(optional)</span>
             </label>
-            <input
+            <UseByDateInput
               className={inputClasses}
               id="pantry-item-expires-on"
+              isEstimate={chosenExpiry === null}
               name="expiresOn"
-              onChange={(event) => updateField(setExpiresOn, event.target.value)}
-              type="date"
+              onChange={(value) => updateField(setChosenExpiry, value)}
               value={expiresOn}
             />
           </div>

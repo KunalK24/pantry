@@ -11,12 +11,14 @@ import GroceryItemForm, { type ItemFields } from "@/components/grocery/GroceryIt
 import GroceryListPicker from "@/components/grocery/GroceryListPicker";
 import GroceryNameDialog from "@/components/grocery/GroceryNameDialog";
 import GroceryPlanSection from "@/components/grocery/GroceryPlanSection";
+import GroceryQuickAdd from "@/components/grocery/GroceryQuickAdd";
 import GroceryRecipeIdeas from "@/components/grocery/GroceryRecipeIdeas";
 import GroceryRecipeSection from "@/components/grocery/GroceryRecipeSection";
 import GroceryShopView, { type AddSource } from "@/components/grocery/GroceryShopView";
 import { styles as groceryStyles } from "@/components/grocery/styles";
 import GroceryTransferSheet from "@/components/grocery/GroceryTransferSheet";
-import { Banner, SheetHeader } from "@/components/ui/form";
+import { Banner } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { shareChecklist } from "@/grocery/export";
 import { useGroceryList, type SourceChange } from "@/hooks/grocery/useGroceryList";
 import { useGroceryTransfer } from "@/hooks/grocery/useGroceryTransfer";
@@ -31,6 +33,12 @@ const pageCopy: Record<PageSource, { title: string; hint: string }> = {
   recipes: { title: "From recipes", hint: "Choose recipes and how many batches of each to buy for." },
   ideas: { title: "Recipe ideas", hint: "Recipes that mostly use what is in your pantry or already on this list." },
 };
+
+const newItem = ({ name, quantity, unit }: ItemFields): GroceryItem => ({
+  lineKey: `custom:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+  name, baseQuantity: quantity, baseUnit: unit,
+  quantityOverride: null, unitOverride: null, checked: false, dismissed: false, pantryItemId: null,
+});
 
 export default function GroceryListScreen({ session, initialWeekStart, initialRecipeId, initialListId }: {
   session: Session; initialWeekStart?: string; initialRecipeId?: string; initialListId?: string;
@@ -85,23 +93,20 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     },
   });
 
+  async function addItems(added: ItemFields[]) {
+    if (!list) return false;
+    if (list.items.length + added.length > MAX_GROCERY_ITEMS) { setError("A grocery list can hold at most 1,000 items."); return false; }
+    return groceries.saveItems([...list.items, ...added.map(newItem)]);
+  }
+
   async function saveItem({ name, quantity, unit }: ItemFields) {
     if (!list || sheetItem === null) return;
     if (!name) { setError("Enter an item name."); return; }
-    let next: GroceryItem[];
-    if (sheetItem === "new") {
-      if (list.items.length >= MAX_GROCERY_ITEMS) { setError("A grocery list can hold at most 1,000 items."); return; }
-      next = [...list.items, {
-        lineKey: `custom:${Date.now()}:${Math.random().toString(36).slice(2)}`,
-        name, baseQuantity: quantity, baseUnit: unit,
-        quantityOverride: null, unitOverride: null, checked: false, dismissed: false, pantryItemId: null,
-      }];
-    } else {
-      next = list.items.map((item) => item.lineKey !== sheetItem.lineKey ? item : isManualGroceryItem(item)
+    const saved = sheetItem === "new" ? await addItems([{ name, quantity, unit }])
+      : await groceries.saveItems(list.items.map((item) => item.lineKey !== sheetItem.lineKey ? item : isManualGroceryItem(item)
         ? { ...item, name, baseQuantity: quantity, baseUnit: unit, quantityOverride: null, unitOverride: null }
-        : { ...item, ...groceryAmountOverride(item, quantity, unit) });
-    }
-    if (await groceries.saveItems(next)) setSheetItem(null);
+        : { ...item, ...groceryAmountOverride(item, quantity, unit) }));
+    if (saved) setSheetItem(null);
   }
 
   function openSheet(item: GroceryItem | "new") {
@@ -120,22 +125,22 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
   }
 
   function showAddMenu() {
-    showActionMenu(list ? `Add to ${list.name}` : undefined, [
-      { label: "Add an item", onPress: () => openAdd("manual") },
-      { label: "From this week's plan", onPress: () => openAdd("plan") },
-      { label: "From recipes", onPress: () => openAdd("recipes") },
-      ...(list && list.recipes.length < MAX_GROCERY_RECIPES ? [{ label: "Recipe ideas", onPress: () => openAdd("ideas") }] : []),
-    ]);
+    showActionMenu({ tone: "groceries", title: "Add to list", subtitle: list?.name, options: [
+      { label: "Item with an amount", icon: { ios: "square.and.pencil", android: "edit_note", web: "edit_note" }, onPress: () => openAdd("manual") },
+      { label: "From this week's plan", icon: { ios: "calendar", android: "event", web: "event" }, onPress: () => openAdd("plan") },
+      { label: "From recipes", icon: { ios: "book", android: "menu_book", web: "menu_book" }, onPress: () => openAdd("recipes") },
+      ...(list && list.recipes.length < MAX_GROCERY_RECIPES ? [{ label: "Recipe ideas", icon: { ios: "lightbulb", android: "lightbulb", web: "lightbulb" } as const, onPress: () => openAdd("ideas") }] : []),
+    ] });
   }
 
   function showMoreMenu() {
     if (!list) return;
     const options: MenuOption[] = [];
-    if (transferable.length) options.push({ label: "Add to pantry", onPress: () => void transfer.openReview() });
-    if (inCart.length) options.push({ label: "Start new trip", onPress: transfer.startNewTrip });
-    if (items.length > inCart.length) options.push({ label: "Share list", onPress: () => void shareChecklist(list) });
-    options.push({ label: "Rename list", onPress: () => setNameDialog("rename") });
-    showActionMenu(list.name, options);
+    if (transferable.length) options.push({ label: "Add to pantry", icon: { ios: "basket", android: "shopping_basket", web: "shopping_basket" }, onPress: () => void transfer.openReview() });
+    if (inCart.length) options.push({ label: "Start new trip", icon: { ios: "arrow.counterclockwise", android: "refresh", web: "refresh" }, onPress: transfer.startNewTrip });
+    if (items.length > inCart.length) options.push({ label: "Share list", icon: { ios: "square.and.arrow.up", android: "share", web: "share" }, onPress: () => void shareChecklist(list) });
+    options.push({ label: "Rename list", icon: { ios: "pencil", android: "edit", web: "edit" }, onPress: () => setNameDialog("rename") });
+    showActionMenu({ tone: "groceries", title: list.name, options });
   }
 
   return (
@@ -147,6 +152,10 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
         {list ? <GroceryListPicker lists={lists} currentId={list.id} currentName={list.name} disabled={disabled || loading}
           onOpen={(id) => void openList(id)} onCreate={() => setNameDialog("create")} /> : null}
       </ScreenHeader>
+      {list ? <View style={styles.quickAdd}>
+        <GroceryQuickAdd key={list.id} busy={disabled || loading || sheetItem !== null}
+          onAdd={(names) => addItems(names.map((name) => ({ name, quantity: "", unit: "" })))} />
+      </View> : null}
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]} keyboardShouldPersistTaps="handled">
         {loading ? <ActivityIndicator accessibilityLabel="Loading grocery list" color={colors.primary} /> : null}
         {error && sheetItem === null && page === null ? <Banner>{error}</Banner> : null}
@@ -204,7 +213,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
         onRequestClose={() => { if (!busy) setPage(null); }}>
         <View style={styles.sheet}>
           {page && list ? <>
-            <SheetHeader title={pageCopy[page].title} right={{ label: "Done", accessibilityLabel: "Done adding", disabled: busy, onPress: () => setPage(null) }} />
+            <SheetHeader tone="groceries" title={pageCopy[page].title} right={{ label: "Done", accessibilityLabel: "Done adding", disabled: busy, onPress: () => setPage(null) }} />
             <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
               <Text style={styles.muted}>{pageCopy[page].hint}</Text>
               {error ? <Banner>{error}</Banner> : null}
@@ -266,6 +275,7 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
   content: { gap: 16, paddingHorizontal: 20, paddingTop: 14 },
+  quickAdd: { paddingHorizontal: 20, paddingTop: 14 },
   pressed: { opacity: 0.6 },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   handoff: { backgroundColor: colors.warningSoft, borderRadius: 24, gap: 8, padding: 16 },
@@ -278,6 +288,6 @@ const styles = StyleSheet.create({
   listsCard: { backgroundColor: colors.surface, borderRadius: 24, gap: 8, padding: 16 },
   listRow: { alignItems: "center", borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: "row", minHeight: 48 },
   listName: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16 },
-  sheet: { backgroundColor: colors.background, flex: 1, paddingTop: 8 },
+  sheet: { backgroundColor: colors.background, flex: 1 },
   sheetContent: { gap: 12, padding: 16, paddingBottom: 40 },
 });

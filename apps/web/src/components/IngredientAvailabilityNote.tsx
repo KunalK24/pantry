@@ -24,7 +24,10 @@ export function availabilityNote(row: IngredientAvailability): string {
   if (row.status === "unknown") {
     return "Pantry quantity or unit needs checking";
   }
-  const available = amount(row.availableQuantity ?? "0", row.unit);
+  if (row.availableQuantity === null) {
+    return row.status === "full" ? "On hand" : "Not in your pantry";
+  }
+  const available = amount(row.availableQuantity, row.unit);
   const remaining = amount(row.remainingQuantity ?? "0", row.unit);
   return row.status === "full"
     ? `In pantry: ${available}`

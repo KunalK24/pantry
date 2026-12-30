@@ -27,10 +27,13 @@ export default function GroceryListRecipes({ listId, recipes, occurrences, disab
     return null;
   }
 
+  // Beside many lists a long card gives up height and scrolls, but not below 14rem. Three recipes or fewer can be shorter
+  // than that, so the card keeps to their height and ends at the shelf.
+  const height = recipes.length > 3 ? "lg:min-h-56" : "lg:shrink-0";
   const count = `${recipes.length} ${recipes.length === 1 ? "recipe" : "recipes"}`;
 
   return (
-    <section aria-label="Recipes on this list" className="overflow-hidden rounded-[1.75rem] bg-[#a04d38] text-white lg:flex lg:min-h-56 lg:flex-col">
+    <section aria-label="Recipes on this list" className={`overflow-hidden rounded-[1.75rem] bg-[#a04d38] text-white lg:flex lg:flex-col ${height}`}>
       <h2 className="[font-family:Georgia,serif] text-xl font-bold leading-tight tracking-[-0.02em]">
         <button
           aria-controls={contentId}

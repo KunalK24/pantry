@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import GroceryTransferDialog from "@/components/GroceryTransferDialog";
 
@@ -49,5 +49,26 @@ describe("pantry transfer review", () => {
 
     expect(markup.match(/Quantity\s*<input[^>]*>/)?.[0]).toContain("required");
     expect(markup.match(/Unit\s*<input[^>]*>/)?.[0]).not.toContain("required");
+  });
+
+  it("starts fresh food with an estimated date and leaves food that keeps blank", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 29, 12) });
+    const markup = renderToStaticMarkup(
+      <GroceryTransferDialog
+        busy={false}
+        error={null}
+        items={[
+          { lineKey: "milk", purchaseInstanceId: "purchase-1", name: "Milk", quantity: "1", unit: "l" },
+          { lineKey: "rice", purchaseInstanceId: "purchase-2", name: "Rice", quantity: "1", unit: "kg" },
+        ]}
+        onClose={() => {}}
+        onSubmit={async () => {}}
+      />,
+    );
+    vi.useRealTimers();
+
+    expect(markup.match(/<input[^>]*id="grocery-expires-on-milk"[^>]*>/)?.[0]).toContain('value="2027-01-05"');
+    expect(markup.match(/<input[^>]*id="grocery-expires-on-rice"[^>]*>/)?.[0]).toContain('value=""');
+    expect(markup.match(/Estimated\./g)).toHaveLength(1);
   });
 });

@@ -23,6 +23,11 @@ export const colors = {
   warningSoft: "#f8e3b4",
   danger: "#a12f2f",
   dangerSoft: "#f8e9e5",
+  /** Form fields: warm paper that turns white while it is being filled in. */
+  field: "#faf6ea",
+  fieldBorder: "#ddd4be",
+  fieldFocus: "#35644f",
+  label: "#334238",
 } as const;
 
 /** Each tab's shelf, plus Home's own: its wall, the disc behind the food, and text that reads on both. */
@@ -37,3 +42,15 @@ export const shelfTones = {
   groceries: { wall: "#cfdccb", disc: "#dfe9da", text: "#1c2c24", isDark: false },
 } as const;
 export type ShelfTone = keyof typeof shelfTones;
+
+/** A section's colour inside its sheets and menus: `fill` for what is chosen, `soft` behind icons, `ink` on `soft`. */
+const greenAccent = { fill: colors.primary, onFill: colors.onPrimary, soft: colors.primarySoft, ink: colors.primary };
+export const toneAccents: Record<ShelfTone, { fill: string; onFill: string; soft: string; ink: string }> = {
+  home: greenAccent,
+  today: greenAccent,
+  friends: greenAccent,
+  recipes: { fill: colors.accent, onFill: "#ffffff", soft: "#f6e8e2", ink: colors.accent },
+  pantry: { fill: colors.mustard, onFill: colors.text, soft: colors.mustardSoft, ink: colors.warning },
+  planner: { fill: colors.plum, onFill: colors.onPrimary, soft: colors.plumSoft, ink: colors.plum },
+  groceries: { fill: colors.primary, onFill: colors.onPrimary, soft: "#dfe9da", ink: colors.primary },
+};

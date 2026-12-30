@@ -794,9 +794,9 @@ describe("calculateRecipeAvailability", () => {
     ];
 
     expect(calculateRecipeAvailability(candidate, pantry)).toEqual({
-      available: 1,
+      available: 2,
       total: 5,
-      availableNames: ["Eggs"],
+      availableNames: ["Eggs", "Salt"],
     });
     expect(calculateRecipeAvailability(candidate, [])).toEqual({
       available: 0,
@@ -838,7 +838,7 @@ describe("calculateRecipeAvailability", () => {
   it("makes a normalized name unavailable when any duplicate requirement is unresolved", () => {
     const candidate = recipe("mixed", [
       { name: "Salt", quantity: "1", unit: "tsp" },
-      { name: " salt ", quantity: null, unit: "tsp" },
+      { name: " salt ", quantity: "several", unit: "tsp" },
     ]);
 
     expect(
@@ -907,7 +907,7 @@ describe("calculateIngredientAvailability", () => {
     ])).toMatchObject([
       { status: "partial", availableQuantity: "1/2", remainingQuantity: "1/2" },
       { status: "missing", availableQuantity: "0", remainingQuantity: "1" },
-      { status: "unknown", availableQuantity: null, remainingQuantity: null },
+      { status: "missing", availableQuantity: null, remainingQuantity: null },
       { status: "unknown", availableQuantity: "0", remainingQuantity: "1" },
     ]);
   });
@@ -1405,6 +1405,37 @@ describe("recipe list availability", () => {
     ]);
     expect(summarizeRecipeAvailability(candidate, pantry)).toMatchObject({ isReady: true, needs: [] });
     expect(summarizeRecipeAvailability(recipe("empty", []), pantry).isReady).toBe(false);
+  });
+
+  it.each([null, "", "to taste"])("counts any stock when the recipe's amount is %j", (quantity) => {
+    const eggs = recipe("eggs", [
+      { name: "Eggs", quantity: "2", unit: null },
+      { name: "Salt", quantity, unit: null },
+    ]);
+    const summary = (...salt: PantryItemForGroceryList[]) =>
+      summarizeRecipeAvailability(eggs, indexPantry([pantryItem("eggs", "Eggs", "2", null), ...salt]));
+    expect(summary(pantryItem("salt", "Salt", "1", "tsp"))).toMatchObject({ available: 2, total: 2, isReady: true });
+    expect(summary(pantryItem("salt", "Salt", null, null))).toMatchObject({ available: 2, isReady: true });
+    expect(summary(pantryItem("salt", "Salt", "0", "tsp"))).toMatchObject({ available: 1, isReady: false });
+    expect(summary()).toMatchObject({ available: 1, isReady: false, needs: [{ name: "Salt", status: "missing" }] });
+  });
+
+  it("still needs the measured part when the rest is to taste", () => {
+    const salted = recipe("salted", [
+      { name: "Salt", quantity: "2", unit: "tsp" },
+      { name: "Salt", quantity: "to taste", unit: null },
+    ]);
+    expect(summarizeRecipeAvailability(salted, indexPantry([pantryItem("salt", "Salt", "1", "tsp")])).isReady).toBe(false);
+    expect(summarizeRecipeAvailability(salted, indexPantry([pantryItem("salt", "Salt", "2", "tsp")])).isReady).toBe(true);
+  });
+
+  it("does not ask for tap water, but does for sparkling water", () => {
+    const withWater = (name: string) => summarizeRecipeAvailability(recipe("rice", [
+      { name: "Rice", quantity: "1", unit: "cup" },
+      { name, quantity: "2", unit: "cups" },
+    ]), indexPantry([pantryItem("rice", "Rice", "1", "cup")]));
+    expect(withWater("Water")).toMatchObject({ available: 1, total: 1, isReady: true });
+    expect(withWater("Sparkling water")).toMatchObject({ available: 1, total: 2, isReady: false });
   });
 
   it("uses no stock up between recipes that share one pantry index", () => {

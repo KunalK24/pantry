@@ -75,16 +75,16 @@ export default function FriendRecipeScreen({ id, session }: { id: string; sessio
     </View>;
   }
 
-  const { availability, owner } = recipe;
+  const { availability, name, owner } = recipe;
   const isReady = availability.ingredients.length > 0 && availability.ingredients.every(({ status }) => status === "full");
   const eyebrow = [`From ${owner.name}`, formatMealType(recipe.mealType), recipe.timeMinutes ? `${recipe.timeMinutes} min` : null].filter(Boolean).join(" · ");
   const { savedRecipeId } = recipe;
 
   function openMenu() {
-    showActionMenu(undefined, [
-      { label: `See ${owner.name}’s recipes`, onPress: () => openFriendsRecipes(owner.id) },
-      { label: "Report this recipe", destructive: true, onPress: () => router.push({ pathname: "/friends/report", params: { recipeId: id, name: owner.name } }) },
-    ]);
+    showActionMenu({ tone: "recipes", title: name, options: [
+      { label: `See ${owner.name}’s recipes`, icon: { ios: "book", android: "menu_book", web: "menu_book" }, onPress: () => openFriendsRecipes(owner.id) },
+      { label: "Report this recipe", icon: { ios: "flag", android: "flag", web: "flag" }, destructive: true, onPress: () => router.push({ pathname: "/friends/report", params: { recipeId: id, name: owner.name } }) },
+    ] });
   }
 
   return <View style={styles.screen}>

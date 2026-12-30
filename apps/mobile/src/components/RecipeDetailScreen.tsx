@@ -224,9 +224,9 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
       } else {
         const activeId = getActiveGroceryListId();
         const sorted = [...lists].sort((first, second) => first.id === activeId ? -1 : second.id === activeId ? 1 : 0);
-        showActionMenu("Add ingredients to which list?", sorted.map((choice) => ({
-          label: choice.name, onPress: () => { void saveToGroceryList(choice.id); },
-        })));
+        showActionMenu({ tone: "groceries", title: "Add to which list?", subtitle: recipe.name, options: sorted.map((choice) => ({
+          label: choice.name, icon: { ios: "cart", android: "shopping_cart", web: "shopping_cart" }, onPress: () => { void saveToGroceryList(choice.id); },
+        })) });
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) clearSession();
@@ -240,10 +240,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   function openMenu() {
     if (!recipe || deletingRef.current) return;
     const recipeId = recipe.id;
-    showActionMenu(undefined, [
-      { label: "Edit recipe", onPress: () => router.push({ pathname: "/recipes/edit/[id]", params: { id: recipeId } }) },
-      { label: "Delete recipe", destructive: true, onPress: confirmDelete },
-    ]);
+    showActionMenu({ tone: "recipes", title: recipe.name, options: [
+      { label: "Edit recipe", icon: { ios: "pencil", android: "edit", web: "edit" }, onPress: () => router.push({ pathname: "/recipes/edit/[id]", params: { id: recipeId } }) },
+      { label: "Delete recipe", icon: { ios: "trash", android: "delete", web: "delete" }, destructive: true, onPress: confirmDelete },
+    ] });
   }
 
   const current = availabilityRecipeId === id ? availability : null;

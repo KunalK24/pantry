@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { RunningTimers, StepTimerButtons } from "@/components/cooking/CookingTimers";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -58,6 +59,8 @@ function CookingSteps({ recipeName, ingredients, steps, onClose }: {
       {steps.map((_, step) => <View key={step} style={[styles.segment, step <= index && styles.segmentOn]} />)}
     </View>
 
+    <RunningTimers recipeName={recipeName} />
+
     {showIngredients ? <ScrollView contentContainerStyle={styles.body}>
       <Text accessibilityRole="header" style={styles.eyebrow}>Ingredients</Text>
       {ingredients.map((ingredient, row) => {
@@ -70,6 +73,7 @@ function CookingSteps({ recipeName, ingredients, steps, onClose }: {
     </ScrollView> : <ScrollView contentContainerStyle={styles.body}>
       <Text accessibilityRole="header" style={styles.eyebrow}>Step {index + 1} of {steps.length}</Text>
       <Text accessibilityLiveRegion="polite" style={styles.step}>{steps[index]}</Text>
+      <StepTimerButtons recipeName={recipeName} step={index} text={steps[index]} />
     </ScrollView>}
 
     <View style={styles.footer}>

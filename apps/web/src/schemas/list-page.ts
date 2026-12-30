@@ -22,6 +22,8 @@ export type RecipeSummaryQuery = z.infer<typeof recipeSummaryQuerySchema>;
 export const pantryPageQuerySchema = z.object({
   ...pageFields,
   location: z.string().trim().min(1).max(100).optional(),
+  /** Only items without a location. */
+  noLocation: flag,
   expiry: z.enum(["expired", "soon"]).optional(),
   /** The user's calendar date, which can differ from the server's. */
   today: z.iso.date(),

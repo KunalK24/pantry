@@ -54,11 +54,11 @@ export default function EditProfileScreen() {
   }
 
   function openPhotoMenu() {
-    showActionMenu(undefined, [
-      { label: "Choose a photo", onPress: () => void photo.choosePhoto("library") },
-      { label: "Take a photo", onPress: () => void photo.choosePhoto("camera") },
-      ...(user.photoVersion ? [{ label: "Remove photo", destructive: true, onPress: () => void photo.removePhoto() }] : []),
-    ]);
+    showActionMenu({ tone: "home", title: "Profile photo", options: [
+      { label: "Choose a photo", icon: { ios: "photo.on.rectangle", android: "photo_library", web: "photo_library" }, onPress: () => void photo.choosePhoto("library") },
+      { label: "Take a photo", icon: { ios: "camera", android: "photo_camera", web: "photo_camera" }, onPress: () => void photo.choosePhoto("camera") },
+      ...(user.photoVersion ? [{ label: "Remove photo", icon: { ios: "trash", android: "delete", web: "delete" } as const, destructive: true, onPress: () => void photo.removePhoto() }] : []),
+    ] });
   }
 
   const isFinishing = finish === "1";

@@ -11,6 +11,7 @@ import { useAuth } from "@/auth/session";
 import AiConsentSheet from "@/components/AiConsentSheet";
 import AccountFriends from "@/components/friends/AccountFriends";
 import ProfileAvatar from "@/components/ProfileAvatar";
+import ExpiryReminderRow from "@/components/reminders/ExpiryReminderRow";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
 import { openLegalPage } from "@/privacy/legal-links";
@@ -126,6 +127,7 @@ export default function AccountScreen() {
           <View style={styles.card}>
             <Row first icon={{ ios: "key", android: "key", web: "key" }} label="Change password" onPress={() => router.push("/change-password")} />
             <Row icon={{ ios: "sparkles", android: "auto_awesome", web: "auto_awesome" }} label="AI imports" onPress={() => setShowAiConsent(true)} />
+            <ExpiryReminderRow userId={userId} />
             <Row icon={{ ios: "questionmark", android: "question_mark", web: "question_mark" }} label="How to use Pantry" onPress={() => router.push("/guide")} />
             <Row icon={{ ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" }} label="Sign out" chevron={false}
               busy={signingOut} onPress={() => void handleSignOut()} />

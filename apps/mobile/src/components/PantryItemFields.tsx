@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import ExpirationDateField from "@/components/ExpirationDateField";
-import { Field, FormSection, Stepper, formStyles, placeholderColor } from "@/components/ui/form";
+import { Field, FormSection, Stepper, formStyles, placeholderColor, FoodTile, FormInput } from "@/components/ui/form";
 import OptionPicker from "@/components/ui/OptionPicker";
 import { commonPantryLocations, commonPantryUnits, pantryPackageUnits } from "@/pantry/item";
 import { colors } from "@/theme/colors";
-import { sansFont } from "@/theme/typography";
+import { sansFont, serifFont } from "@/theme/typography";
 
 export type PantryFieldValues = {
   name: string;
@@ -25,8 +25,9 @@ export type PantryFieldValues = {
 export type PantryFieldChange = <K extends keyof PantryFieldValues>(field: K, value: PantryFieldValues[K]) => void;
 
 /** The fields shared by the add and edit pantry item sheets. Less common details start folded away. */
-export default function PantryItemFields({ values, onChange, disabled }: {
+export default function PantryItemFields({ values, onChange, disabled, isExpiryEstimate = false }: {
   values: PantryFieldValues;
+  isExpiryEstimate?: boolean;
   onChange: PantryFieldChange;
   disabled: boolean;
 }) {
@@ -40,9 +41,12 @@ export default function PantryItemFields({ values, onChange, disabled }: {
 
   return <>
     <FormSection>
-      <TextInput accessibilityLabel="Item name" autoCapitalize="words" autoCorrect={false} editable={!disabled} maxLength={200}
-        onChangeText={(value) => onChange("name", value)} placeholder="Item name, e.g. Milk" placeholderTextColor={placeholderColor}
-        style={styles.name} value={values.name} />
+      <View style={styles.nameRow}>
+        <FoodTile name={values.name} tone="pantry" />
+        <TextInput accessibilityLabel="Item name" autoCapitalize="words" autoCorrect={false} editable={!disabled} maxLength={200}
+          onChangeText={(value) => onChange("name", value)} placeholder="Item name, e.g. Milk" placeholderTextColor={placeholderColor}
+          style={styles.name} value={values.name} />
+      </View>
       <View style={formStyles.divider} />
       <View style={formStyles.row}>
         <Field label="Quantity" style={formStyles.grow}>
@@ -55,14 +59,14 @@ export default function PantryItemFields({ values, onChange, disabled }: {
       </View>
     </FormSection>
 
-    <FormSection>
+    <FormSection title="Storage">
       <Field label="Location">
         <OptionPicker label="Location" title="Where is it kept?" value={values.location} options={commonPantryLocations} disabled={disabled}
           placeholder="Not set" noneLabel="Not set" allowCustom maxLength={60} customPlaceholder="e.g. Garage shelf"
           onChange={(value) => onChange("location", value)} />
       </Field>
       <Field label="Expires">
-        <ExpirationDateField value={values.expiresOn} disabled={disabled} onChange={(value) => onChange("expiresOn", value)} />
+        <ExpirationDateField value={values.expiresOn} isEstimate={isExpiryEstimate} disabled={disabled} onChange={(value) => onChange("expiresOn", value)} />
       </Field>
     </FormSection>
 
@@ -77,18 +81,17 @@ export default function PantryItemFields({ values, onChange, disabled }: {
       </Pressable>
       {detailsOpen ? <>
         <Field label="Brand">
-          <TextInput accessibilityLabel="Brand" editable={!disabled} maxLength={100} onChangeText={(value) => onChange("brand", value)}
-            placeholder="Optional" placeholderTextColor={placeholderColor} style={formStyles.input} value={values.brand} />
+          <FormInput accessibilityLabel="Brand" editable={!disabled} maxLength={100} onChangeText={(value) => onChange("brand", value)}
+            placeholder="Optional" value={values.brand} />
         </Field>
         <Field label="Preparation">
-          <TextInput accessibilityLabel="Preparation" editable={!disabled} onChangeText={(value) => onChange("modifiers", value)}
-            placeholder="e.g. diced, drained" placeholderTextColor={placeholderColor} style={formStyles.input} value={values.modifiers} />
+          <FormInput accessibilityLabel="Preparation" editable={!disabled} onChangeText={(value) => onChange("modifiers", value)}
+            placeholder="e.g. diced, drained" value={values.modifiers} />
         </Field>
         <View style={formStyles.row}>
           <Field label="Size per package" style={formStyles.grow}>
-            <TextInput accessibilityLabel="Size per package" editable={!disabled} keyboardType="decimal-pad" maxLength={20}
-              onChangeText={(value) => onChange("packageQuantity", value)} placeholder="e.g. 400" placeholderTextColor={placeholderColor}
-              style={formStyles.input} value={values.packageQuantity} />
+            <FormInput accessibilityLabel="Size per package" editable={!disabled} keyboardType="decimal-pad" maxLength={20}
+              onChangeText={(value) => onChange("packageQuantity", value)} placeholder="e.g. 400" value={values.packageQuantity} />
           </Field>
           <Field label="Unit" style={formStyles.grow}>
             {/* Package sizes are converted for matching, so only weights and volumes are allowed here. */}
@@ -102,8 +105,9 @@ export default function PantryItemFields({ values, onChange, disabled }: {
 }
 
 const styles = StyleSheet.create({
-  name: { color: colors.text, fontFamily: sansFont, fontSize: 20, fontWeight: "600", minHeight: 36, paddingVertical: 0 },
+  nameRow: { alignItems: "center", flexDirection: "row", gap: 12 },
+  name: { color: colors.text, flex: 1, fontFamily: serifFont, fontSize: 21, fontWeight: "700", minHeight: 36, paddingVertical: 0 },
   disclosure: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 36 },
   disclosureText: { flex: 1, gap: 2 },
-  disclosureTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  disclosureTitle: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
 });

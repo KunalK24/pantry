@@ -3,7 +3,7 @@ import { SymbolView } from "expo-symbols";
 import { useRef, useState, type ComponentRef } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
-import { colors } from "@/theme/colors";
+import { colors, toneAccents } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
 const ROW_HEIGHT = 44;
@@ -51,14 +51,14 @@ export default function GroceryListPicker({ lists, currentId, currentName, disab
             const current = entry.id === currentId;
             return <Pressable key={entry.id} accessibilityRole="menuitem" accessibilityState={{ selected: current }}
               onPress={() => choose(() => { if (!current) onOpen(entry.id); })}
-              style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.rowPressed]}>
+              style={({ pressed }) => [styles.row, index > 0 && styles.divider, current && styles.currentRow, pressed && styles.rowPressed]}>
               <Text numberOfLines={1} style={[styles.rowText, current && styles.current]}>{entry.name}</Text>
               {current || entry.itemCount === 0 ? null : <Text style={styles.count}>{entry.itemCount}</Text>}
               {current ? <SymbolView name={{ ios: "checkmark", android: "check", web: "check" }} tintColor={colors.primary} size={14} weight="semibold" /> : null}
             </Pressable>;
           })}
         </ScrollView>
-        <Pressable accessibilityRole="menuitem" onPress={() => choose(onCreate)}
+        <Pressable accessibilityRole="menuitem" accessibilityLabel="New list" onPress={() => choose(onCreate)}
           style={({ pressed }) => [styles.row, styles.newRow, pressed && styles.rowPressed]}>
           <SymbolView name={{ ios: "plus", android: "add", web: "add" }} tintColor={colors.primary} size={14} weight="semibold" />
           <Text style={[styles.rowText, styles.current]}>New list</Text>
@@ -76,14 +76,15 @@ const styles = StyleSheet.create({
   pillText: { color: colors.primary, flexShrink: 1, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   pressed: { opacity: 0.6 },
   menu: {
-    backgroundColor: colors.surface, borderRadius: 20, overflow: "hidden", position: "absolute", width: MENU_WIDTH,
-    shadowColor: "#1b2b20", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.16, shadowRadius: 18, elevation: 8,
+    backgroundColor: colors.surface, borderColor: colors.sage, borderRadius: 20, borderWidth: 1, overflow: "hidden", position: "absolute", width: MENU_WIDTH,
+    boxShadow: "0 8px 28px rgba(27, 43, 32, 0.28)",
   },
   row: { alignItems: "center", flexDirection: "row", gap: 10, height: ROW_HEIGHT, paddingHorizontal: 14 },
   divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
-  newRow: { borderTopColor: colors.border, borderTopWidth: 1 },
+  newRow: { backgroundColor: colors.primarySoft },
+  currentRow: { backgroundColor: toneAccents.groceries.soft },
   rowPressed: { backgroundColor: colors.surfaceMuted },
   rowText: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 15 },
-  current: { color: colors.primary, fontWeight: "600" },
+  current: { color: colors.primary, fontWeight: "700" },
   count: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, fontVariant: ["tabular-nums"] },
 });

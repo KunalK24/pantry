@@ -1,9 +1,10 @@
+import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { isValidPantryDate } from "@/pantry/item";
 import { colors } from "@/theme/colors";
-import { sansFont } from "@/theme/typography";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -37,8 +38,10 @@ function initialMonth(value: string) {
   return utcDate(parts?.year ?? today.getFullYear(), (parts?.month ?? today.getMonth() + 1) - 1, 1);
 }
 
-export default function ExpirationDateField({ value, onChange, disabled = false }: {
+export default function ExpirationDateField({ value, onChange, disabled = false, isEstimate = false }: {
   value: string;
+  /** The date is Pantry's guess, so say so until it is changed. */
+  isEstimate?: boolean;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
@@ -57,12 +60,14 @@ export default function ExpirationDateField({ value, onChange, disabled = false 
   }
 
   return <View style={styles.field}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Expiration date: ${value ? displayDate(value) : "not set"}`}
+    <Pressable accessibilityRole="button" accessibilityLabel={`Expiration date: ${value ? displayDate(value) : "not set"}${value && isEstimate ? ", estimated" : ""}`}
       accessibilityState={{ expanded: open, disabled }} disabled={disabled}
       onPress={() => { if (!open) setMonth(initialMonth(value)); setOpen((current) => !current); }} style={styles.trigger}>
       <Text style={value ? styles.triggerText : styles.placeholder}>{displayDate(value)}</Text>
-      <Text style={styles.chevron}>{open ? "⌃" : "⌄"}</Text>
+      <SymbolView name={open ? { ios: "chevron.up", android: "expand_less", web: "expand_less" } : { ios: "chevron.down", android: "expand_more", web: "expand_more" }}
+        size={13} tintColor={colors.textMuted} weight="semibold" />
     </Pressable>
+    {value && isEstimate && !open ? <Text style={styles.estimate}>Estimated. Use the date on the label if there is one.</Text> : null}
     {open ? <View style={styles.calendar}>
       <View style={styles.monthHeading}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => setMonth(utcDate(year, monthNumber - 1, 1))} style={styles.monthArrow}><Text style={styles.monthArrowText}>‹</Text></Pressable>
@@ -95,15 +100,15 @@ export default function ExpirationDateField({ value, onChange, disabled = false 
 
 const styles = StyleSheet.create({
   field: { gap: 8 },
-  trigger: { alignItems: "center", backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row", justifyContent: "space-between", minHeight: 44, paddingHorizontal: 12 },
+  trigger: { alignItems: "center", backgroundColor: colors.field, borderColor: colors.fieldBorder, borderRadius: 14, borderWidth: 1, flexDirection: "row", justifyContent: "space-between", minHeight: 46, paddingHorizontal: 12 },
   triggerText: { color: colors.text, fontFamily: sansFont, fontSize: 16 },
-  placeholder: { color: "#8b968d", fontFamily: sansFont, fontSize: 16 },
-  chevron: { color: colors.textMuted, fontFamily: sansFont, fontSize: 20 },
-  calendar: { gap: 4 },
+  placeholder: { color: "#8b8d7c", fontFamily: sansFont, fontSize: 16 },
+  estimate: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, lineHeight: 18 },
+  calendar: { backgroundColor: colors.field, borderColor: colors.fieldBorder, borderRadius: 18, borderWidth: 1, gap: 4, padding: 8 },
   monthHeading: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   monthArrow: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
   monthArrowText: { color: colors.primary, fontFamily: sansFont, fontSize: 28 },
-  monthTitle: { color: colors.text, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  monthTitle: { color: colors.text, fontFamily: serifFont, fontSize: 18, fontWeight: "700" },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   dayCell: { alignItems: "center", justifyContent: "center", width: "14.2857%" },
   weekday: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, fontWeight: "700", paddingVertical: 6 },

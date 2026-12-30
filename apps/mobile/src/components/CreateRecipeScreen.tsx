@@ -1,14 +1,14 @@
 import { isRecipeDetail, type RecipeDetail, type RecipeSummary } from "@pantry/shared/recipe";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson, putJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
 import { leaveRecipeScreen } from "@/navigation/back";
 import RecipeCoverEditor from "@/components/RecipeCoverEditor";
-import { AddRowButton, Banner, ChipGroup, Field, FormSection, IconButton, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
+import { AddRowButton, Banner, ChipGroup, Field, FormSection, IconButton, formStyles, placeholderColor, FormInput } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import type { RecipeEditorDraft, RecipeImportDraft } from "@/recipes/import";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -162,8 +162,9 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
       : { label: "Cancel", accessibilityLabel: "Close new recipe", onPress: () => leaveRecipeScreen() };
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
-      <SheetHeader title={initialRecipe ? "Edit recipe" : importDraft ? "Review recipe" : "New recipe"} left={left}
+    <View style={styles.screen}>
+      <Stack.Screen options={{ statusBarStyle: "light" }} />
+      <SheetHeader isFullScreen tone="recipes" title={initialRecipe ? "Edit recipe" : importDraft ? "Review recipe" : "New recipe"} left={left}
         right={{ label: "Save", accessibilityLabel: initialRecipe ? "Save changes" : "Save recipe", onPress: () => void save(),
           busy: saving, disabled: coverBusy || coverSelected }} />
       {error || coverSelected ? <View style={styles.banners}>
@@ -186,18 +187,17 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
 
         <FormSection title="Details" hint="Leave servings blank if the recipe makes one full batch.">
           <Field label="Meal type">
-            <ChipGroup options={[null, ...mealTypes]} value={mealType} disabled={saving} onChange={setMealType}
+            <ChipGroup options={[null, ...mealTypes]} value={mealType} tone="recipes" disabled={saving} onChange={setMealType}
               labelFor={(option) => option ? option[0].toUpperCase() + option.slice(1) : "Not set"} />
           </Field>
           <View style={formStyles.row}>
             <Field label="Time (minutes)" style={formStyles.grow}>
-              <TextInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime}
-                placeholder="Optional" placeholderTextColor={placeholderColor} style={formStyles.input} value={time} />
+              <FormInput accessibilityLabel="Time in minutes" editable={!saving} keyboardType="number-pad" onChangeText={setTime}
+                placeholder="Optional" value={time} />
             </Field>
             <Field label="Servings" style={formStyles.grow}>
-              <TextInput accessibilityLabel="Recipe servings" editable={!saving} keyboardType="number-pad"
-                onChangeText={(value) => { setServings(value); setError(null); }} placeholder="Optional" placeholderTextColor={placeholderColor}
-                style={formStyles.input} value={servings} />
+              <FormInput accessibilityLabel="Recipe servings" editable={!saving} keyboardType="number-pad"
+                onChangeText={(value) => { setServings(value); setError(null); }} placeholder="Optional" value={servings} />
             </Field>
           </View>
         </FormSection>
@@ -208,15 +208,15 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
         <FormSection title="Ingredients" hint="Leave the amount and unit blank if the recipe doesn’t give them.">
           {ingredients.map((item, index) => (
             <View key={item.id} style={styles.ingredientRow}>
-              <TextInput accessibilityLabel={`Ingredient ${index + 1} quantity`} editable={!saving} maxLength={100}
-                onChangeText={(value) => updateIngredient(item.id, "quantity", value)} placeholder="Qty" placeholderTextColor={placeholderColor}
-                style={[formStyles.input, styles.quantity]} value={item.quantity} />
-              <TextInput accessibilityLabel={`Ingredient ${index + 1} unit`} autoCapitalize="none" editable={!saving} maxLength={100}
-                onChangeText={(value) => updateIngredient(item.id, "unit", value)} placeholder="Unit" placeholderTextColor={placeholderColor}
-                style={[formStyles.input, styles.unit]} value={item.unit} />
-              <TextInput accessibilityLabel={`Ingredient ${index + 1} name`} editable={!saving} maxLength={200}
-                onChangeText={(value) => updateIngredient(item.id, "name", value)} placeholder="Ingredient" placeholderTextColor={placeholderColor}
-                style={[formStyles.input, formStyles.grow]} value={item.name} />
+              <FormInput accessibilityLabel={`Ingredient ${index + 1} quantity`} editable={!saving} maxLength={100}
+                onChangeText={(value) => updateIngredient(item.id, "quantity", value)} placeholder="Qty"
+                style={styles.quantity} value={item.quantity} />
+              <FormInput accessibilityLabel={`Ingredient ${index + 1} unit`} autoCapitalize="none" editable={!saving} maxLength={100}
+                onChangeText={(value) => updateIngredient(item.id, "unit", value)} placeholder="Unit"
+                style={styles.unit} value={item.unit} />
+              <FormInput accessibilityLabel={`Ingredient ${index + 1} name`} editable={!saving} maxLength={200}
+                onChangeText={(value) => updateIngredient(item.id, "name", value)} placeholder="Ingredient"
+                style={formStyles.grow} value={item.name} />
               <IconButton icon={{ ios: "minus.circle.fill", android: "remove_circle", web: "remove_circle" }} label={`Remove ingredient ${index + 1}`}
                 tone="danger" disabled={saving || ingredients.length <= 1}
                 onPress={() => setIngredients((current) => current.filter((row) => row.id !== item.id))} />
@@ -230,9 +230,9 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
           {steps.map((step, index) => (
             <View key={step.id} style={styles.stepRow}>
               <View style={styles.stepNumber}><Text style={styles.stepNumberText}>{index + 1}</Text></View>
-              <TextInput accessibilityLabel={`Step ${index + 1} instructions`} editable={!saving} maxLength={20000} multiline
+              <FormInput accessibilityLabel={`Step ${index + 1} instructions`} editable={!saving} maxLength={20000} multiline
                 onChangeText={(value) => setSteps((current) => current.map((item) => item.id === step.id ? { ...item, text: value } : item))}
-                placeholder="Describe this step" placeholderTextColor={placeholderColor} style={[formStyles.input, styles.stepInput]} value={step.text} />
+                placeholder="Describe this step" style={styles.stepInput} value={step.text} />
               <View style={styles.stepTools}>
                 <IconButton icon={{ ios: "chevron.up", android: "keyboard_arrow_up", web: "keyboard_arrow_up" }} label={`Move step ${index + 1} up`}
                   disabled={saving || index === 0} onPress={() => moveStep(step.id, -1)} />
@@ -248,13 +248,13 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
             onPress={() => setSteps((current) => [...current, { id: nextStepId.current++, text: "" }])} />
         </FormSection>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  banners: { gap: 8, paddingBottom: 8, paddingHorizontal: 16 },
+  banners: { gap: 8, paddingHorizontal: 16, paddingTop: 16 },
   content: { gap: 20, padding: 16, paddingBottom: 48 },
   nameInput: { color: colors.text, fontFamily: serifFont, fontSize: 24, fontWeight: "700", minHeight: 36, paddingVertical: 0 },
   descriptionInput: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 22, minHeight: 44, paddingVertical: 0, textAlignVertical: "top" },
@@ -262,8 +262,8 @@ const styles = StyleSheet.create({
   quantity: { paddingHorizontal: 8, textAlign: "center", width: 58 },
   unit: { paddingHorizontal: 8, width: 72 },
   stepRow: { alignItems: "flex-start", flexDirection: "row", gap: 8 },
-  stepNumber: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 13, height: 26, justifyContent: "center", marginTop: 9, width: 26 },
-  stepNumberText: { color: colors.primary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
+  stepNumber: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 14, height: 28, justifyContent: "center", marginTop: 9, width: 28 },
+  stepNumberText: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 14, fontWeight: "700" },
   stepInput: { flex: 1, lineHeight: 22, minHeight: 96, textAlignVertical: "top" },
   stepTools: { alignItems: "center" },
 });

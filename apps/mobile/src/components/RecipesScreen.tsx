@@ -93,7 +93,7 @@ export default function RecipesScreen({ session, startShared = false }: { sessio
             </View>
             {activeCount ? <ActiveFilters>
               {mealType ? <Chip label={formatMealType(mealType) ?? ""} selected icon="close" onPress={() => setFilters({ ...filters, mealType: null })} /> : null}
-              {favoritesOnly ? <Chip label="Favorites" selected icon="close" onPress={() => setFilters({ ...filters, favoritesOnly: false })} /> : null}
+              {favoritesOnly ? <Chip tone="recipes" label="Favorites" selected icon="close" onPress={() => setFilters({ ...filters, favoritesOnly: false })} /> : null}
               {sharedOnly ? <Chip label="Shared with friends" selected icon="close" onPress={() => setFilters({ ...filters, sharedOnly: false })} /> : null}
               {readyOnly ? <Chip label="Ready to cook" selected icon="close" onPress={() => setFilters({ ...filters, readyOnly: false })} /> : null}
             </ActiveFilters> : null}
@@ -131,16 +131,16 @@ export default function RecipesScreen({ session, startShared = false }: { sessio
         }}
       />
 
-      <FilterSheet visible={draftFilters !== null} applyLabel="Show recipes" onClose={() => setDraftFilters(null)}
+      <FilterSheet tone="recipes" visible={draftFilters !== null} applyLabel="Show recipes" onClose={() => setDraftFilters(null)}
         onReset={() => setDraftFilters(noFilters)} onApply={() => { setFilters(draft); setDraftFilters(null); }}>
         <FilterGroup label="Meal">
-          {mealTypes.map((type) => <Chip key={type} label={formatMealType(type) ?? type} selected={draft.mealType === type}
+          {mealTypes.map((type) => <Chip tone="recipes" key={type} label={formatMealType(type) ?? type} selected={draft.mealType === type}
             onPress={() => setDraftFilters({ ...draft, mealType: draft.mealType === type ? null : type })} />)}
         </FilterGroup>
         <FilterGroup label="Show">
-          <Chip label="Favorites" icon="heart" selected={draft.favoritesOnly} onPress={() => setDraftFilters({ ...draft, favoritesOnly: !draft.favoritesOnly })} />
-          <Chip label="Shared with friends" selected={draft.sharedOnly} onPress={() => setDraftFilters({ ...draft, sharedOnly: !draft.sharedOnly })} />
-          <Chip label="Ready to cook" selected={draft.readyOnly} onPress={() => setDraftFilters({ ...draft, readyOnly: !draft.readyOnly })} />
+          <Chip tone="recipes" label="Favorites" icon="heart" selected={draft.favoritesOnly} onPress={() => setDraftFilters({ ...draft, favoritesOnly: !draft.favoritesOnly })} />
+          <Chip tone="recipes" label="Shared with friends" selected={draft.sharedOnly} onPress={() => setDraftFilters({ ...draft, sharedOnly: !draft.sharedOnly })} />
+          <Chip tone="recipes" label="Ready to cook" selected={draft.readyOnly} onPress={() => setDraftFilters({ ...draft, readyOnly: !draft.readyOnly })} />
         </FilterGroup>
       </FilterSheet>
     </View>
