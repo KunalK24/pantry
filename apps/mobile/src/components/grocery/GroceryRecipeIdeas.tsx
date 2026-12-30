@@ -1,4 +1,5 @@
 import type { GroceryRecommendation } from "@pantry/shared/grocery";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
@@ -49,7 +50,7 @@ export default function GroceryRecipeIdeas({ recommendations, loading, error, di
           }} />
           <View style={styles.flex}>
             <Text style={styles.recipeCardName}>{idea.name}</Text>
-            <Text style={styles.muted}>{coveredCount(idea)} of {idea.total} ingredients covered · {idea.missingNames.length} missing</Text>
+            <Text style={styles.muted}>{coveredCount(idea)} of {idea.total} ingredients covered · {idea.missingNames.length} missing{idea.assumedNames ? ` · ${assumedStaplesText(idea.assumedNames.length)}` : ""}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={`Add ${idea.name} to grocery list`}
             disabled={disabled} onPress={() => onAdd(idea.recipeId)} style={styles.symbolButton}>

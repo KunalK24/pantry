@@ -9,6 +9,7 @@ export default function FriendRecipeCard({ recipe, showOwner = true, showNew = f
   const from = [showOwner ? `From ${recipe.owner.name}` : null, showNew && recipe.isNew ? "New" : null].filter(Boolean).join(" · ");
   return (
     <RecipeCard
+      assumed={recipe.availability.assumed}
       availability={isReady ? "Ready to cook" : total ? `${available}/${total} on hand` : null}
       compact
       from={from || undefined}

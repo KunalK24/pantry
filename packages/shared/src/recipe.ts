@@ -40,6 +40,8 @@ export type IngredientAvailability = {
   /** Null when there is no amount to compare, such as salt "to taste" or plain water. */
   availableQuantity: string | null;
   remainingQuantity: string | null;
+  /** On hand only because it is one of the person's staples, not because the pantry has enough. */
+  isAssumed?: true;
 };
 
 export type IngredientAvailabilityResponse = {
@@ -56,6 +58,8 @@ export type RecipeAvailabilitySummary = {
   total: number;
   /** Counted as available, but only if an unknown package size is large enough. */
   tentative: number;
+  /** Counted as available only because they are staples. Missing from servers older than staples. */
+  assumed?: number;
   isReady: boolean;
   neededCount: number;
   unknownCount: number;
@@ -126,7 +130,8 @@ export function isIngredientAvailability(value: unknown): value is IngredientAva
   return isObject(value) && isCount(value.index) && typeof value.name === "string" &&
     isNullableString(value.quantity) && isNullableString(value.unit) &&
     ["full", "partial", "missing", "unknown"].some((status) => status === value.status) &&
-    isNullableString(value.availableQuantity) && isNullableString(value.remainingQuantity);
+    isNullableString(value.availableQuantity) && isNullableString(value.remainingQuantity) &&
+    (value.isAssumed === undefined || value.isAssumed === true);
 }
 
 export function isIngredientAvailabilityResponse(value: unknown): value is IngredientAvailabilityResponse {
@@ -136,6 +141,7 @@ export function isIngredientAvailabilityResponse(value: unknown): value is Ingre
 
 function isAvailabilitySummary(value: unknown): value is RecipeAvailabilitySummary {
   return isObject(value) && isCount(value.available) && isCount(value.total) && isCount(value.tentative) &&
+    (value.assumed === undefined || isCount(value.assumed)) &&
     typeof value.isReady === "boolean" && isCount(value.neededCount) && isCount(value.unknownCount) &&
     Array.isArray(value.needs) && value.needs.every(isIngredientAvailability);
 }

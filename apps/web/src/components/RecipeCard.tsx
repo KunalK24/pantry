@@ -1,3 +1,4 @@
+import { assumedStaplesText } from "@pantry/shared/staples";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -18,6 +19,8 @@ type RecipeCardProps = {
   availability?: string | null;
   /** Everything is on hand, so the availability stands out. */
   isReady?: boolean;
+  /** How many ingredients count only because they are staples. */
+  assumed?: number;
   actions?: ReactNode;
   /** Puts the actions on their own row under the text. */
   actionsBelow?: boolean;
@@ -38,6 +41,7 @@ export default function RecipeCard({
   description,
   availability,
   isReady = false,
+  assumed,
   actions,
   actionsBelow = false,
   headingLevel = "h3",
@@ -63,7 +67,10 @@ export default function RecipeCard({
         </Heading>
         {description ? <p className={`mt-1.5 line-clamp-2 text-sm leading-6 text-[#5d6b61] ${compact ? "max-sm:hidden" : ""}`}>{description}</p> : null}
         <div className={`mt-auto flex flex-wrap items-center justify-between gap-2 ${compact ? "pt-2" : "pt-3"}`}>
-          {availability ? <p className={`text-sm font-bold ${isReady ? `rounded-full bg-[#ecc068] py-1 text-[#1c2c24] ${compact ? "px-2.5 text-xs!" : "px-3"}` : "text-[#35644f]"}`}>{availability}</p> : null}
+          {availability ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className={`text-sm font-bold ${isReady ? `rounded-full bg-[#ecc068] py-1 text-[#1c2c24] ${compact ? "px-2.5 text-xs!" : "px-3"}` : "text-[#35644f]"}`}>{availability}</p>
+            {assumed ? <p className="text-xs font-semibold text-[#5d6b61]">{assumedStaplesText(assumed)}</p> : null}
+          </div> : null}
           {actions && !actionsBelow ? <div className="relative z-10 -my-1 -mr-2 ml-auto flex items-center max-sm:-ml-2">{actions}</div> : null}
         </div>
         {actions && actionsBelow ? <div className="relative z-10 mt-3">{actions}</div> : null}

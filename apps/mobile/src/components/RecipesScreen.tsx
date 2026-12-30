@@ -1,4 +1,5 @@
 import { isRecipeDetail, isRecipeSummaryPage, type RecipeMealType, type RecipeSummary } from "@pantry/shared/recipe";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useRef, useState } from "react";
@@ -107,9 +108,9 @@ export default function RecipesScreen({ session, startShared = false }: { sessio
           body={error ? "Pull down to try again." : hasSharedNone ? "Open a recipe and turn on “Share with friends”." : query.trim() || activeCount ? "Try a different search or clear a filter." : "Tap + to import one from a link, photo or text, or write your own."} /> : undefined}
         renderItem={({ item }) => {
           const meta = [formatMealType(item.mealType), item.timeMinutes ? `${item.timeMinutes} min` : null].filter(Boolean).join(" · ");
-          const { available, total, isReady } = item.availability;
+          const { available, total, isReady, assumed } = item.availability;
           return <View style={[styles.card, { width: cardWidth }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, meta, isReady ? "Ready to cook" : null].filter(Boolean).join(", ")}
+            <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, meta, isReady ? "Ready to cook" : null, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
               onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: item.id } })} style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}>
               <RecipeCover recipe={item} token={session.token} style={{ borderRadius: 0, height: Math.round(cardWidth * 0.8), width: cardWidth }} />
               <View style={styles.cardBody}>
@@ -118,6 +119,7 @@ export default function RecipesScreen({ session, startShared = false }: { sessio
                 <View style={styles.cardFoot}>
                   {isReady ? <Text style={styles.ready}>Ready to cook</Text> :
                     total > 0 ? <Text style={styles.onHand}>{available} of {total} on hand</Text> : null}
+                  {assumed ? <Text style={styles.assumed}>{assumedStaplesText(assumed)}</Text> : null}
                 </View>
               </View>
             </Pressable>
@@ -163,6 +165,7 @@ const styles = StyleSheet.create({
   // Pushed to the bottom so badges line up across a row.
   cardFoot: { flex: 1, justifyContent: "flex-end", marginTop: 4 },
   ready: { alignSelf: "flex-start", backgroundColor: colors.mustard, borderRadius: 11, color: colors.text, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 9, paddingVertical: 4 },
+  assumed: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, lineHeight: 17 },
   favoriteButton: {
     alignItems: "center", backgroundColor: colors.onPrimary, borderRadius: 18, height: 36, justifyContent: "center", position: "absolute", right: 8, top: 8, width: 36,
   },

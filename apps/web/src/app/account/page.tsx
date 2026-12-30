@@ -10,6 +10,7 @@ import ProfileForm from "@/components/ProfileForm";
 import { ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
 import SignOutButton from "@/components/SignOutButton";
+import StaplesDialog from "@/components/StaplesDialog";
 import { SESSION_COOKIE_NAME } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { getKitchenCounts } from "@/services/account-service";
@@ -96,6 +97,13 @@ export default async function AccountPage() {
                 </summary>
                 <div className="px-5 pb-6 sm:px-6"><ChangePasswordForm /></div>
               </details>
+              <div className={rowClasses}>
+                <div>
+                  <h3 className={rowTitle}>Staples</h3>
+                  <p className={rowDetail}>Things you always have, such as salt and oil.</p>
+                </div>
+                <StaplesDialog label="Edit" tone="account" />
+              </div>
               <div className={rowClasses}>
                 <div>
                   <h3 className={rowTitle}>How to use Pantry</h3>

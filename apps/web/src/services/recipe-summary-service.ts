@@ -8,6 +8,12 @@ import { escapeLikePattern } from "@/lib/search-text";
 import type { RecipeSummaryQuery } from "@/schemas/list-page";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listedRecipeSelect, serializeListedRecipe, type ListedRecipe } from "@/services/recipe-service";
+import { getStapleNames } from "@/services/staple-service";
+
+async function getPantryIndex(userId: string): Promise<PantryIndex> {
+  const [pantryItems, staples] = await Promise.all([listPantryItems(userId), getStapleNames(userId)]);
+  return indexPantry(pantryItems, staples);
+}
 
 export function summarizeRecipe(recipe: ListedRecipe, pantry: PantryIndex): RecipeSummary {
   return {
@@ -69,7 +75,7 @@ export async function listRecipeSummaries(userId: string, query: RecipeSummaryQu
   if (query.ready || !query.limit) {
     // Availability depends on every ingredient, so "ready" cannot be filtered in the database.
     const [pantry, rows] = await Promise.all([
-      listPantryItems(userId).then(indexPantry),
+      getPantryIndex(userId),
       prisma.recipe.findMany({ where, select: listedRecipeSelect }),
     ]);
     const matches = rows.map((row) => ({
@@ -83,7 +89,7 @@ export async function listRecipeSummaries(userId: string, query: RecipeSummaryQu
 
   const after = query.cursor ? afterCursor(query.cursor) : null;
   const [pantry, total, rows] = await Promise.all([
-    listPantryItems(userId).then(indexPantry),
+    getPantryIndex(userId),
     prisma.recipe.count({ where }),
     prisma.recipe.findMany({
       where: after ? { AND: [where, after] } : where,

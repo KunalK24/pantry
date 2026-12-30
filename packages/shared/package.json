@@ -15,6 +15,7 @@
     "./photo-amounts": "./src/photo-amounts.ts",
     "./qr": "./src/qr.ts",
     "./recipe": "./src/recipe.ts",
-    "./shelf-life": "./src/shelf-life.ts"
+    "./shelf-life": "./src/shelf-life.ts",
+    "./staples": "./src/staples.ts"
   }
 }

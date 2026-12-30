@@ -119,7 +119,7 @@ export default function Home() {
       >
         {data.todayMeals.map((meal) => {
           const { recipe } = meal;
-          return recipe ? <RecipeCard key={meal.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "No meal type"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} compact actionsBelow actions={<CookedMealAction fullWidth initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
+          return recipe ? <RecipeCard key={meal.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "No meal type"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} assumed={meal.cookedMealId ? undefined : recipe.availability.assumed} compact actionsBelow actions={<CookedMealAction fullWidth initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
             <div className="h-full rounded-[1.5rem] bg-(--recipe-card) p-5" key={meal.id}><p className="font-bold">Recipe unavailable</p><p className="mt-1 text-sm text-[#425347]">Open your meal plan to choose another.</p></div>;
         })}
       </HomeCardShelf> : <HomePanel
@@ -145,7 +145,7 @@ export default function Home() {
         title="Cook from your pantry"
         tone="recipes"
       >
-        {ideas.own.map(({ recipe, coveredCount, total }) => <RecipeCard key={recipe.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} />)}
+        {ideas.own.map(({ recipe, coveredCount, total }) => <RecipeCard key={recipe.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} assumed={recipe.availability.assumed} />)}
         {ideas.friends.map((recipe) => <FriendRecipeCard fromHome key={recipe.id} recipe={recipe} />)}
       </HomeCardShelf> : null}
 

@@ -28,8 +28,10 @@ export default function PantryTabScreen({ session }: { session: Session }) {
   }
 
   return <View style={styles.screen}>
-    <ScreenHeader tone="pantry" foods={["beans", "tomatoCan", "oil"]} title="Pantry" actions={<HeaderButton icon={{ ios: "plus", android: "add", web: "add" }}
-      label="Add to pantry" onPress={openAddMenu} primary />} />
+    <ScreenHeader tone="pantry" foods={["beans", "tomatoCan", "oil"]} title="Pantry" actions={<>
+      <HeaderButton icon={{ ios: "checklist", android: "checklist", web: "checklist" }} label="Staples" onPress={() => router.push("/staples")} />
+      <HeaderButton icon={{ ios: "plus", android: "add", web: "add" }} label="Add to pantry" onPress={openAddMenu} primary />
+    </>} />
     <PantryScreen formRequest={formRequest} session={session} />
   </View>;
 }

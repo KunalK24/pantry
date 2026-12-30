@@ -8,6 +8,7 @@ import {
   describePantryAmounts,
   indexPantry,
   ingredientName,
+  isStapleName,
   normalizeUnit,
   type GroceryLineCalculation,
   type PantryItemForGroceryList,
@@ -21,6 +22,7 @@ import type { GroceryListPreviewInput } from "@/schemas/grocery-list-preview";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
 import { getGroceryList, NamedGroceryListNotFoundError } from "@/services/named-grocery-list-service";
+import { getStapleNames } from "@/services/staple-service";
 
 type PreviewRecipe = RecipeForGroceryList & Partial<RecipeImage>;
 
@@ -75,6 +77,7 @@ export function buildGroceryListPreview(
   allRecipes: PreviewRecipe[],
   pantryItems: PantryItemForGroceryList[],
   input: GroceryListPreviewInput,
+  staples: ReadonlySet<string> = new Set(),
 ): GroceryPreview {
   // Unsaved edits replace the saved ones, so the result is always the list to save next.
   const currentItems: GroceryItem[] = input.items ?? list.items;
@@ -124,6 +127,9 @@ export function buildGroceryListPreview(
       review,
     };
   });
+  // A pantry item the person put on the list themselves is something to buy, not to check.
+  const stapleLineIds = new Set(calculatedLines.filter((line) =>
+    line.recipeIds.length > 0 && !line.pantryItemId && isStapleName(ingredientOf(line.name, line.unit), staples)).map((line) => line.id));
   const savedById = savedStateForLines(calculatedLines, currentItems);
   const calculatedItems = calculatedLines.map((line) => {
     const previous = savedById.get(line.id);
@@ -139,7 +145,7 @@ export function buildGroceryListPreview(
         ? previous?.unitOverride ?? null : null,
       checked: sameBase ? previous.checked : false,
       // "I have enough" only answers for the amount that was shown.
-      dismissed: (previous?.dismissed ?? false) && (sameBase || !line.pantryCheck),
+      dismissed: (previous?.dismissed ?? false) && (sameBase || !(line.pantryCheck || stapleLineIds.has(line.id))),
       pantryItemId: line.pantryItemId ?? null,
     };
   });
@@ -156,7 +162,7 @@ export function buildGroceryListPreview(
   }));
   const lines = [...calculatedLines, ...manualLines];
   const dismissedIds = new Set(items.filter((item) => item.dismissed).map((item) => item.lineKey));
-  const pantry = indexPantry(pantryItems);
+  const pantry = indexPantry(pantryItems, staples);
   const pantryAmounts = describePantryAmounts(pantry);
   const pantryItemNames = new Map(pantryItems.map((item) => [item.id, item.name]));
   const recommendations = calculateRecipeRecommendations(
@@ -172,6 +178,7 @@ export function buildGroceryListPreview(
     pantryCoveredNames: recommendation.pantryCoveredNames,
     ...(recommendation.tentativePantryNames
       ? { tentativePantryNames: recommendation.tentativePantryNames } : {}),
+    ...(recommendation.assumedNames ? { assumedNames: recommendation.assumedNames } : {}),
     groceryOverlapNames: recommendation.groceryOverlapNames,
     missingNames: recommendation.missingNames,
     total: recommendation.total,
@@ -200,6 +207,7 @@ export function buildGroceryListPreview(
         ...line,
         ...(amounts ? { pantryAmounts: amounts } : {}),
         ...(pantryItemName ? { pantryItemName } : {}),
+        ...(stapleLineIds.has(line.id) ? { isStaple: true as const } : {}),
       };
     }),
     recipes: effectiveRecipes.map(({ id, name, servings }) => ({ id, name, servings: servings ?? null })),
@@ -211,15 +219,16 @@ export function buildGroceryListPreview(
 }
 
 export async function previewGroceryList(userId: string, id: string, input: GroceryListPreviewInput) {
-  const [list, recipes, pantryItems, importedPlanCount] = await Promise.all([
+  const [list, recipes, pantryItems, staples, importedPlanCount] = await Promise.all([
     getGroceryList(userId, id),
     listRecipes(userId),
     listPantryItems(userId),
+    getStapleNames(userId),
     input.importedWeeklyPlanId
       ? prisma.weeklyPlan.count({ where: { userId, id: input.importedWeeklyPlanId } })
       : Promise.resolve(1),
   ]);
   if (!list) {throw new NamedGroceryListNotFoundError();}
   if (importedPlanCount !== 1) {throw new GroceryListPreviewReferenceError();}
-  return buildGroceryListPreview(list, recipes, pantryItems, input);
+  return buildGroceryListPreview(list, recipes, pantryItems, input, staples);
 }

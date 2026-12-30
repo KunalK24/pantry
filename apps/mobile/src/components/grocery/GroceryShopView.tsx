@@ -1,7 +1,7 @@
 import { groupByAisle } from "@pantry/shared/aisle";
 import { shelfArt } from "@pantry/shared/food-art";
 import {
-  groceryAmountText, groceryNeedText, groceryRecipeAmount, groceryStoreAmount, isManualGroceryItem, type GroceryItem, type GroceryList, type GroceryPreview,
+  groceryAmountText, groceryNeedText, groceryRecipeAmount, isManualGroceryItem, shouldCheckAtHome, type GroceryItem, type GroceryList, type GroceryPreview,
 } from "@pantry/shared/grocery";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useState } from "react";
@@ -56,9 +56,7 @@ export default function GroceryShopView({
   const transferable = inCart.filter((item) => !item.transferred && item.purchaseInstanceId);
   const isComplete = items.length > 0 && remaining.length === 0;
 
-  // Staples needing only a little, and items the pantry has in an amount that cannot be compared.
-  const mayBeAtHome = (item: GroceryItem) => item.quantityOverride === null && item.unitOverride === null &&
-    Boolean(groceryStoreAmount(item)?.isCheck || lines.get(item.lineKey)?.pantryCheck);
+  const mayBeAtHome = (item: GroceryItem) => shouldCheckAtHome(item, lines.get(item.lineKey));
   const homeChecks = remaining.filter(mayBeAtHome)
     .sort((left, right) => left.name.localeCompare(right.name));
   const sections: { title: string; items: GroceryItem[] }[] = [
@@ -70,10 +68,10 @@ export default function GroceryShopView({
     const line = lines.get(item.lineKey);
     const pantry = line?.pantryAmounts ?? preview?.itemPantryAmounts?.[item.lineKey];
     const note = item.transferred ? "Added to pantry this trip"
-      : [item.checked || mayBeAtHome(item) ? null : groceryNeedText(item), sourceLabel(item, list, preview), pantry?.length && !item.checked ? `In pantry: ${pantry.join(" · ")}` : null].filter(Boolean).join(" · ");
+      : [item.checked || mayBeAtHome(item) ? null : groceryNeedText(item), line?.isStaple && mayBeAtHome(item) && !item.checked ? "One of your staples" : null, sourceLabel(item, list, preview), pantry?.length && !item.checked ? `In pantry: ${pantry.join(" · ")}` : null].filter(Boolean).join(" · ");
     return <GroceryShopRow key={item.lineKey} item={item} first={index === 0}
       amount={mayBeAtHome(item) ? groceryRecipeAmount(item) : groceryAmountText(item)}
-      note={note || undefined} warning={line?.pantryCheck ? undefined : line?.warning}
+      note={note || undefined} warning={line?.pantryCheck || line?.isStaple ? undefined : line?.warning}
       disabled={disabled || Boolean(item.transferred)} toggleDisabled={togglesDisabled || Boolean(item.transferred)}
       onToggle={() => onToggle(item)} onEdit={() => onEdit(item)} onDelete={() => onRemove(item)} />;
   };

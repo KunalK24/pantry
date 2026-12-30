@@ -153,6 +153,9 @@ function affectedPaths(path: string): string[] {
   if (path.startsWith("/api/pantry-items") || path.startsWith("/api/pantry-extractions")) {
     return STOCK_PATHS;
   }
+  if (path.startsWith("/api/staples")) {
+    return ["/api/staples", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/friends"];
+  }
   if (path.startsWith("/api/cooked-meals")) {
     return [...STOCK_PATHS, "/api/weekly-plans"];
   }

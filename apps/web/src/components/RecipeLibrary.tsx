@@ -223,6 +223,7 @@ export default function RecipeLibrary({ sides, initialFilter = "all" }: { sides?
                 description={recipe.description}
                 availability={recipe.availability.isReady ? "Ready to cook" : `${recipe.availability.available}/${recipe.availability.total} on hand`}
                 isReady={recipe.availability.isReady}
+                assumed={recipe.availability.assumed}
                 headingLevel="h2"
                 compact={compactView}
                 actions={<>

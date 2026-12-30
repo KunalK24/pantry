@@ -97,6 +97,20 @@ model RecipeIngredient {
   @@index([ingredientId])
 }
 
+/// Something the person always has at home. Recipes count it as on hand without a pantry item.
+model Staple {
+  id             String   @id @default(cuid())
+  name           String
+  /// The ingredient it covers, named the way `identifyIngredient` names it.
+  normalizedName String
+  createdAt      DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, normalizedName])
+}
+
 model PantryItem {
   id              String    @id @default(cuid())
   name            String
@@ -309,6 +323,7 @@ model User {
   sessions     Session[]
   recipes      Recipe[]
   pantryItems  PantryItem[]
+  staples      Staple[]
   weeklyPlans  WeeklyPlan[]
   groceryLists GroceryList[]
   cookedMeals  CookedMeal[]

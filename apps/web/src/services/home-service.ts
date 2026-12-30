@@ -12,6 +12,7 @@ import { getLatestGroceryList } from "@/services/named-grocery-list-service";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listRecipes } from "@/services/recipe-service";
 import { summarizeRecipe } from "@/services/recipe-summary-service";
+import { getStapleNames } from "@/services/staple-service";
 import { getWeeklyPlan } from "@/services/weekly-plan-service";
 
 const EXPIRING_DAYS = 3;
@@ -28,6 +29,7 @@ function summarizeGroceryList(
   list: SavedGroceryList,
   recipes: Parameters<typeof buildGroceryListPreview>[1],
   pantryItems: Parameters<typeof buildGroceryListPreview>[2],
+  staples: ReadonlySet<string>,
 ): HomeGroceryList {
   const savedToBuyCount = groceryToBuyCount(list.items);
   let toBuyCount = savedToBuyCount;
@@ -36,7 +38,7 @@ function summarizeGroceryList(
       recipes: list.recipes,
       selectedPantryItemIds: selectedPantryItemIds(list.items),
       importedWeeklyPlanId: list.importedWeeklyPlanId,
-    }).snapshot.items);
+    }, staples).snapshot.items);
   } catch (error) {
     // The Groceries page explains a list that cannot be calculated. Home still has to load.
     if (!(error instanceof GroceryListPreviewReferenceError || error instanceof GroceryListPreviewLimitError)) {
@@ -56,9 +58,10 @@ function summarizeGroceryList(
 /** Everything the Home screen shows for one calendar day, in a single small response. */
 export async function getHome(userId: string, date: string): Promise<HomeResponse> {
   const todayOffset = calendarDayOffset(date);
-  const [recipes, pantryItems, plan, groceryList, friendDates, friendRecipes] = await Promise.all([
+  const [recipes, pantryItems, staples, plan, groceryList, friendDates, friendRecipes] = await Promise.all([
     listRecipes(userId),
     listPantryItems(userId),
+    getStapleNames(userId),
     getWeeklyPlan(userId, addCalendarDays(date, -todayOffset)),
     getLatestGroceryList(userId),
     // Friends are a nicety: without them the rest of Home still works.
@@ -71,7 +74,7 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
       return [];
     }),
   ]);
-  const pantry = indexPantry(pantryItems);
+  const pantry = indexPantry(pantryItems, staples);
   const recipeById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   const slotOrder = (slot: string | null) =>
     isMealSlot(slot) ? homeMealSlots.indexOf(slot) : homeMealSlots.length;
@@ -121,6 +124,6 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
     friends: friendDates ? { hasFriends: friendDates.size > 0, recipes: newFromFriends.map(toFriendSummary) } : undefined,
     hasOnlyPlannedMatches: matches.length > 0 && recommendations.length === 0,
     expiring: [...expired.slice(0, MAX_EXPIRING), ...useSoon.slice(0, MAX_EXPIRING)],
-    groceryList: groceryList ? summarizeGroceryList(groceryList, recipes, pantryItems) : null,
+    groceryList: groceryList ? summarizeGroceryList(groceryList, recipes, pantryItems, staples) : null,
   };
 }

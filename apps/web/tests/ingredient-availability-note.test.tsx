@@ -26,6 +26,12 @@ describe("ingredient availability note", () => {
     expect(renderToStaticMarkup(<IngredientAvailabilityNote row={{ ...loose, status: "missing" }} />)).toContain("Not in your pantry");
   });
 
+  it("says a staple is assumed, not measured", () => {
+    const html = renderToStaticMarkup(<IngredientAvailabilityNote row={{ ...base, status: "full", availableQuantity: null, remainingQuantity: null, isAssumed: true }} />);
+    expect(html).toContain("One of your staples, so assumed on hand");
+    expect(html).not.toContain("In pantry");
+  });
+
   it("asks for review when quantities cannot be compared", () => {
     expect(renderToStaticMarkup(<IngredientAvailabilityNote row={{ ...base, status: "unknown" }} />))
       .toContain("Pantry quantity or unit needs checking");

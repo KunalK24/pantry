@@ -6,6 +6,7 @@ import {
   formatIngredientQuantity,
   ingredientAmount,
   ingredientName,
+  isStapleName,
   measurementUnits,
   multiplyRational,
   normalizeUnit,
@@ -99,6 +100,7 @@ export function calculateCookingPreview(
   recipe: RecipeForGroceryList,
   pantryItems: CookingPantryItem[],
   multiplier: RationalMultiplier,
+  staples: ReadonlySet<string> = new Set(),
 ): { items: CookingPreviewItem[]; missingNames: string[] } {
   const lotsByName = new Map<string, Lot[]>();
   for (const item of pantryItems) {
@@ -120,7 +122,10 @@ export function calculateCookingPreview(
     }
     const lots = (lotsByName.get(normalizedName) ?? []).toSorted(compareExpiry);
     if (lots.length === 0) {
-      missingNames.add(displayName);
+      // A staple without a pantry item was assumed to be there, so there is nothing to report or subtract.
+      if (!isStapleName(normalizedName, staples)) {
+        missingNames.add(displayName);
+      }
       continue;
     }
 

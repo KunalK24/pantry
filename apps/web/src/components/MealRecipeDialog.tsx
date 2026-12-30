@@ -1,6 +1,7 @@
 "use client";
 
 import { recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { useEffect, useRef, useState } from "react";
 import DialogHeader from "@/components/DialogHeader";
 import MealSlotChoice from "@/components/MealSlotChoice";
@@ -144,7 +145,7 @@ export default function MealRecipeDialog({
                       <span>{recipe.ingredientCount} {recipe.ingredientCount === 1 ? "ingredient" : "ingredients"}</span>
                     </p>
                     {recipe.ingredientCount > 0 ? (
-                      <p className="mt-1 text-xs font-bold text-[#35644f]">{recipe.availability.available}/{recipe.availability.total} ingredients available</p>
+                      <p className="mt-1 text-xs font-bold text-[#35644f]">{recipe.availability.available}/{recipe.availability.total} ingredients available{recipe.availability.assumed ? ` · ${assumedStaplesText(recipe.availability.assumed)}` : ""}</p>
                     ) : null}
                   </div>
                   <button

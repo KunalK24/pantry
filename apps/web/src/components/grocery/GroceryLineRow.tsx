@@ -1,5 +1,5 @@
 import {
-  groceryAmountOverride, groceryAmountText, groceryNeedText, groceryRecipeAmount, groceryStoreAmount, purchasedGroceryAmount, type GroceryItem, type GroceryPreviewLine,
+  groceryAmountOverride, groceryAmountText, groceryNeedText, groceryRecipeAmount, groceryStoreAmount, purchasedGroceryAmount, shouldCheckAtHome, type GroceryItem, type GroceryPreviewLine,
 } from "@pantry/shared/grocery";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
@@ -40,7 +40,7 @@ export default function GroceryLineRow({
   const store = groceryStoreAmount(item);
   const need = groceryRecipeAmount(item);
   // Something to check at home shows what recipes use, not what to buy.
-  const mayBeAtHome = !hasOverride && Boolean(store?.isCheck || line?.pantryCheck);
+  const mayBeAtHome = shouldCheckAtHome(item, line);
   const shownAmount = mayBeAtHome ? need : groceryAmountText(item);
 
   function changeAmount(change: Partial<typeof amount>) {
@@ -103,7 +103,8 @@ export default function GroceryLineRow({
           >
             <span className="min-w-0">
               <span className={`font-semibold ${item.checked ? "text-[#69766c] line-through" : "text-[#24342b]"}`}>{item.name}</span>
-              {line?.pantryCheck && !item.checked ? <span className="block text-sm text-[#69766c] sm:text-base">You have {line.pantryCheck}</span> : null}
+              {line?.pantryCheck && !item.checked ? <span className="block text-sm text-[#69766c] sm:text-base">You have {line.pantryCheck}</span>
+                : line?.isStaple && mayBeAtHome && !item.checked ? <span className="block text-sm text-[#69766c] sm:text-base">One of your staples</span> : null}
             </span>
             <span className={`max-w-[55%] shrink-0 text-right sm:max-w-[65%] ${item.checked || mayBeAtHome ? "text-[#69766c]" : "font-semibold text-[#35644f]"}`}>
               {shownAmount}
@@ -111,7 +112,7 @@ export default function GroceryLineRow({
             </span>
           </button>
           {line?.coverage === "tentative" ? <p className="mt-1 text-sm font-semibold text-[#9b5f34]">Package size needs confirmation</p> : null}
-          {line?.warning && !line.pantryCheck ? <p className="mt-1 text-sm font-semibold text-[#9b5f34]">{line.warning}</p> : null}
+          {line?.warning && !line.pantryCheck && !line.isStaple ? <p className="mt-1 text-sm font-semibold text-[#9b5f34]">{line.warning}</p> : null}
           {isTransferred ? <p className="mt-1 text-sm font-semibold text-[#35644f]">Added to pantry this trip</p> : null}
         </div>
       </div>
