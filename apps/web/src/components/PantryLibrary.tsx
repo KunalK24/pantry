@@ -53,7 +53,8 @@ export default function PantryLibrary({
     null,
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedLocation, setSelectedLocation] = useState("");
+  // "" is every location, and null is items without one.
+  const [selectedLocation, setSelectedLocation] = useState<string | null>("");
   const [selectedExpiration, setSelectedExpiration] = useState<
     "expired" | "soon" | null
   >(null);
@@ -66,7 +67,7 @@ export default function PantryLibrary({
   const path = [
     `/api/pantry-items?view=page&today=${todayKey}`,
     settledQuery && `q=${encodeURIComponent(settledQuery)}`,
-    selectedLocation && `location=${encodeURIComponent(selectedLocation)}`,
+    selectedLocation === null ? "noLocation=true" : selectedLocation && `location=${encodeURIComponent(selectedLocation)}`,
     selectedExpiration && `expiry=${selectedExpiration}`,
   ].filter(Boolean).join("&");
   const list = usePagedList({ path, pageSize: PAGE_SIZE, isPage: isPantryPage, itemsOf, cachePrefix: "/api/pantry-items" });
@@ -162,6 +163,13 @@ export default function PantryLibrary({
     );
   }
 
+  const unlocatedCount = latest.counts.total - Object.values(latest.counts.byLocation).reduce((sum, count) => sum + count, 0);
+  // The selected filter is always listed, so it does not vanish with its last item.
+  const customLocations = [...new Set([...Object.keys(latest.counts.byLocation), selectedLocation ?? ""])]
+    .filter((location) => location && !pantryLocations.some((known) => known === location))
+    .sort((left, right) => left.localeCompare(right));
+  const locationFilters = ["", ...pantryLocations, ...customLocations, ...(unlocatedCount > 0 || selectedLocation === null ? [null] : [])];
+
   return (
     <>
       <div className="grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
@@ -182,17 +190,17 @@ export default function PantryLibrary({
             <h2 className="hidden text-xs font-bold uppercase tracking-[0.16em] text-[#69766c] lg:block">Locations</h2>
             {/* Below the two-column layout the filters are a sideways-scrolling row of chips. */}
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:mt-3 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
-              {["", ...pantryLocations].map((pantryLocation) => (
+              {locationFilters.map((pantryLocation) => (
                 <button
                   aria-pressed={selectedLocation === pantryLocation}
                   className={`flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-full px-4 py-2 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f] lg:w-full lg:px-4 lg:whitespace-normal ${selectedLocation === pantryLocation ? "bg-[#1d4435] font-bold text-[#fff4df]" : "bg-[#f5f6f1] text-[#526258] hover:bg-[#edeee6] lg:bg-transparent lg:hover:bg-[#f5f6f1]"}`}
-                  key={pantryLocation}
+                  key={JSON.stringify(pantryLocation)}
                   onClick={() => setSelectedLocation(pantryLocation)}
                   type="button"
                 >
-                  <span className="min-w-0">{pantryLocation || "All items"}</span>
+                  <span className="min-w-0 max-lg:max-w-60 max-lg:truncate lg:[overflow-wrap:anywhere]">{pantryLocation === null ? "No location" : pantryLocation || "All items"}</span>
                   <span className={`shrink-0 text-xs ${selectedLocation === pantryLocation ? "" : "text-[#69766c]"}`}>
-                    {pantryLocation ? latest.counts.byLocation[pantryLocation] ?? 0 : latest.counts.total}
+                    {pantryLocation === null ? unlocatedCount : pantryLocation ? latest.counts.byLocation[pantryLocation] ?? 0 : latest.counts.total}
                   </span>
                 </button>
               ))}

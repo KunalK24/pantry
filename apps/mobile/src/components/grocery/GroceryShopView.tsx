@@ -27,7 +27,6 @@ function sourceLabel(item: GroceryItem, list: GroceryList, preview: GroceryPrevi
 const emptyChoices: { source: AddSource; label: string; icon: SymbolViewProps["name"] }[] = [
   { source: "plan", label: "From this week's plan", icon: { ios: "calendar", android: "calendar_month", web: "calendar_month" } },
   { source: "recipes", label: "From recipes", icon: { ios: "book", android: "menu_book", web: "menu_book" } },
-  { source: "manual", label: "Add an item", icon: { ios: "plus", android: "add", web: "add" } },
 ];
 
 /** The checklist: items to buy grouped by store section, then the cart, then finishing the trip. */
@@ -81,7 +80,7 @@ export default function GroceryShopView({
 
   if (items.length === 0) {
     return <EmptyShelf foods={["bread", "milk", "apple"]} title={`Nothing on ${list.name} yet`}
-      body="Fill it from your meal plan or recipes, or add things one by one.">
+      body="Fill it from your meal plan or recipes, or type an item above.">
       <View style={styles.emptyChoices}>
         {emptyChoices.map(({ source, label, icon }) => <Pressable key={source} accessibilityRole="button" disabled={disabled}
           onPress={() => onAdd(source)} style={({ pressed }) => [styles.emptyChoice, pressed && styles.pressed]}>

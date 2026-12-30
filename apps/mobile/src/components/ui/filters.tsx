@@ -1,18 +1,24 @@
 import { SymbolView } from "expo-symbols";
 import type { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colors } from "@/theme/colors";
-import { sansFont, serifFont } from "@/theme/typography";
+import BottomSheet from "@/components/ui/BottomSheet";
+import { FormButton } from "@/components/ui/form";
+import { SheetTop } from "@/components/ui/sheet";
+import { colors, toneAccents, type ShelfTone } from "@/theme/colors";
+import { sansFont } from "@/theme/typography";
 
 /** A pill used in filter sheets, and with a close icon for the filters that are on. */
-export function FilterChip({ label, selected, onPress, icon }: { label: string; selected: boolean; onPress: () => void; icon?: "heart" | "close" }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={icon === "close" ? `Remove filter ${label}` : undefined}
-    accessibilityState={{ selected }} onPress={onPress} style={[styles.chip, selected && styles.chipSelected]}>
-    {icon === "heart" ? <SymbolView name={{ ios: selected ? "heart.fill" : "heart", android: "favorite", web: "favorite" }} tintColor={selected ? colors.onPrimary : colors.accent} size={14} /> : null}
-    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    {icon === "close" ? <SymbolView name={{ ios: "xmark", android: "close", web: "close" }} tintColor={selected ? colors.onPrimary : colors.primary} size={11} weight="bold" /> : null}
+export function FilterChip({ label, selected, onPress, icon, tone = "home" }: {
+  label: string; selected: boolean; onPress: () => void; icon?: "heart" | "close"; tone?: ShelfTone;
+}) {
+  const { fill, onFill } = toneAccents[tone];
+  return <Pressable accessibilityRole="button" accessibilityLabel={icon === "close" ? `Remove filter ${label}` : label}
+    accessibilityState={{ selected }} onPress={onPress} style={[styles.chip, selected && { backgroundColor: fill, borderColor: fill }]}>
+    {icon === "heart" ? <SymbolView name={{ ios: selected ? "heart.fill" : "heart", android: "favorite", web: "favorite" }} tintColor={selected ? onFill : colors.accent} size={14} /> : null}
+    <Text style={[styles.chipText, selected && { color: onFill }]}>{label}</Text>
+    {icon === "close" ? <SymbolView name={{ ios: "xmark", android: "close", web: "close" }} tintColor={selected ? onFill : colors.primary} size={11} weight="bold" /> : null}
   </Pressable>;
 }
 
@@ -27,8 +33,9 @@ export function FilterButton({ activeCount, onPress }: { activeCount: number; on
 }
 
 /** A bottom sheet of choices that only apply when the person taps the apply button. Titled "Filters" unless told otherwise. */
-export function FilterSheet({ visible, title = "Filters", resetLabel = "Reset", applyLabel, applyDisabled = false, onApply, onReset, onClose, children }: {
+export function FilterSheet({ visible, tone, title = "Filters", resetLabel = "Reset", applyLabel, applyDisabled = false, onApply, onReset, onClose, children }: {
   visible: boolean;
+  tone: ShelfTone;
   title?: string;
   resetLabel?: string;
   applyDisabled?: boolean;
@@ -39,21 +46,18 @@ export function FilterSheet({ visible, title = "Filters", resetLabel = "Reset", 
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  return <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-    <Pressable accessibilityLabel={`Close ${title.toLowerCase()}`} onPress={onClose} style={styles.backdrop} />
-    <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-      <View style={styles.grabber} />
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-        <Pressable accessibilityRole="button" onPress={onReset} hitSlop={8}><Text style={styles.reset}>{resetLabel}</Text></Pressable>
-      </View>
+  if (!visible) return null;
+  // The parent hears about it once the sheet is gone, so the choices do not change while it slides away.
+  return <BottomSheet closeLabel={`Close ${title.toLowerCase()}`} onClosed={(action) => (action ?? onClose)()}>{(close) => <>
+    <SheetTop tone={tone} title={title} />
+    <View style={[styles.body, { paddingBottom: insets.bottom + 12 }]}>
       {children}
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: applyDisabled }} disabled={applyDisabled} onPress={onApply}
-        style={[styles.apply, applyDisabled && styles.applyDisabled]}>
-        <Text style={styles.applyText}>{applyLabel}</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <View style={styles.grow}><FormButton label={resetLabel} variant="secondary" onPress={onReset} /></View>
+        <View style={styles.growMore}><FormButton label={applyLabel} disabled={applyDisabled} onPress={() => close(onApply)} /></View>
+      </View>
     </View>
-  </Modal>;
+  </>}</BottomSheet>;
 }
 
 export function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -77,24 +81,17 @@ const styles = StyleSheet.create({
     alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1,
     flexDirection: "row", gap: 6, minHeight: 34, paddingHorizontal: 12,
   },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
-  chipTextSelected: { color: colors.onPrimary },
   button: {
     alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 22, borderWidth: 1,
     flexDirection: "row", gap: 4, height: 44, justifyContent: "center", minWidth: 44, paddingHorizontal: 10,
   },
   buttonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   count: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
-  backdrop: { backgroundColor: "rgba(25, 39, 30, 0.35)", flex: 1 },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, gap: 12, paddingHorizontal: 20, paddingTop: 8 },
-  grabber: { alignSelf: "center", backgroundColor: colors.border, borderRadius: 3, height: 5, marginBottom: 4, width: 40 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  title: { color: colors.text, fontFamily: serifFont, fontSize: 26, letterSpacing: -0.6, fontWeight: "700" },
-  reset: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  applyDisabled: { opacity: 0.5 },
-  label: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "700", marginTop: 4 },
+  body: { gap: 12, paddingHorizontal: 20, paddingTop: 16 },
+  label: { color: colors.label, fontFamily: sansFont, fontSize: 14, fontWeight: "700", marginTop: 4 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  apply: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 25, justifyContent: "center", marginTop: 8, minHeight: 50 },
-  applyText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  actions: { flexDirection: "row", gap: 10, marginTop: 8 },
+  grow: { flex: 1 },
+  growMore: { flex: 2 },
 });

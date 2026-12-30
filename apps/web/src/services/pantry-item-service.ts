@@ -150,6 +150,7 @@ export async function listPantryPage(userId: string, query: PantryPageQuery): Pr
   const matches = rows.filter((row) =>
     (!search || row.name.toLocaleLowerCase().includes(search) || row.brand?.toLocaleLowerCase().includes(search)) &&
     (!query.location || row.location === query.location) &&
+    (!query.noLocation || !row.location) &&
     (!query.expiry || expiryOf(row.expiresOn) === query.expiry));
   const matchesByLocation: Record<string, number> = {};
   for (const { location } of matches) {

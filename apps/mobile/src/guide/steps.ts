@@ -44,7 +44,7 @@ export const guideSteps: GuideStep[] = [
       { title: "Tap Find items", detail: "Pantry lists what it sees. Fix names and amounts, and untick anything you don’t want." },
       { title: "Tap Add to pantry", detail: "They go onto your pantry shelves." },
     ],
-    tip: { lead: "Just one thing to add?", detail: "Tap + and choose “Add an item”. Include an expiration date and Home will remind you to use it." },
+    tip: { lead: "Just one thing to add?", detail: "Tap + and choose “Add an item”. Pantry guesses a use-by date for fresh food, and can remind you before it’s due." },
   },
   {
     href: "/meal-planner",
@@ -69,7 +69,7 @@ export const guideSteps: GuideStep[] = [
     foods: ["greens", "bread", "apple"],
     actions: [
       { title: "Open a list", detail: "Don’t have one yet? Tap New list." },
-      { title: "Tap + on Groceries", detail: "Add an item, this week’s plan, or a recipe." },
+      { title: "Fill your list", detail: "Type in “Add an item”, or tap + to add this week’s plan or a recipe." },
       { title: "Tick things off", detail: "Tap each item as it goes in your cart." },
       { title: "Move it to your pantry", detail: "Tap Add to pantry to move what you’ve ticked, even if the list isn’t finished." },
     ],

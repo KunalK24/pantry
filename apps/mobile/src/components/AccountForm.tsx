@@ -10,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type TextInputProps,
 } from "react-native";
@@ -18,7 +17,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ApiError } from "@/api/client";
 import { FoodRow, Plank } from "@/components/Shelf";
-import { Banner, placeholderColor } from "@/components/ui/form";
+import { Banner, FormInput } from "@/components/ui/form";
 import { colors, shelfTones } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -27,10 +26,10 @@ export function accountErrorMessage(error: unknown) {
   return "Something went wrong. Please try again later.";
 }
 
-/** A screen for one account task: a back button, a serif title, then its fields and actions. */
+/** A screen for one account task: a green shelf with its title, then its fields and actions. */
 export function AccountForm({ title, description, onBack, foods, children, footer }: {
   title: string;
-  /** Stands the title on a shelf with these foods, used on the welcome screen. */
+  /** Makes the shelf tall, with these foods standing on it, as on the welcome screen. */
   foods?: readonly FoodArtName[];
   description?: string;
   /** Leave out on a first screen, such as sign-in, that has nowhere to go back to. */
@@ -61,21 +60,26 @@ export function AccountForm({ title, description, onBack, foods, children, foote
     );
   }
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={[styles.content, !onBack && styles.centered]} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <Stack.Screen options={{ statusBarStyle: "light" }} />
+      <ScrollView bounces={false} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
+        <SafeAreaView edges={["top"]} style={[styles.wall, styles.taskWall]}>
+          <View style={styles.disc} />
           {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={onBack} style={styles.back}>
-            <SymbolView name={{ ios: "chevron.left", android: "arrow_back", web: "arrow_back" }} tintColor={colors.text} size={17} weight="semibold" />
+            <SymbolView name={{ ios: "chevron.left", android: "arrow_back", web: "arrow_back" }} tintColor={colors.primary} size={17} weight="semibold" />
           </Pressable> : null}
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             {description ? <Text style={styles.description}>{description}</Text> : null}
           </View>
+        </SafeAreaView>
+        <Plank />
+        <View style={styles.wallForm}>
           <View style={styles.form}>{children}</View>
           {footer ? <View style={styles.footer}>{footer}</View> : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -91,7 +95,7 @@ export function AccountField({ label, trailing, ...input }: TextInputProps & { l
         <Text style={styles.label}>{label}</Text>
         {trailing}
       </View>
-      <TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} placeholderTextColor={placeholderColor}
+      <FormInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false}
         style={styles.input} {...input} />
     </View>
   );
@@ -130,31 +134,27 @@ export function AccountLink({ label, onPress }: { label: string; onPress: () => 
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   screen: { backgroundColor: colors.background, flex: 1 },
-  content: { flexGrow: 1, gap: 24, paddingHorizontal: 20, paddingBottom: 32, paddingTop: 8 },
   wall: { backgroundColor: colors.primary, overflow: "hidden", paddingHorizontal: 24 },
   disc: { backgroundColor: shelfTones.home.disc, borderRadius: 999, height: 380, position: "absolute", right: -110, top: "40%", width: 380 },
+  taskWall: { gap: 12, paddingHorizontal: 20 },
   wallTitle: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 56, fontWeight: "700", letterSpacing: -2 },
   wallTitleLong: { fontSize: 36, letterSpacing: -1, lineHeight: 42, marginBottom: 6 },
   wallDescription: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 18, lineHeight: 26, maxWidth: 280 },
   wallFoods: { justifyContent: "center", marginTop: 28 },
   wallForm: { gap: 24, paddingHorizontal: 20, paddingTop: 24 },
-  centered: { justifyContent: "center" },
   back: {
-    alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.surface, borderRadius: 20, height: 40, justifyContent: "center", width: 40,
+    alignItems: "center", alignSelf: "flex-start", backgroundColor: colors.onPrimary, borderRadius: 20, height: 40, justifyContent: "center", marginTop: 12, width: 40,
   },
-  heading: { gap: 8, paddingHorizontal: 4 },
-  title: { color: colors.text, fontFamily: serifFont, fontSize: 38, fontWeight: "700", letterSpacing: -1, lineHeight: 42 },
-  description: { color: colors.textMuted, fontFamily: sansFont, fontSize: 16, lineHeight: 23 },
+  heading: { gap: 6, paddingBottom: 18, paddingTop: 4 },
+  title: { color: colors.onPrimary, fontFamily: serifFont, fontSize: 34, fontWeight: "700", letterSpacing: -0.8, lineHeight: 39 },
+  description: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, lineHeight: 23 },
   form: { gap: 14 },
-  card: { backgroundColor: colors.surface, borderRadius: 20, gap: 14, padding: 14 },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, gap: 14, padding: 16 },
   field: { gap: 6 },
   labelRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  label: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
-  input: {
-    backgroundColor: colors.surfaceMuted, borderRadius: 10, color: colors.text, fontFamily: sansFont, fontSize: 17, minHeight: 48, paddingHorizontal: 12,
-  },
+  label: { color: colors.label, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
+  input: { minHeight: 48 },
   button: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 26, justifyContent: "center", minHeight: 52 },
   destructive: { backgroundColor: colors.danger },
   buttonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 17, fontWeight: "700" },

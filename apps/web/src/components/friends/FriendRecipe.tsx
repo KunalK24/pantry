@@ -76,7 +76,7 @@ export default function FriendRecipe({ recipeId }: { recipeId: string }) {
                 <span className="[overflow-wrap:anywhere]">From {recipe.owner.name}</span>
               </Link>
               <div>
-                {facts.length ? <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold capitalize">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p> : null}
+                {facts.length ? <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">{facts.map((fact) => <span className="first-letter:uppercase" key={fact}>{fact}</span>)}</p> : null}
                 <h1 className="pantry-page-title text-white! [overflow-wrap:anywhere]">{recipe.name}</h1>
                 {recipe.description ? <p className="mt-4 max-w-2xl whitespace-pre-line text-base leading-7 sm:text-lg">{recipe.description}</p> : null}
                 <RecipeSource className="mt-3 text-sm font-semibold" sourceUrl={recipe.sourceUrl} />

@@ -37,6 +37,7 @@ export type IngredientAvailability = {
   quantity: string | null;
   unit: string | null;
   status: "full" | "partial" | "missing" | "unknown";
+  /** Null when there is no amount to compare, such as salt "to taste" or plain water. */
   availableQuantity: string | null;
   remainingQuantity: string | null;
 };

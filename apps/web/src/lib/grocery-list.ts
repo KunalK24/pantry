@@ -635,6 +635,14 @@ function groupPantryByName(pantryItems: PantryItemForGroceryList[]) {
   return pantryByName;
 }
 
+/** Whether there is any of an ingredient, for recipes that leave the amount to the cook. An item without an amount counts. */
+function hasAnyStock(items: PantryItemForGroceryList[] | undefined): boolean {
+  return items?.some((item) => {
+    const amount = ingredientAmount(item);
+    return !amount || compare(amount.quantity, { numerator: ZERO, denominator: ONE }) > 0;
+  }) ?? false;
+}
+
 /** Whether stock exists but cannot be subtracted from a requirement in this unit. */
 function isUncomparableStock(
   item: PantryItemForGroceryList,
@@ -676,7 +684,7 @@ type RecipeRequirement = {
   quantities: Map<string, Rational>;
   tentativePackages: NonNullable<IngredientAmount["package"]>[];
   unresolved: boolean;
-  /** Some of the need is only "to taste". A measured amount of the same ingredient decides for it. */
+  /** Some of the need is "to taste" or has no amount, so any stock covers it. A measured amount of the same ingredient decides for it. */
   isLoose?: boolean;
 };
 
@@ -685,6 +693,9 @@ function recipeRequirementsByName(recipe: RecipeForGroceryList) {
 
   for (const ingredient of recipe.ingredients) {
     const { normalizedName, displayName } = ingredientName(ingredient);
+    if (ordinaryRecipeWater.test(normalizedName)) {
+      continue;
+    }
     const amount = ingredientAmount(ingredient, true);
     const current = requirements.get(normalizedName) ?? {
       displayName,
@@ -699,7 +710,7 @@ function recipeRequirementsByName(recipe: RecipeForGroceryList) {
     );
 
     if (!amount) {
-      if (looseAmount.test(ingredient.quantity?.trim() ?? "") && ingredient.quantity?.trim()) {
+      if (looseAmount.test(ingredient.quantity?.trim() ?? "")) {
         current.isLoose = true;
       } else {
         current.unresolved = true;
@@ -741,10 +752,13 @@ function stockForRequirement(
 function requirementCoverage(
   name: string,
   requirement: RecipeRequirement,
-  stock: PantryStock,
+  { stock, itemsByName }: PantryIndex,
 ): "exact" | "tentative" | "missing" {
-  if (requirement.unresolved || (requirement.isLoose && requirement.quantities.size === 0)) {
+  if (requirement.unresolved) {
     return "missing";
+  }
+  if (requirement.isLoose && requirement.quantities.size === 0) {
+    return hasAnyStock(itemsByName.get(name)) ? "exact" : "missing";
   }
 
   const hasPhysicalDemand = [...requirement.quantities.keys()].some(
@@ -813,7 +827,7 @@ function requirementCoverage(
 
 export function calculateRecipeAvailability(
   recipe: RecipeForGroceryList,
-  { stock: pantryStock }: PantryIndex,
+  pantry: PantryIndex,
 ): RecipeAvailability {
   const requirements = recipeRequirementsByName(recipe);
   const availableNames: string[] = [];
@@ -823,7 +837,7 @@ export function calculateRecipeAvailability(
     const coverage = requirementCoverage(
       normalizedName,
       requirement,
-      pantryStock,
+      pantry,
     );
 
     if (coverage !== "missing") {
@@ -873,10 +887,14 @@ export function calculateIngredientAvailability(
       quantity: ingredient.quantity,
       unit: ingredient.unit,
     };
+    if (ordinaryRecipeWater.test(normalizedName)) {
+      return { ...base, status: "full" as const, availableQuantity: null, remainingQuantity: null };
+    }
     if (!amount) {
+      const isLoose = looseAmount.test(ingredient.quantity?.trim() ?? "");
       return {
         ...base,
-        status: "unknown" as const,
+        status: !isLoose ? "unknown" as const : hasAnyStock(pantryByName.get(normalizedName)) ? "full" as const : "missing" as const,
         availableQuantity: null,
         remainingQuantity: null,
       };
@@ -956,7 +974,7 @@ export function describePantryAmounts({ itemsByName }: PantryIndex): Map<string,
 
 export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryList>(
   recipes: TRecipe[],
-  { stock: pantryStock }: PantryIndex,
+  pantry: PantryIndex,
   visibleGroceryLines: Pick<GroceryLineCalculation, "name" | "unit">[],
   selectedRecipeIds: ReadonlySet<string>,
 ): RecipeRecommendation<TRecipe>[] {
@@ -980,7 +998,7 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
         const coverage = requirementCoverage(
           normalizedName,
           requirement,
-          pantryStock,
+          pantry,
         );
         if (coverage !== "missing") {
           pantryCoveredNames.push(requirement.displayName);
@@ -1208,7 +1226,7 @@ export function calculateGroceryLines(
         quantities: new Map([[normalizedUnit, quantity]]),
         tentativePackages,
         unresolved: false,
-      }, pantryStock);
+      }, { stock: pantryStock, itemsByName: pantryByName });
 
       if (coverage === "tentative") {
         const [referencePackage] = tentativePackages;

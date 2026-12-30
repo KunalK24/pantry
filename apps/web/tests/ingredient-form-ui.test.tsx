@@ -57,4 +57,17 @@ describe("ingredient form names and matching details", () => {
     expect(markup).toContain('value="Kroger&#x27;s"');
     expect(markup).toContain('value="15"');
   });
+
+  it("does not guess a date for a pantry item that was saved without one", () => {
+    const markup = renderToStaticMarkup(
+      <PantryItemForm
+        mode="edit"
+        pantryItemId="item-1"
+        initialValues={{ name: "Milk", quantity: "1", unit: "l", location: "Fridge", expiresOn: "" }}
+      />,
+    );
+
+    expect(markup.match(/<input[^>]*id="pantry-item-expires-on"[^>]*>/)?.[0]).toContain('value=""');
+    expect(markup).not.toContain("Estimated.");
+  });
 });

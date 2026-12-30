@@ -128,7 +128,7 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
   }
 
   return <FormSection title="Cover photo">
-    <RecipeCover recipe={{ id: recipe.id, name: recipe.name, ...image }} token={token} large style={{ borderRadius: 12, height: 200, width: "100%" }} />
+    <RecipeCover recipe={{ id: recipe.id, name: recipe.name, ...image }} token={token} large style={{ borderRadius: 16, height: 200, width: "100%" }} />
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={() => void chooseCover("library")} style={styles.action}>
         <Text style={styles.actionText}>Choose photo</Text>
@@ -160,13 +160,13 @@ export default function RecipeCoverEditor({ recipe, token, onBusyChange, onSelec
 
 const styles = StyleSheet.create({
   actions: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  action: { backgroundColor: colors.primarySoft, borderRadius: 12, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
+  action: { backgroundColor: colors.primarySoft, borderRadius: 22, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
   actionText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   removeText: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
   preview: { gap: 8 },
   previewImage: { borderRadius: 12, height: 160, width: 160 },
   hint: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14 },
   error: { color: "#a12f2f", fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  save: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 12, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
+  save: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 22, justifyContent: "center", minHeight: 44, paddingHorizontal: 14 },
   saveText: { color: "#ffffff", fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
 });

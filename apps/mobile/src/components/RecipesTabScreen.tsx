@@ -36,10 +36,10 @@ export default function RecipesTabScreen({ session, friendsRequest, mineRequest 
   }
 
   function openAddMenu() {
-    showActionMenu("Add a recipe", [
-      { label: "Import from link, photo or text", onPress: () => router.push("/recipes/import") },
-      { label: "Write a recipe", onPress: () => router.push("/recipes/new") },
-    ]);
+    showActionMenu({ tone: "recipes", title: "Add a recipe", options: [
+      { label: "Import from link, photo or text", icon: { ios: "square.and.arrow.down", android: "download", web: "download" }, onPress: () => router.push("/recipes/import") },
+      { label: "Write a recipe", icon: { ios: "square.and.pencil", android: "edit_note", web: "edit_note" }, onPress: () => router.push("/recipes/new") },
+    ] });
   }
 
   return <View style={styles.screen}>

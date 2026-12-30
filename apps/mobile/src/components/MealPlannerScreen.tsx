@@ -121,11 +121,11 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
 
   function showMealMenu(meal: DraftMeal) {
     const recipe = recipesById.get(meal.recipeId);
-    showActionMenu(recipe?.name ?? "Planned meal", [
-      ...(recipe ? [{ label: "Open recipe", onPress: () => openRecipe(meal.recipeId) }] : []),
-      ...(isFull ? [] : [{ label: "Copy to other days", onPress: () => { setCopyKey(meal.key); setCopyDays([]); } }]),
-      { label: "Remove", destructive: true, onPress: () => week.change((current) => current.filter((entry) => entry.key !== meal.key)) },
-    ]);
+    showActionMenu({ tone: "planner", title: recipe?.name ?? "Planned meal", subtitle: formatDayLabel(weekStart, meal.dayOffset), options: [
+      ...(recipe ? [{ label: "Open recipe", icon: { ios: "book", android: "menu_book", web: "menu_book" } as const, onPress: () => openRecipe(meal.recipeId) }] : []),
+      ...(isFull ? [] : [{ label: "Copy to other days", icon: { ios: "calendar.badge.plus", android: "event", web: "event" } as const, onPress: () => { setCopyKey(meal.key); setCopyDays([]); } }]),
+      { label: "Remove", icon: { ios: "trash", android: "delete", web: "delete" }, destructive: true, onPress: () => week.change((current) => current.filter((entry) => entry.key !== meal.key)) },
+    ] });
   }
 
   function copyMeal() {
@@ -226,13 +226,13 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
       context={picker ? formatDayLabel(weekStart, picker.dayOffset) : ""} token={token} onUnauthorized={clearSession}
       onPick={(recipe) => { if (picker) addMeal(recipe, picker.dayOffset, picker.slot); }} onClose={() => setPicker(null)} />
 
-    <FilterSheet visible={copySource !== undefined} title="Copy to other days" resetLabel="Clear"
+    <FilterSheet tone="planner" visible={copySource !== undefined} title="Copy to other days" resetLabel="Clear"
       applyLabel={copyDays.length ? `Copy to ${copyDays.length} ${copyDays.length === 1 ? "day" : "days"}` : "Choose days"}
       applyDisabled={copyDays.length === 0} onApply={copyMeal} onReset={() => setCopyDays([])} onClose={() => setCopyKey(null)}>
       <Text style={styles.muted}>{recipesById.get(copySource?.recipeId ?? "")?.name ?? "This meal"} keeps its meal and servings on each day.</Text>
       <FilterGroup label={weekRange(weekStart)}>
         {Array.from({ length: 7 }, (_, day) => day).filter((day) => day !== copySource?.dayOffset).map((day) =>
-          <FilterChip key={day} label={shortDay(weekStart, day)} selected={copyDays.includes(day)}
+          <FilterChip key={day} tone="planner" label={shortDay(weekStart, day)} selected={copyDays.includes(day)}
             onPress={() => setCopyDays((days) => days.includes(day) ? days.filter((entry) => entry !== day) : [...days, day].sort())} />)}
       </FilterGroup>
     </FilterSheet>

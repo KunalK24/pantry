@@ -18,7 +18,7 @@ export default function FriendsLibrary({ friendId, sides }: { friendId: string |
 
   return (
     <div className="pantry-page">
-      <ShelfHeader actions={data?.friends.length ? <Link className="pantry-button-primary" href="/account#friends">Manage friends</Link> : undefined} title="Recipe book" tone="recipes" />
+      <ShelfHeader actions={data?.friends.length ? <Link className="pantry-button-primary" href="/account#friends">Manage friends</Link> : !data ? <span aria-hidden="true" className="pantry-button-primary invisible">Manage friends</span> : undefined} title="Recipe book" tone="recipes" />
       <div className="pantry-page-content space-y-6">
         {sides}
         {error && !data ? <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-800" role="alert">

@@ -1,13 +1,13 @@
 import { MAX_GROCERY_RECIPES, type GroceryList } from "@pantry/shared/grocery";
 import { isRecipeDetail, isRecipeSummaryPage, isSafeRecipeId } from "@pantry/shared/recipe";
 import { useEffect, useState } from "react";
-import { SymbolView } from "expo-symbols";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getJson } from "@/api/client";
 import LoadingEllipsis from "@/components/grocery/LoadingEllipsis";
 import { styles } from "@/components/grocery/styles";
 import RecipeCover from "@/components/RecipeCover";
+import SearchField from "@/components/SearchField";
 import { useDebouncedValue, usePagedList } from "@/hooks/usePagedList";
 import { recipeListPath, recipesOf } from "@/recipes/recipe";
 import { colors } from "@/theme/colors";
@@ -49,11 +49,7 @@ export default function GroceryRecipeSection({ list, token, initialRecipeId, dis
   }
 
   return <View style={local.body}>
-    <View style={local.search}>
-      <SymbolView name={{ ios: "magnifyingglass", android: "search", web: "search" }} tintColor={colors.textMuted} size={16} weight="medium" />
-      <TextInput accessibilityLabel="Search recipes to add" autoCorrect={false} clearButtonMode="while-editing" onChangeText={setQuery}
-        placeholder="Search Recipes" placeholderTextColor={colors.textMuted} returnKeyType="search" style={local.searchInput} value={query} />
-    </View>
+    <View style={local.search}><SearchField label="Search recipes to add" placeholder="Search Recipes" value={query} onChange={setQuery} /></View>
     {recipes.loading && (recipes.items.length === 0 || recipes.isStale) ? <ActivityIndicator accessibilityLabel="Loading recipes" color={colors.primary} /> : null}
     {recipes.error ? <Text accessibilityRole="alert" style={styles.error}>{recipes.error}</Text> : null}
     {recipes.error ? <Pressable accessibilityRole="button" disabled={recipes.loading} onPress={() => void recipes.refresh()} style={styles.secondary}>
@@ -91,11 +87,8 @@ export default function GroceryRecipeSection({ list, token, initialRecipeId, dis
 
 const local = StyleSheet.create({
   body: { gap: 12 },
-  search: {
-    alignItems: "center", backgroundColor: colors.surface, borderRadius: 12, flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 12,
-  },
-  searchInput: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, paddingVertical: 10 },
-  card: { backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden" },
+  search: { flexDirection: "row" },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, overflow: "hidden" },
   row: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 68, paddingHorizontal: 10, paddingVertical: 8 },
   divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
   cover: { borderRadius: 10, height: 48, width: 48 },

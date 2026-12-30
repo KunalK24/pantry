@@ -182,6 +182,7 @@ describe("pantry pages", () => {
       (await listPantryPage(userId, { today, ...query })).items.map(({ name }) => name);
     expect(await names({ q: "EG" })).toEqual(["Egg"]);
     expect(await names({ location: "Freezer" })).toEqual(["Peas"]);
+    expect(await names({ noLocation: true })).toEqual(["Foil"]);
     expect(await names({ expiry: "expired" })).toEqual(["Egg"]);
     expect(await names({ expiry: "soon" })).toEqual(["Cream"]);
     expect((await listPantryPage(userId, { today, q: "egg" })).matchesByLocation).toEqual({ Fridge: 1 });

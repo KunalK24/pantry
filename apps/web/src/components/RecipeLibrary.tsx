@@ -285,6 +285,10 @@ export default function RecipeLibrary({ sides, initialFilter = "all" }: { sides?
             triggerClassName="pantry-button-secondary"
             triggerLabel="Add manually"
           />
+        </> : recipes === null ? <>
+          {/* Keeps the buttons' space while recipes load, so the page does not jump. */}
+          <span aria-hidden="true" className="pantry-button-primary invisible">+ Import recipe</span>
+          <span aria-hidden="true" className="pantry-button-secondary invisible">Add manually</span>
         </> : undefined}
         title="Recipe book"
         tone="recipes"

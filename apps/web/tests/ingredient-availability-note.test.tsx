@@ -20,6 +20,12 @@ describe("ingredient availability note", () => {
       .toContain("In pantry: 1 cup · Need 2 cups more");
   });
 
+  it("shows no amounts when the recipe gives none", () => {
+    const loose = { ...base, quantity: null, unit: null, availableQuantity: null, remainingQuantity: null };
+    expect(renderToStaticMarkup(<IngredientAvailabilityNote row={{ ...loose, status: "full" }} />)).toContain("On hand");
+    expect(renderToStaticMarkup(<IngredientAvailabilityNote row={{ ...loose, status: "missing" }} />)).toContain("Not in your pantry");
+  });
+
   it("asks for review when quantities cannot be compared", () => {
     expect(renderToStaticMarkup(<IngredientAvailabilityNote row={{ ...base, status: "unknown" }} />))
       .toContain("Pantry quantity or unit needs checking");

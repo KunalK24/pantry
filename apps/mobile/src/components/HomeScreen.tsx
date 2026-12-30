@@ -11,6 +11,7 @@ import { useAuth, type Session } from "@/auth/session";
 import CookedMealAction from "@/components/CookedMealAction";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import RecipeCover from "@/components/RecipeCover";
+import ExpiryReminderCard from "@/components/reminders/ExpiryReminderCard";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import { FoodRow, Plank } from "@/components/Shelf";
 import { hasPendingPlanSave, planSavesFinished } from "@/meal-planner/pending-save";
@@ -230,6 +231,8 @@ export default function HomeScreen({ session }: { session: Session }) {
         {useSoon.length > 0 ? <ExpiryShelf title="Use soon" items={useSoon} paired={expired.length > 0} todayKey={todayKey} /> : null}
         {expired.length > 0 ? <ExpiryShelf expired title="Expired" items={expired} paired={useSoon.length > 0} todayKey={todayKey} /> : null}
       </View> : null}
+
+      {home && home.pantryCount > 0 ? <ExpiryReminderCard userId={session.user.id} /> : null}
 
       {ideas.own.length + ideas.friends.length > 0 ? <CardPanel title="Cook from your pantry" tone="recipes" foods={["pasta", "oil"]} action="Recipes" actionLabel="Browse all recipes" onAction={() => router.navigate("/recipes")}>
           {ideas.own.map(({ recipe, coveredCount, total }) =>

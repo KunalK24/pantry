@@ -54,7 +54,7 @@ const steps: GuideStep[] = [
       { control: "Review items", detail: "Pantry lists what it finds. Fix names and amounts, and clear anything you don’t want." },
       { control: "Save selected items", detail: "They go onto your pantry shelves." },
     ],
-    tip: { lead: "Just one thing to add?", detail: "Select + Add ingredient. Include an expiration date and Home will remind you to use it." },
+    tip: { lead: "Just one thing to add?", detail: "Select + Add ingredient. Pantry guesses a use-by date for fresh food, and Home reminds you to use it." },
   },
   {
     href: "/meal-planner",

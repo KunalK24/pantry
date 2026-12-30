@@ -1,31 +1,11 @@
+import { foodArtFor, unknownFoodArt } from "@pantry/shared/food-art";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { useState, type ReactNode } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 
-import { colors } from "@/theme/colors";
+import { FoodIcon } from "@/components/Shelf";
+import { colors, toneAccents, type ShelfTone } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
-
-type HeaderAction = { label: string; onPress: () => void; accessibilityLabel?: string; disabled?: boolean; busy?: boolean };
-
-/** Top bar for full-screen forms and sheets: a text action, a centred title, and a primary action. */
-export function SheetHeader({ title, left, right }: { title: string; left?: HeaderAction; right?: HeaderAction }) {
-  return <View style={styles.header}>
-    <View style={styles.headerSide}>
-      {left ? <Pressable accessibilityRole="button" accessibilityLabel={left.accessibilityLabel} disabled={left.disabled} hitSlop={8}
-        onPress={left.onPress} style={styles.headerTextButton}>
-        <Text style={[styles.headerText, left.disabled && styles.dimmed]}>{left.label}</Text>
-      </Pressable> : null}
-    </View>
-    <Text accessibilityRole="header" adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={1} style={styles.headerTitle}>{title}</Text>
-    <View style={[styles.headerSide, styles.headerRight]}>
-      {right ? <Pressable accessibilityRole="button" accessibilityLabel={right.accessibilityLabel}
-        accessibilityState={{ disabled: right.disabled || right.busy, busy: right.busy }} disabled={right.disabled || right.busy}
-        hitSlop={6} onPress={right.onPress} style={[styles.headerPrimary, right.disabled && styles.dimmed]}>
-        {right.busy ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={styles.headerPrimaryText}>{right.label}</Text>}
-      </Pressable> : null}
-    </View>
-  </View>;
-}
 
 /** A titled white card that groups related fields. */
 export function FormSection({ title, hint, children, style }: { title?: string; hint?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -44,21 +24,38 @@ export function Field({ label, children, style }: { label: string; children: Rea
   </View>;
 }
 
+/** A text field on warm paper. It turns white with a green edge while someone is typing in it. */
+export function FormInput({ style, onFocus, onBlur, ...props }: TextInputProps) {
+  const [focused, setFocused] = useState(false);
+  return <TextInput placeholderTextColor={placeholderColor} {...props}
+    onBlur={(event) => { setFocused(false); onBlur?.(event); }} onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+    style={[formStyles.input, style, focused && formStyles.inputFocused]} />;
+}
+
+/** The drawing for a food, on its section's soft colour. Unknown foods get the paper bag. */
+export function FoodTile({ name, tone, size = 44 }: { name: string; tone: ShelfTone; size?: number }) {
+  return <View style={[styles.foodTile, { backgroundColor: toneAccents[tone].soft, height: size, width: size }]}>
+    <FoodIcon food={foodArtFor(name) ?? unknownFoodArt} size={size * 0.7} />
+  </View>;
+}
+
 /** Single-choice chips that wrap onto new lines. */
-export function ChipGroup<T extends string | null>({ options, value, onChange, labelFor, disabled = false, isSelected }: {
+export function ChipGroup<T extends string | null>({ options, value, onChange, labelFor, disabled = false, isSelected, tone = "home" }: {
   options: readonly T[];
   value: T;
   onChange: (value: T) => void;
   labelFor: (value: T) => string;
   disabled?: boolean;
   isSelected?: (option: T) => boolean;
+  tone?: ShelfTone;
 }) {
+  const { fill, onFill } = toneAccents[tone];
   return <View style={styles.chips}>
     {options.map((option) => {
       const selected = isSelected ? isSelected(option) : option === value;
       return <Pressable key={option ?? "none"} accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled}
-        onPress={() => onChange(option)} style={[styles.chip, selected && styles.chipSelected]}>
-        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{labelFor(option)}</Text>
+        onPress={() => onChange(option)} style={[styles.chip, selected && { backgroundColor: fill, borderColor: fill }]}>
+        <Text style={[styles.chipText, selected && { color: onFill }]}>{labelFor(option)}</Text>
       </Pressable>;
     })}
   </View>;
@@ -105,7 +102,7 @@ export function IconButton({ icon, label, onPress, disabled = false, tone = "mut
 /** A full-width row inside a card, used for "Add ingredient" style actions. */
 export function AddRowButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.addRow, disabled && styles.faded]}>
-    <SymbolView name={{ ios: "plus.circle.fill", android: "add_circle", web: "add_circle" }} size={20} tintColor={colors.primary} />
+    <SymbolView name={{ ios: "plus.circle.fill", android: "add_circle", web: "add_circle" }} size={18} tintColor={colors.fieldFocus} />
     <Text style={styles.addRowText}>{label}</Text>
   </Pressable>;
 }
@@ -129,13 +126,14 @@ export function Banner({ tone = "error", children }: { tone?: "error" | "info"; 
   </View>;
 }
 
-export const placeholderColor = "#8b968d";
+export const placeholderColor = "#8b8d7c";
 
 export const formStyles = StyleSheet.create({
   input: {
-    backgroundColor: colors.surfaceMuted, borderRadius: 10, color: colors.text, fontFamily: sansFont, fontSize: 16,
-    minHeight: 44, paddingHorizontal: 12, paddingVertical: 10,
+    backgroundColor: colors.field, borderColor: colors.fieldBorder, borderRadius: 14, borderWidth: 1, color: colors.text, fontFamily: sansFont, fontSize: 16,
+    minHeight: 46, paddingHorizontal: 12, paddingVertical: 10,
   },
+  inputFocused: { backgroundColor: colors.surface, borderColor: colors.fieldFocus },
   multiline: { minHeight: 84, textAlignVertical: "top" },
   row: { flexDirection: "row", gap: 10 },
   grow: { flex: 1 },
@@ -144,35 +142,26 @@ export const formStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  header: { alignItems: "center", flexDirection: "row", minHeight: 52, paddingHorizontal: 16 },
-  headerSide: { flex: 1, flexDirection: "row" },
-  headerRight: { justifyContent: "flex-end" },
-  headerTextButton: { justifyContent: "center", minHeight: 44 },
-  headerText: { color: colors.primary, fontFamily: sansFont, fontSize: 17 },
-  headerTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", maxWidth: "60%", textAlign: "center" },
-  headerPrimary: {
-    alignItems: "center", backgroundColor: colors.primary, borderRadius: 18, justifyContent: "center", minHeight: 36, minWidth: 64, paddingHorizontal: 16,
-  },
-  headerPrimaryText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   section: { gap: 8 },
-  sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 19, fontWeight: "700", letterSpacing: -0.3, paddingHorizontal: 4 },
+  sectionTitle: { color: colors.text, fontFamily: serifFont, fontSize: 21, fontWeight: "700", letterSpacing: -0.3, paddingHorizontal: 4 },
   sectionHint: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
-  card: { backgroundColor: colors.surface, borderRadius: 20, gap: 14, padding: 14 },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, gap: 14, padding: 16 },
   field: { gap: 6 },
-  fieldLabel: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, fontWeight: "600" },
+  fieldLabel: { color: colors.label, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 17, borderWidth: 1, justifyContent: "center", minHeight: 34, paddingHorizontal: 12,
   },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.primary, fontFamily: sansFont, fontSize: 14, fontWeight: "600" },
-  chipTextSelected: { color: colors.onPrimary },
-  stepper: { alignItems: "center", backgroundColor: colors.surfaceMuted, borderRadius: 10, flexDirection: "row", minHeight: 44 },
+  stepper: { alignItems: "center", backgroundColor: colors.field, borderColor: colors.fieldBorder, borderRadius: 14, borderWidth: 1, flexDirection: "row", minHeight: 46 },
   stepButton: { alignItems: "center", height: 44, justifyContent: "center", width: 40 },
   stepInput: { color: colors.text, flex: 1, fontFamily: sansFont, fontSize: 16, fontWeight: "600", minHeight: 44, textAlign: "center" },
+  foodTile: { alignItems: "center", borderRadius: 14, justifyContent: "center" },
   iconButton: { alignItems: "center", height: 32, justifyContent: "center", width: 32 },
-  addRow: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 40 },
-  addRowText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "600" },
+  addRow: {
+    alignItems: "center", borderColor: "#b9c7b6", borderRadius: 14, borderStyle: "dashed", borderWidth: 1.5, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48,
+  },
+  addRowText: { color: colors.fieldFocus, fontFamily: sansFont, fontSize: 15, fontWeight: "700" },
   primaryButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 26, justifyContent: "center", minHeight: 50, paddingHorizontal: 16 },
   primaryButtonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   secondaryButton: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 26, justifyContent: "center", minHeight: 50, paddingHorizontal: 16 },

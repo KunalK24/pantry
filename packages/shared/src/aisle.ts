@@ -37,7 +37,8 @@ const keywords: [Aisle, string[]][] = [
     "cod", "shrimp", "prawn", "fish", "tofu", "tempeh",
   ]],
   ["Produce", [
-    "apple", "banana", "lemon", "lime", "orange", "berry", "berries", "grape", "melon", "mango", "pineapple", "peach", "pear",
+    "apple", "banana", "lemon", "lime", "orange", "berry", "berries", "strawberry", "strawberries", "blueberry", "blueberries",
+    "raspberry", "raspberries", "blackberry", "blackberries", "grape", "melon", "watermelon", "mango", "pineapple", "peach", "pear",
     "avocado", "tomato", "potato", "onion", "shallot", "garlic", "ginger", "carrot", "celery", "cucumber", "zucchini", "squash",
     "pepper", "chili", "jalapeño", "jalapeno", "lettuce", "spinach", "kale", "cabbage", "broccoli", "cauliflower", "mushroom",
     "corn", "peas", "green bean", "asparagus", "herb", "basil", "parsley", "cilantro", "coriander", "mint", "dill", "scallion",
@@ -45,7 +46,7 @@ const keywords: [Aisle, string[]][] = [
   ]],
 ];
 
-function matches(name: string, keyword: string) {
+export function hasKeyword(name: string, keyword: string): boolean {
   // Whole words with an optional plural, so "egg" finds "eggs" but not "eggplant", and "tea" skips "teaspoon".
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^a-z])${escaped}(s|es)?($|[^a-z])`, "u").test(name);
@@ -57,7 +58,7 @@ export function aisleFor(name: string): Aisle {
   // On its own this is the seasoning, while "red pepper" and "serrano pepper" are produce.
   if (normalized === "pepper") return "Spices & baking";
   for (const [aisle, words] of keywords) {
-    if (words.some((word) => matches(normalized, word))) return aisle;
+    if (words.some((word) => hasKeyword(normalized, word))) return aisle;
   }
   return "Other";
 }

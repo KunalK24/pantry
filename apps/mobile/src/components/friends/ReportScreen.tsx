@@ -1,12 +1,13 @@
 import { MAX_REPORT_DETAILS, reportReasons, type ReportReason } from "@pantry/shared/friends";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, postNoContent } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
-import { Banner, FormButton, FormSection, formStyles, placeholderColor, SheetHeader } from "@/components/ui/form";
+import { Banner, FormButton, FormInput, FormSection, formStyles } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { leaveFriendsScreen } from "@/navigation/back";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -15,6 +16,7 @@ import { sansFont, serifFont } from "@/theme/typography";
 export default function ReportScreen({ target, personName, session }: {
   target: { recipeId: string } | { friendId: string }; personName: string; session: Session;
 }) {
+  const insets = useSafeAreaInsets();
   const { clearSession } = useAuth();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
@@ -37,9 +39,9 @@ export default function ReportScreen({ target, personName, session }: {
     }
   }
 
-  return <SafeAreaView edges={["bottom"]} style={styles.screen}>
-    <View style={styles.top}><SheetHeader title="Report" left={{ label: "Cancel", onPress: leaveFriendsScreen, disabled: sending }} /></View>
-    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <View style={styles.screen}>
+    <SheetHeader tone="home" title="Report" foods={[]} left={{ label: "Cancel", onPress: leaveFriendsScreen, disabled: sending }} />
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={styles.title}>{"recipeId" in target ? "What’s wrong with this recipe?" : `What’s wrong with ${personName}?`}</Text>
       <Text style={styles.body}>{personName} won’t be told who reported it.</Text>
       <FormSection style={styles.reasons}>
@@ -51,20 +53,19 @@ export default function ReportScreen({ target, personName, session }: {
         </Pressable>)}
       </FormSection>
       <FormSection>
-        <TextInput accessibilityLabel="Anything else we should know" editable={!sending} maxLength={MAX_REPORT_DETAILS} multiline onChangeText={setDetails}
-          placeholder="Anything else we should know? (optional)" placeholderTextColor={placeholderColor} style={[formStyles.input, formStyles.multiline]} value={details} />
+        <FormInput accessibilityLabel="Anything else we should know" editable={!sending} maxLength={MAX_REPORT_DETAILS} multiline onChangeText={setDetails}
+          placeholder="Anything else we should know? (optional)" style={formStyles.multiline} value={details} />
       </FormSection>
       {error ? <Banner>{error}</Banner> : null}
       <FormButton label="Send report" busy={sending} onPress={() => void send()} />
     </ScrollView>
-  </SafeAreaView>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  top: { paddingTop: 10 },
   content: { gap: 14, padding: 20 },
-  title: { color: colors.text, fontFamily: serifFont, fontSize: 28, fontWeight: "700", letterSpacing: -0.7, lineHeight: 33 },
+  title: { color: colors.text, fontFamily: serifFont, fontSize: 23, fontWeight: "700", letterSpacing: -0.4, lineHeight: 28 },
   body: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
   reasons: { gap: 0, paddingVertical: 2 },
   reason: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52 },

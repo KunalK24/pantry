@@ -2,7 +2,8 @@ import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { FormButton, SheetHeader, formStyles } from "@/components/ui/form";
+import { FormButton, formStyles } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { openLegalPage } from "@/privacy/legal-links";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -31,7 +32,7 @@ export default function AiConsentSheet({ allowed = false, onAllow, onDecline, on
 }) {
   return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
     <SafeAreaView edges={["bottom"]} style={styles.screen}>
-      <SheetHeader title="AI imports" left={{ label: allowed ? "Done" : "Cancel", onPress: onClose }} />
+      <SheetHeader tone="home" title="AI imports" foods={[]} left={{ label: allowed ? "Done" : "Cancel", onPress: onClose }} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.heading}>
           <Text accessibilityRole="header" style={styles.title}>{allowed ? "AI imports are allowed" : "Send imports to Google’s AI?"}</Text>
@@ -67,11 +68,11 @@ export default function AiConsentSheet({ allowed = false, onAllow, onDecline, on
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  content: { gap: 20, padding: 20 },
-  heading: { gap: 8 },
-  title: { color: colors.text, fontFamily: serifFont, fontSize: 28, fontWeight: "700", letterSpacing: -0.6, lineHeight: 33 },
-  body: { color: colors.textMuted, fontFamily: sansFont, fontSize: 16, lineHeight: 23 },
-  card: { backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 14 },
+  content: { gap: 12, padding: 20, paddingBottom: 4, paddingTop: 16 },
+  heading: { gap: 6 },
+  title: { color: colors.text, fontFamily: serifFont, fontSize: 23, fontWeight: "700", letterSpacing: -0.4, lineHeight: 28 },
+  body: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, paddingHorizontal: 14 },
   row: { flexDirection: "row", gap: 12, paddingVertical: 14 },
   divider: { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
   icon: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 10, height: 34, justifyContent: "center", width: 34 },

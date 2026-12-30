@@ -1,8 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
+import { Stack } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
@@ -10,12 +10,13 @@ import { leaveRecipeScreen } from "@/navigation/back";
 import AiConsentSheet from "@/components/AiConsentSheet";
 import CreateRecipeScreen from "@/components/CreateRecipeScreen";
 import SegmentedControl from "@/components/SegmentedControl";
-import { Banner, FormButton, FormSection, SheetHeader, formStyles, placeholderColor } from "@/components/ui/form";
+import { Banner, FormButton, FormSection, formStyles, placeholderColor, FormInput } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { clearRecipeImportWork, getRecipeImportWork, isRecipeImportResponse, setRecipeImportWork, type RecipeEditorDraft, type RecipeImportResponse } from "@/recipes/import";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
 import { colors } from "@/theme/colors";
-import { sansFont } from "@/theme/typography";
+import { sansFont, serifFont } from "@/theme/typography";
 
 const IMPORT_TIMEOUT_MS = 100_000;
 type ImportMode = "text" | "url" | "photo";
@@ -148,8 +149,9 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
   const hasWork = Boolean(sourceText || sourceUrl || photo || draft);
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
-      <SheetHeader title="Import recipe"
+    <View style={styles.screen}>
+      <Stack.Screen options={{ statusBarStyle: "light" }} />
+      <SheetHeader isFullScreen tone="recipes" title="Import recipe"
         left={{ label: "Cancel", accessibilityLabel: "Close import recipe", disabled: busy, onPress: () => leaveRecipeScreen() }}
         right={{ label: "Import", accessibilityLabel: "Import and review", busy, disabled: !sourceReady, onPress: () => void importSource() }} />
       <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
@@ -161,16 +163,16 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
           <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={14} tintColor={colors.primary} weight="semibold" />
         </Pressable> : null}
         <Text style={styles.intro}>Paste text, share a recipe link or public YouTube Short, or snap a photo. You can check everything before it’s saved.</Text>
-        <SegmentedControl options={[{ value: "text", label: "Text" }, { value: "url", label: "Link" }, { value: "photo", label: "Photo" }]}
+        <SegmentedControl tone="recipes" options={[{ value: "text", label: "Text" }, { value: "url", label: "Link" }, { value: "photo", label: "Photo" }]}
           value={mode} onChange={(option) => { if (!busy) { setMode(option); setError(null); } }} />
         {mode === "text" ? <FormSection>
           <TextInput accessibilityLabel="Recipe text to import" editable={!busy} maxLength={20_000} multiline
             onChangeText={setSourceText} placeholder="Paste ingredients and instructions" placeholderTextColor={placeholderColor}
             style={styles.textSource} textAlignVertical="top" value={sourceText} />
         </FormSection> : mode === "url" ? <FormSection hint="Works with most recipe sites and public YouTube Shorts.">
-          <TextInput accessibilityLabel="Recipe URL to import" autoCapitalize="none" autoCorrect={false}
+          <FormInput accessibilityLabel="Recipe URL to import" autoCapitalize="none" autoCorrect={false}
             editable={!busy} keyboardType="url" maxLength={2048} onChangeText={setSourceUrl}
-            placeholder="https://" placeholderTextColor={placeholderColor} style={formStyles.input} value={sourceUrl} />
+            placeholder="https://" value={sourceUrl} />
         </FormSection> : <FormSection hint="Use a clear photo of the ingredients and steps. A smaller copy is sent for reading.">
           {photo ? <View style={styles.photoPreview}>
             <Image accessibilityLabel="Selected recipe photo" source={{ uri: photo.uri }} style={styles.photo} />
@@ -189,7 +191,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
         </Pressable> : null}
       </ScrollView>
       {askingConsent ? <AiConsentSheet onAllow={allowAndImport} onClose={() => setAskingConsent(false)} /> : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -197,9 +199,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { gap: 16, padding: 16, paddingBottom: 48 },
   intro: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21 },
-  resume: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 14, flexDirection: "row", gap: 12, padding: 14 },
+  resume: { alignItems: "center", backgroundColor: colors.mustardSoft, borderRadius: 20, flexDirection: "row", gap: 12, padding: 14 },
   resumeText: { flex: 1, gap: 2 },
-  resumeTitle: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
+  resumeTitle: { color: colors.text, fontFamily: serifFont, fontSize: 16, fontWeight: "700" },
   resumeBody: { color: colors.text, fontFamily: sansFont, fontSize: 14 },
   textSource: { color: colors.text, fontFamily: sansFont, fontSize: 16, lineHeight: 22, minHeight: 240 },
   photoPreview: { alignItems: "center", gap: 8 },

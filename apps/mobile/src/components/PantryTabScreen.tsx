@@ -21,10 +21,10 @@ export default function PantryTabScreen({ session }: { session: Session }) {
   }, [add]));
 
   function openAddMenu() {
-    showActionMenu("Add to your pantry", [
-      { label: "Add an item", onPress: () => setFormRequest({ kind: "add", at: Date.now() }) },
-      { label: "Import from a photo", onPress: () => setFormRequest({ kind: "import", at: Date.now() }) },
-    ]);
+    showActionMenu({ tone: "pantry", title: "Add to your pantry", options: [
+      { label: "Add an item", icon: { ios: "square.and.pencil", android: "edit_note", web: "edit_note" }, onPress: () => setFormRequest({ kind: "add", at: Date.now() }) },
+      { label: "Import from a photo", icon: { ios: "camera", android: "photo_camera", web: "photo_camera" }, onPress: () => setFormRequest({ kind: "import", at: Date.now() }) },
+    ] });
   }
 
   return <View style={styles.screen}>

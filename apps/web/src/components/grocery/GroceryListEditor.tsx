@@ -106,7 +106,8 @@ export default function GroceryListEditor({
     <>
       {isLoading ? <p className="pantry-loading" role="status">Loading grocery list...</p> : null}
       <div className={isLoading ? "hidden" : "grid gap-5 sm:gap-7 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start"}>
-        <div className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:flex-col lg:gap-5 lg:space-y-0">
+        {/* A window too short for both cards lets them scroll with the page, so neither is cut off. */}
+        <div className="min-w-0 space-y-3 lg:flex lg:flex-col lg:gap-5 lg:space-y-0 lg:[@media(min-height:42rem)]:sticky lg:[@media(min-height:42rem)]:top-24 lg:[@media(min-height:42rem)]:max-h-[calc(100dvh-7rem)]">
           <GrocerySidebar
             disabled={disabled && !editor.loadFailed}
             error={actionError ?? listError}

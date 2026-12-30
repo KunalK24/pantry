@@ -3,12 +3,15 @@ import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthProvider } from "@/auth/session";
+import { ActionMenuHost } from "@/components/actionMenu";
+import ReminderSync from "@/components/reminders/ReminderSync";
 import { colors } from "@/theme/colors";
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
     <AuthProvider>
+      <ReminderSync />
       <Stack screenOptions={{ headerShown: false, statusBarStyle: "dark", contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="account" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         <Stack.Screen name="guide" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
@@ -21,6 +24,7 @@ export default function RootLayout() {
         <Stack.Screen name="recipes/new" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         <Stack.Screen name="recipes/import" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
       </Stack>
+      <ActionMenuHost />
     </AuthProvider>
     </GestureHandlerRootView>
   );

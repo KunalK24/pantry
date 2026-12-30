@@ -1,4 +1,5 @@
 import { isPantryItem, type PantryItem } from "@pantry/shared/pantry";
+import { estimateUseBy } from "@pantry/shared/shelf-life";
 import * as ImagePicker from "expo-image-picker";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useRef, useState } from "react";
@@ -6,12 +7,14 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View 
 
 import { ApiError, postJson } from "@/api/client";
 import AiConsentSheet from "@/components/AiConsentSheet";
-import { Banner, FormButton, FormSection, formStyles, IconButton, placeholderColor } from "@/components/ui/form";
+import ExpirationDateField from "@/components/ExpirationDateField";
+import { Banner, FormButton, FormSection, formStyles, IconButton, placeholderColor, FormInput } from "@/components/ui/form";
 import OptionPicker from "@/components/ui/OptionPicker";
 import { prepareImportPhoto, type PreparedPhoto } from "@/images/photo";
 import { isPantryExtractionResponse, type PantrySuggestion } from "@/pantry/extraction";
 import { commonPantryUnits } from "@/pantry/item";
 import { hasAiConsent, setAiConsent } from "@/privacy/ai-consent";
+import { localDateKey } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
@@ -24,9 +27,15 @@ type DraftRow = {
   unit: string;
   originalUnit: string;
   details: Pick<PantrySuggestion, "brand" | "modifiers" | "packageQuantity" | "packageUnit">;
+  /** Null until someone picks or clears a date, so the estimate is used. */
+  expiresOn: string | null;
   selected: boolean;
   error: string | null;
 };
+
+function rowUseBy(row: DraftRow): string {
+  return row.expiresOn ?? estimateUseBy(row, localDateKey(new Date()));
+}
 
 export default function ImportPantryItemsForm({ userId, token, onCreated, onUnauthorized }: {
   userId: string;
@@ -91,7 +100,7 @@ export default function ImportPantryItemsForm({ userId, token, onCreated, onUnau
           brand: item.brand, modifiers: item.modifiers,
           packageQuantity: item.packageQuantity, packageUnit: item.packageUnit,
         },
-        selected: true, error: null,
+        expiresOn: null, selected: true, error: null,
       })));
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) { onUnauthorized(); return; }
@@ -145,6 +154,7 @@ export default function ImportPantryItemsForm({ userId, token, onCreated, onUnau
             name: row.name.trim().replace(/\s+/gu, " "),
             ...(row.quantity.trim() ? { quantity: row.quantity.trim() } : {}),
             ...(row.unit.trim() ? { unit: row.unit.trim() } : {}),
+            expiresOn: rowUseBy(row) || null,
             ...(row.name.trim() === row.originalName.trim() ? {
               brand: row.details.brand,
               modifiers: row.details.modifiers,
@@ -205,7 +215,7 @@ export default function ImportPantryItemsForm({ userId, token, onCreated, onUnau
       {extracting ? <Status text="Reading your photo. This can take up to 90 seconds, so keep Pantry open." /> : null}
     </> : <>
       <Text style={styles.intro}>
-        {rows.length ? "Untick anything you don’t want, and fix names or amounts before adding." : "Nothing left to add. Choose another photo or close."}
+        {rows.length ? "Untick anything you don’t want, and fix names, amounts or dates before adding." : "Nothing left to add. Choose another photo or close."}
       </Text>
       {rows.length ? <FormSection title={`Found ${rows.length} ${rows.length === 1 ? "item" : "items"}`}>
         {rows.map((row, index) => <View key={row.id} style={[styles.row, index > 0 && styles.rowDivider, !row.selected && styles.unselected]}>
@@ -220,13 +230,17 @@ export default function ImportPantryItemsForm({ userId, token, onCreated, onUnau
               onPress={() => setRows((current) => current?.filter((item) => item.id !== row.id) ?? null)} />
           </View>
           <View style={[formStyles.row, styles.amounts]}>
-            <TextInput accessibilityLabel={`Suggestion ${index + 1} quantity`} editable={!busy} maxLength={100} keyboardType="decimal-pad"
-              placeholderTextColor={placeholderColor} onChangeText={(quantity) => updateRow(row.id, { quantity })} placeholder="Qty"
-              style={[formStyles.input, styles.quantity]} value={row.quantity} />
+            <FormInput accessibilityLabel={`Suggestion ${index + 1} quantity`} editable={!busy} maxLength={100} keyboardType="decimal-pad" onChangeText={(quantity) => updateRow(row.id, { quantity })} placeholder="Qty"
+              style={styles.quantity} value={row.quantity} />
             <View style={formStyles.grow}>
               <OptionPicker label={`Suggestion ${index + 1} unit`} title="Unit" value={row.unit} options={commonPantryUnits} disabled={busy}
                 placeholder="No unit" noneLabel="No unit" allowCustom autoCapitalize="none" customPlaceholder="e.g. sprigs" onChange={(unit) => updateRow(row.id, { unit })} />
             </View>
+          </View>
+          <View style={styles.expiry}>
+            <Text style={formStyles.hint}>Use by</Text>
+            <ExpirationDateField value={rowUseBy(row)} isEstimate={row.expiresOn === null} disabled={busy}
+              onChange={(expiresOn) => updateRow(row.id, { expiresOn })} />
           </View>
           {row.error ? <Text accessibilityRole="alert" style={styles.rowError}>{row.error}</Text> : null}
         </View>)}
@@ -251,7 +265,7 @@ export default function ImportPantryItemsForm({ userId, token, onCreated, onUnau
 function SourceButton({ icon, label, disabled, onPress }: { icon: SymbolViewProps["name"]; label: string; disabled: boolean; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.source, disabled && styles.dimmed, pressed && styles.pressed]}>
-    <View style={styles.sourceIcon}><SymbolView name={icon} size={22} tintColor={colors.primary} /></View>
+    <View style={styles.sourceIcon}><SymbolView name={icon} size={22} tintColor={colors.warning} /></View>
     <Text style={styles.sourceText}>{label}</Text>
   </Pressable>;
 }
@@ -267,10 +281,10 @@ const styles = StyleSheet.create({
   form: { gap: 16 },
   intro: { color: colors.textMuted, fontFamily: sansFont, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 },
   sources: { flexDirection: "row", gap: 12 },
-  source: { alignItems: "center", backgroundColor: colors.surface, borderRadius: 16, flex: 1, gap: 10, paddingVertical: 22 },
-  sourceIcon: { alignItems: "center", backgroundColor: colors.primarySoft, borderRadius: 24, height: 48, justifyContent: "center", width: 48 },
+  source: { alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, flex: 1, gap: 10, paddingVertical: 22 },
+  sourceIcon: { alignItems: "center", backgroundColor: colors.mustardSoft, borderRadius: 24, height: 48, justifyContent: "center", width: 48 },
   sourceText: { color: colors.text, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
-  previewCard: { backgroundColor: colors.surface, borderRadius: 16, overflow: "hidden" },
+  previewCard: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, borderWidth: 1, overflow: "hidden" },
   photo: { aspectRatio: 4 / 3, backgroundColor: colors.surfaceMuted, width: "100%" },
   previewFooter: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", padding: 12 },
   link: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },
@@ -280,11 +294,12 @@ const styles = StyleSheet.create({
   unselected: { opacity: 0.55 },
   rowTop: { alignItems: "center", flexDirection: "row", gap: 10 },
   check: {
-    alignItems: "center", borderColor: colors.border, borderRadius: 6, borderWidth: 1.5, height: 22, justifyContent: "center", width: 22,
+    alignItems: "center", borderColor: "#b9c7b6", borderRadius: 7, borderWidth: 1.5, height: 22, justifyContent: "center", width: 22,
   },
   checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   name: { color: colors.text, flex: 1, fontFamily: serifFont, fontSize: 18, fontWeight: "600", minHeight: 36, paddingVertical: 4 },
   amounts: { paddingLeft: 32 },
+  expiry: { gap: 6, paddingLeft: 32 },
   quantity: { minWidth: 76, textAlign: "center" },
   rowError: { color: colors.danger, fontFamily: sansFont, fontSize: 13, lineHeight: 18, paddingLeft: 32 },
   footer: { gap: 10 },

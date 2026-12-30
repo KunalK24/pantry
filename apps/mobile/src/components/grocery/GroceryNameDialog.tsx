@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, View } from "react-native";
 
 import { styles } from "@/components/grocery/styles";
+import { Banner, FormButton, FormInput, formStyles } from "@/components/ui/form";
+import { sheetStyles, SheetTop } from "@/components/ui/sheet";
 
 type NameFormProps = {
   /** The current name when renaming. */
@@ -25,18 +27,16 @@ function NameForm({ currentName, busy, onSubmit, onClose }: NameFormProps) {
   }
 
   return <View accessibilityViewIsModal style={styles.nameDialog}>
-    <Text style={styles.nameDialogTitle}>{isRenaming ? "Rename list" : "Create a list"}</Text>
-    <Text style={styles.muted}>{isRenaming ? "Give this grocery list a new name." : "Name this list for a trip, meal plan, or the week ahead."}</Text>
-    <TextInput accessibilityLabel="Grocery list name" autoFocus editable={!busy} maxLength={100}
-      onChangeText={(next) => { setValue(next); setError(null); }} placeholder="List name" style={styles.input} value={value} />
-    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    <View style={styles.nameDialogActions}>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} style={styles.textButton}>
-        <Text style={styles.secondaryText}>Cancel</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={styles.modalAction}>
-        <Text style={styles.actionText}>{busy ? "Saving…" : isRenaming ? "Save name" : "Create list"}</Text>
-      </Pressable>
+    <SheetTop tone="groceries" title={isRenaming ? "Rename list" : "Create a list"}
+      subtitle={isRenaming ? undefined : "Name it for a trip, a meal plan or the week ahead."} />
+    <View style={styles.nameDialogBody}>
+      <FormInput accessibilityLabel="Grocery list name" autoFocus editable={!busy} maxLength={100}
+        onChangeText={(next) => { setValue(next); setError(null); }} onSubmitEditing={() => void submit()} placeholder="List name" returnKeyType="done" value={value} />
+      {error ? <Banner>{error}</Banner> : null}
+      <View style={formStyles.row}>
+        <View style={formStyles.grow}><FormButton label="Cancel" variant="secondary" disabled={busy} onPress={onClose} /></View>
+        <View style={formStyles.grow}><FormButton label={isRenaming ? "Save name" : "Create list"} busy={busy} onPress={() => void submit()} /></View>
+      </View>
     </View>
   </View>;
 }
@@ -44,7 +44,7 @@ function NameForm({ currentName, busy, onSubmit, onClose }: NameFormProps) {
 export default function GroceryNameDialog({ visible, ...form }: NameFormProps & { visible: boolean }) {
   return <Modal visible={visible} animationType="fade" transparent onRequestClose={() => { if (!form.busy) form.onClose(); }}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
-      <View style={styles.nameModalBackdrop}>
+      <View style={[styles.nameModalBackdrop, sheetStyles.backdrop]}>
         {visible ? <NameForm {...form} /> : null}
       </View>
     </KeyboardAvoidingView>

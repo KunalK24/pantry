@@ -1,18 +1,19 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { colors } from "@/theme/colors";
+import { colors, toneAccents, type ShelfTone } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
-/** A compact two-or-more option switch, like the iOS segmented control. */
-export default function SegmentedControl<T extends string>({ options, value, onChange }: {
-  options: { value: T; label: string }[]; value: T; onChange: (value: T) => void;
+/** A compact two-or-more option switch, like the iOS segmented control. With a `tone`, the choice is filled with that section's colour. */
+export default function SegmentedControl<T extends string>({ options, value, onChange, tone }: {
+  options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; tone?: ShelfTone;
 }) {
-  return <View accessibilityRole="tablist" style={styles.track}>
+  const accent = tone && toneAccents[tone];
+  return <View accessibilityRole="tablist" style={[styles.track, accent && { backgroundColor: accent.soft }]}>
     {options.map((option) => {
       const selected = option.value === value;
       return <Pressable key={option.value} accessibilityRole="tab" accessibilityState={{ selected }}
-        onPress={() => { if (!selected) onChange(option.value); }} style={[styles.segment, selected && styles.selected]}>
-        <Text style={[styles.label, selected && styles.selectedLabel]}>{option.label}</Text>
+        onPress={() => { if (!selected) onChange(option.value); }} style={[styles.segment, selected && styles.selected, selected && accent && { backgroundColor: accent.fill }]}>
+        <Text style={[styles.label, accent && { color: accent.ink }, selected && styles.selectedLabel, selected && accent && { color: accent.onFill }]}>{option.label}</Text>
       </Pressable>;
     })}
   </View>;

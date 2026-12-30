@@ -4,7 +4,8 @@ import { ScrollView, StyleSheet, View } from "react-native";
 
 import { ApiError, putJson } from "@/api/client";
 import PantryItemFields, { type PantryFieldChange, type PantryFieldValues } from "@/components/PantryItemFields";
-import { Banner, SheetHeader } from "@/components/ui/form";
+import { Banner } from "@/components/ui/form";
+import { SheetHeader } from "@/components/ui/sheet";
 import { isValidPantryDate, pantryModifiers, validPantryDetails } from "@/pantry/item";
 import { colors } from "@/theme/colors";
 
@@ -126,7 +127,7 @@ export default function EditPantryItemForm({
 
   return (
     <View style={styles.screen}>
-      <SheetHeader title="Edit item"
+      <SheetHeader tone="pantry" title="Edit item"
         left={{ label: "Cancel", accessibilityLabel: "Cancel editing", disabled: submitting, onPress: onCancel }}
         right={{ label: "Save", accessibilityLabel: "Save changes", busy: submitting, onPress: () => void save() }} />
       {error ? <View style={styles.banner}><Banner>{error}</Banner></View> : null}
@@ -139,6 +140,6 @@ export default function EditPantryItemForm({
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  banner: { paddingBottom: 8, paddingHorizontal: 16 },
+  banner: { paddingHorizontal: 16, paddingTop: 16 },
   content: { gap: 20, padding: 16, paddingBottom: 48 },
 });

@@ -55,7 +55,7 @@ function homeHeight(name: FoodArtName) {
 }
 
 export function Plank({ slim = false }: { slim?: boolean }) {
-  return <div aria-hidden="true" className={`relative border-[#a9643a] bg-[#d18d55] ${slim ? "h-2.5 border-b-4" : "h-4 border-b-[6px] sm:h-5"}`} />;
+  return <div aria-hidden="true" className={`relative shrink-0 border-[#a9643a] bg-[#d18d55] ${slim ? "h-2.5 border-b-4" : "h-4 border-b-[6px] sm:h-5"}`} />;
 }
 
 export type ShelfTone = "home" | "recipes" | "pantry" | "planner" | "groceries" | "account";
