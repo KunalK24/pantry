@@ -39,12 +39,13 @@ export class PantryItemNotFoundError extends Error {
   }
 }
 
-function pantryItemData(input: PantryItemInput) {
+/** The stored form of an item someone entered or approved. */
+export function pantryItemData(input: PantryItemInput) {
   const parsed = parseIngredientDetails(input.name, input);
   return {
     name: titleCaseIngredientName(input.name),
     normalizedName: parsed.normalizedName,
-    quantity: formatIngredientQuantity(parsed.quantity),
+    quantity: formatIngredientQuantity(parsed.quantity, parsed.unit),
     unit: parsed.unit,
     brand: parsed.brand,
     modifiers: parsed.modifiers,
@@ -77,7 +78,7 @@ function serializePantryItem(item: PantryItemRecord) {
   return {
     ...item,
     name: titleCaseIngredientName(item.name),
-    quantity: formatIngredientQuantity(item.quantity),
+    quantity: formatIngredientQuantity(item.quantity, item.unit),
     expiresOn: item.expiresOn?.toISOString().slice(0, 10) ?? null,
   };
 }

@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           <li><strong>Your account:</strong> your name, your email address and a scrambled (hashed) form of your password. We can’t read the password itself.</li>
           <li><strong>Your profile photo:</strong> only if you add one. We keep a small copy without hidden details such as where it was taken. You can change or remove it in Account.</li>
           <li><strong>What you save:</strong> recipes and their photos, pantry items, staples you always have, meal plans, grocery lists and the meals you mark as cooked.</li>
-          <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. We keep a recipe link with the recipe, so its source can be credited. For links, we may keep the imported result for a short time so that its picture can be saved.</li>
+          <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. From a receipt, we keep only the items you save. We keep a recipe link with the recipe, so its source can be credited. For links, we may keep the imported result for a short time so that its picture can be saved.</li>
           <li><strong>Friends:</strong> if you use it, who your friends are, which recipes you share, the invites you send, anyone you block and any reports you make.</li>
           <li><strong>Access requests:</strong> if you ask to test Pantry, your name, email address and what you tell us.</li>
           <li><strong>Subscriptions:</strong> if you subscribe, whether your subscription is active and when it ends. Apple takes the payment, so we never see your card.</li>
@@ -48,11 +48,12 @@ export default function PrivacyPage() {
       <LegalSection title="AI imports">
         <p>Imports use Google Gemini, an AI service run by Google, to turn what you share into a recipe or a list of food:</p>
         <ul>
-          <li><strong>Recipe text and photos</strong>, and <strong>photos of your food</strong>, are sent to Google.</li>
+          <li><strong>Recipe text and photos</strong>, <strong>photos of your food</strong> and <strong>photos of your receipts</strong> are sent to Google.</li>
           <li><strong>YouTube links</strong> are sent to Google, which reviews the public video.</li>
           <li><strong>Other recipe links</strong> are opened by Pantry. If we can’t read the recipe directly, the link goes to Firecrawl, a service that reads web pages, and the page’s contents go to Google.</li>
         </ul>
-        <p>We don’t send your email address or account details with an import. Please avoid photos that show people or private information.</p>
+        <p>We don’t send your email address or account details with an import. Please avoid photos that show people or private information, and cover card numbers, names and addresses on a receipt.</p>
+        <p>When you correct a line on a receipt, we remember the store, the line’s wording and what you chose, such as its name, size or where you keep it, so the next receipt is read better for you. Only you can use these, and they’re deleted with your account.</p>
         <p>Google doesn’t use these imports to improve its products. It may keep them for a limited time to detect abuse, under the <LegalLink href="https://ai.google.dev/gemini-api/terms">Gemini API terms</LegalLink>.</p>
         <p>The iPhone app asks for your permission before the first import, and you can withdraw it in Account. Everything else in Pantry works without AI imports.</p>
       </LegalSection>

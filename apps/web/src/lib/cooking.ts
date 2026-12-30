@@ -159,7 +159,7 @@ export function calculateCookingPreview(
     items: [...affectedLots].map(({ item, count, isUsed }) => ({
       pantryItemId: item.id,
       name: item.name,
-      quantity: formatIngredientQuantity(item.quantity),
+      quantity: formatIngredientQuantity(item.quantity, item.unit),
       unit: item.unit,
       expiresOn: item.expiresOn,
       remaining: isUsed && count ? formatRemaining(count, item) : null,

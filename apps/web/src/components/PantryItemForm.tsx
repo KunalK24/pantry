@@ -34,7 +34,7 @@ export const PANTRY_LOCATIONS = [
 ] as const;
 
 /** Units the pantry matcher understands. People can also type their own. */
-const PANTRY_UNITS = [
+export const PANTRY_UNITS = [
   "g", "kg", "oz", "lb", "ml", "l", "fl oz", "cup", "tbsp", "tsp",
   "piece", "can", "jar", "bottle", "box", "bag", "carton", "package", "bunch", "clove", "slice",
 ] as const;

@@ -3,8 +3,10 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { isYoutubeHost } from "@/lib/youtube-video-url";
 import type { PantryExtractionInput } from "@/schemas/pantry-item";
+import type { ReceiptScanInput } from "@/schemas/receipt";
 import type { RecipeInputRequest } from "@/schemas/recipe";
 import { extractPantryItems, PantryImportError } from "@/services/pantry-extraction-service";
+import { readReceipt } from "@/services/receipt-scan-service";
 import { importRecipe, RecipeImportError } from "@/services/recipe-import-service";
 
 const IMPORT_DEADLINE_MS = 90_000;
@@ -63,7 +65,7 @@ function importFailureCode(error: unknown, requestSignal?: AbortSignal) {
 
 /** Records how each import ended. The error still reaches the route, which logs unexpected ones in full. */
 async function withOutcomeLog<T>(
-  fields: { feature: "recipe" | "pantry"; sourceType: string },
+  fields: { feature: "recipe" | "pantry" | "receipt"; sourceType: string },
   requestSignal: AbortSignal | undefined,
   run: () => Promise<T>,
 ): Promise<T> {
@@ -142,4 +144,13 @@ export async function extractPantrySynchronously(
     }
     return { items };
   }, requestSignal));
+}
+
+export async function readReceiptSynchronously(
+  userId: string,
+  input: ReceiptScanInput,
+  requestSignal?: AbortSignal,
+) {
+  return withOutcomeLog({ feature: "receipt", sourceType: "image" }, requestSignal, () =>
+    withinDeadline((signal) => readReceipt(userId, input, { signal }), requestSignal));
 }

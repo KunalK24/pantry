@@ -473,7 +473,19 @@ export function compare(left: Rational, right: Rational): number {
   return 0;
 }
 
+/** Kitchen amounts read best as fractions, such as 1 1/2. Others read best as decimals, such as 1.85 instead of 1 17/20. */
+function readsAsDecimal(denominator: bigint): boolean {
+  const isExactDecimal = BigInt(1000) % denominator === ZERO;
+  return isExactDecimal ? BigInt(8) % denominator !== ZERO : denominator > BigInt(100);
+}
+
 export function formatExactQuantity(value: Rational): string {
+  if (readsAsDecimal(value.denominator)) {
+    const decimal = Number((Number(value.numerator) / Number(value.denominator)).toFixed(3));
+    if (decimal !== 0) {
+      return String(decimal);
+    }
+  }
   const whole = value.numerator / value.denominator;
   const remainder = value.numerator % value.denominator;
 
@@ -497,8 +509,13 @@ export function formatQuantity(value: Rational): string {
   return formatExactQuantity(value);
 }
 
-export function formatIngredientQuantity(value: string | null): string | null {
-  const amount = parseQuantity(value);
+function isWeight(unit: string | null | undefined): boolean {
+  return measurementUnits.get(normalizeUnit(unit ?? ""))?.dimension === "g";
+}
+
+/** With a weight's unit, a weighed amount stays as it was, so 1.67 lb is not taken for a rounded 1 2/3. */
+export function formatIngredientQuantity(value: string | null, unit?: string | null): string | null {
+  const amount = isWeight(unit) ? parseExactQuantity(value) : parseQuantity(value);
   return amount ? formatExactQuantity(amount) : value;
 }
 
@@ -514,6 +531,9 @@ export function combineCompatibleIngredientQuantities(
   if (!current || !purchased || current.quantity.numerator <= ZERO ||
     purchased.quantity.numerator <= ZERO || current.normalizedUnit !== purchased.normalizedUnit) {
     return null;
+  }
+  if (isWeight(currentUnit) && normalizeUnit(currentUnit) === normalizeUnit(purchasedUnit)) {
+    return formatExactQuantity(add(parseExactQuantity(currentQuantity)!, parseExactQuantity(purchasedQuantity)!));
   }
   return formatExactQuantity(divide(add(current.quantity, purchased.quantity), current.displayFactor));
 }

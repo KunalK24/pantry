@@ -1,3 +1,4 @@
+import { receiptText } from "@pantry/shared/receipt";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -23,6 +24,7 @@ export default function PantryTabScreen({ session }: { session: Session }) {
   function openAddMenu() {
     showActionMenu({ tone: "pantry", title: "Add to your pantry", options: [
       { label: "Add an item", icon: { ios: "square.and.pencil", android: "edit_note", web: "edit_note" }, onPress: () => setFormRequest({ kind: "add", at: Date.now() }) },
+      { label: receiptText.title, icon: { ios: "doc.text.viewfinder", android: "document_scanner", web: "document_scanner" }, onPress: () => setFormRequest({ kind: "receipt", at: Date.now() }) },
       { label: "Import from a photo", icon: { ios: "camera", android: "photo_camera", web: "photo_camera" }, onPress: () => setFormRequest({ kind: "import", at: Date.now() }) },
     ] });
   }

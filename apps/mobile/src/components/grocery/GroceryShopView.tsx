@@ -3,6 +3,7 @@ import { shelfArt } from "@pantry/shared/food-art";
 import {
   groceryAmountText, groceryNeedText, groceryRecipeAmount, isManualGroceryItem, shouldCheckAtHome, type GroceryItem, type GroceryList, type GroceryPreview,
 } from "@pantry/shared/grocery";
+import { receiptText } from "@pantry/shared/receipt";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -31,7 +32,7 @@ const emptyChoices: { source: AddSource; label: string; icon: SymbolViewProps["n
 
 /** The checklist: items to buy grouped by store section, then the cart, then finishing the trip. */
 export default function GroceryShopView({
-  list, preview, previewFailed, isOffline, disabled, togglesDisabled, notice, onToggle, onEdit, onRemove, onAdd, onTransfer, onStartNewTrip,
+  list, preview, previewFailed, isOffline, disabled, togglesDisabled, notice, onToggle, onEdit, onRemove, onAdd, onTransfer, onScanReceipt, onStartNewTrip,
 }: {
   list: GroceryList;
   preview: GroceryPreview | null;
@@ -46,6 +47,7 @@ export default function GroceryShopView({
   onRemove: (item: GroceryItem) => Promise<boolean>;
   onAdd: (source: AddSource) => void;
   onTransfer: () => void;
+  onScanReceipt: () => void;
   onStartNewTrip: () => void;
 }) {
   const [showCart, setShowCart] = useState(false);
@@ -90,6 +92,9 @@ export default function GroceryShopView({
     </EmptyShelf>;
   }
 
+  const scanButton = <Pressable accessibilityRole="button" disabled={disabled} onPress={onScanReceipt} style={[styles.secondary, styles.action, disabled && styles.dimmed]}>
+    <Text style={styles.secondaryText}>{receiptText.action}</Text>
+  </Pressable>;
   const percent = Math.round(inCart.length / items.length * 100);
   return <View style={styles.wrap}>
     <View style={styles.progress} accessible accessibilityLabel={`${inCart.length} of ${items.length} items in your cart`}>
@@ -119,6 +124,7 @@ export default function GroceryShopView({
       {transferable.length ? <Pressable accessibilityRole="button" disabled={disabled} onPress={onTransfer} style={[styles.primary, disabled && styles.dimmed]}>
         <Text style={styles.primaryText}>Add to pantry</Text>
       </Pressable> : null}
+      {scanButton}
       <Pressable accessibilityRole="button" disabled={disabled} onPress={onStartNewTrip} style={[styles.secondary, disabled && styles.dimmed]}>
         <Text style={styles.secondaryText}>Start new trip</Text>
       </Pressable>
@@ -131,16 +137,21 @@ export default function GroceryShopView({
         {isComplete ? null : <Text style={styles.toggleText}>{showCart ? "Hide" : "Show"}</Text>}
       </Pressable>
       {/* A finished list offers this in the card above. */}
-      {!isComplete && transferable.length ? <Pressable accessibilityRole="button" disabled={disabled} onPress={onTransfer} style={[styles.secondary, disabled && styles.dimmed]}>
-        <Text style={styles.secondaryText}>Add to pantry</Text>
-      </Pressable> : null}
+      {!isComplete ? <View style={styles.actions}>
+        {transferable.length ? <Pressable accessibilityRole="button" disabled={disabled} onPress={onTransfer} style={[styles.secondary, styles.action, disabled && styles.dimmed]}>
+          <Text style={styles.secondaryText}>Add to pantry</Text>
+        </Pressable> : null}
+        {scanButton}
+      </View> : null}
       {showCart || isComplete ? <View style={styles.card}>{inCart.map(renderRow)}</View> : null}
-    </View> : null}
+    </View> : <View style={styles.actions}>{scanButton}</View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: 18 },
+  actions: { flexDirection: "row", gap: 10 },
+  action: { flexGrow: 1 },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   notice: { color: colors.primary, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },
   warning: { color: colors.warning, fontFamily: sansFont, fontSize: 14, lineHeight: 20 },

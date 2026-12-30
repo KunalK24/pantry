@@ -314,6 +314,19 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
     } finally { setLoadingDetail(false); }
   }
 
+  /** Shows the saved list again after something else changed it, such as a scanned receipt. */
+  async function reloadList(): Promise<void> {
+    const current = currentListRef.current;
+    if (!current) return;
+    try {
+      const { list: latest } = await getJson(listPath(current.id), isGroceryListResponse, token, true);
+      setList(latest);
+      void refreshPreview(latest);
+    } catch (caught) {
+      handleError(caught, "Unable to refresh this grocery list.");
+    }
+  }
+
   /** Creates and opens a list. `showError` receives problems the name dialog should show. */
   function createList(name: string, showError: (message: string) => void): Promise<boolean> {
     return runChange(async () => {
@@ -411,7 +424,7 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
     pendingSourceKey,
     recentlyAddedKeys,
     isOfflineWithTicks: checksOffline && pendingChecks.size > 0,
-    toggleItem, openList, createList, renameList, saveItems, changeSources,
+    toggleItem, openList, reloadList, createList, renameList, saveItems, changeSources,
     refreshPreview: () => { if (currentListRef.current) void refreshPreview(currentListRef.current); },
     // For the undo and transfer hooks, which save through other endpoints.
     runChange, settleChecks, handleError, recoverConflict,

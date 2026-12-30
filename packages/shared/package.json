@@ -14,6 +14,7 @@
     "./pantry": "./src/pantry.ts",
     "./photo-amounts": "./src/photo-amounts.ts",
     "./qr": "./src/qr.ts",
+    "./receipt": "./src/receipt.ts",
     "./recipe": "./src/recipe.ts",
     "./shelf-life": "./src/shelf-life.ts",
     "./staples": "./src/staples.ts"

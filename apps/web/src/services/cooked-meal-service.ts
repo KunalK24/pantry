@@ -111,7 +111,7 @@ async function applyPantryChanges(
   for (const item of items) {
     const pantryItem = pantryItemById.get(item.pantryItemId);
     if (!pantryItem || pantryItem.unit !== item.expectedUnit ||
-      formatIngredientQuantity(pantryItem.quantity) !== formatIngredientQuantity(item.expectedQuantity)) {
+      formatIngredientQuantity(pantryItem.quantity, pantryItem.unit) !== formatIngredientQuantity(item.expectedQuantity, pantryItem.unit)) {
       throw new CookedMealPantryChangedError();
     }
     const remaining = { quantity: item.quantity, unit: item.unit || null };
@@ -123,7 +123,7 @@ async function applyPantryChanges(
 
     const isUsedUp = isZeroQuantity(remaining.quantity);
     const after = isUsedUp ? null : {
-      quantity: formatIngredientQuantity(remaining.quantity) ?? remaining.quantity,
+      quantity: formatIngredientQuantity(remaining.quantity, remaining.unit) ?? remaining.quantity,
       unit: remaining.unit,
     };
     if (after) {

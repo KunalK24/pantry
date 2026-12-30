@@ -11,6 +11,7 @@ import AddPantryItemForm from "@/components/AddPantryItemForm";
 import EditPantryItemForm from "@/components/EditPantryItemForm";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import ImportPantryItemsForm from "@/components/ImportPantryItemsForm";
+import ReceiptScanSheet from "@/components/ReceiptScanSheet";
 import { SheetHeader } from "@/components/ui/sheet";
 import SwipeRow from "@/components/ui/SwipeRow";
 import { EmptyShelf, FoodIcon, FoodRow, Plank } from "@/components/Shelf";
@@ -33,7 +34,7 @@ function expirationLabel(expiresOn: string) {
 /** Asks the stock list to open its add or photo-import form. `at` makes a repeated request distinct. */
 type ExpiryFilter = "all" | "soon" | "expired";
 
-export type StockFormRequest = { kind: "add" | "import"; at: number };
+export type StockFormRequest = { kind: "add" | "import" | "receipt"; at: number };
 
 export default function PantryScreen({ session, formRequest }: { session: Session; formRequest: StockFormRequest | null }) {
   const { clearSession } = useAuth();
@@ -45,6 +46,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
   const [draftFilters, setDraftFilters] = useState<{ location: string | null; expiry: ExpiryFilter } | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showImportForm, setShowImportForm] = useState(false);
+  const [showReceiptScan, setShowReceiptScan] = useState(false);
   const [editingItem, setEditingItem] = useState<PantryItem | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
     setEditingItem(null);
     setShowAddForm(formRequest.kind === "add");
     setShowImportForm(formRequest.kind === "import");
+    setShowReceiptScan(formRequest.kind === "receipt");
   }
 
   const today = new Date();
@@ -73,7 +76,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
   const counts = list.latest?.counts;
 
   function openEdit(item: PantryItem) {
-    if (loading || editingItem || deletingId || showAddForm || showImportForm) return;
+    if (loading || editingItem || deletingId || showAddForm || showImportForm || showReceiptScan) return;
     setActionError(null);
     setNotice(null);
     setEditSubmitting(false);
@@ -115,7 +118,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
   }
 
   function confirmDelete(item: PantryItem) {
-    if (loading || editingItem || deletingId || showAddForm || showImportForm) return;
+    if (loading || editingItem || deletingId || showAddForm || showImportForm || showReceiptScan) return;
     Alert.alert("Delete pantry item?", `Delete ${item.name} from your pantry?`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => { void deleteItem(item); } },
@@ -137,7 +140,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
     if (sections.at(-1)?.title !== title) sections.push({ title, data: [] });
     sections.at(-1)?.data.push(item);
   }
-  const itemBusy = loading || showAddForm || showImportForm || editingItem !== null || deletingId !== null;
+  const itemBusy = loading || showAddForm || showImportForm || showReceiptScan || editingItem !== null || deletingId !== null;
 
   return (
     <View style={styles.screen}>
@@ -171,7 +174,7 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
         }
         ListEmptyComponent={!loading && !error ? <EmptyShelf foods={["jar", "beans", "oil"]}
           title={counts?.total === 0 ? "Your pantry is empty" : "Nothing here"}
-          body={counts?.total === 0 ? "Tap + to add an item or snap a photo of your groceries." : "Try a different search or filter."} /> : undefined}
+          body={counts?.total === 0 ? "Tap + to scan a receipt, snap your groceries or add an item." : "Try a different search or filter."} /> : undefined}
         renderSectionHeader={({ section }) => <View style={styles.shelf}>
           <View style={styles.shelfWall}>
             <Text accessibilityRole="header" numberOfLines={2} style={styles.shelfTitle}>{section.title}</Text>
@@ -241,6 +244,8 @@ export default function PantryScreen({ session, formRequest }: { session: Sessio
           </> : null}
         </View>
       </Modal>
+      {showReceiptScan ? <ReceiptScanSheet userId={session.user.id} token={session.token} onUnauthorized={clearSession}
+        onClose={() => setShowReceiptScan(false)} onSaved={() => { void refresh(); }} /> : null}
       <Modal visible={editingItem !== null} animationType="slide" presentationStyle="pageSheet"
         onRequestClose={() => { if (!editSubmitting) setEditingItem(null); }}>
         <View style={styles.sheet}>
