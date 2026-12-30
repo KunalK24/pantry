@@ -11,6 +11,7 @@ import type { CookedMealInput, CookPreviewQuery } from "@/schemas/cooked-meal";
 import { formatWeekStart } from "@/schemas/weekly-plan";
 import { listPantryItems } from "@/services/pantry-item-service";
 import { getRecipeById, RecipeNotFoundError } from "@/services/recipe-service";
+import { getStapleNames } from "@/services/staple-service";
 import { getWeeklyPlan } from "@/services/weekly-plan-service";
 
 export class CookedMealNotFoundError extends Error {}
@@ -59,9 +60,10 @@ async function findUncookedMeal(userId: string, recipeId: string, date: string) 
 
 export async function getCookingPreview(userId: string, recipeId: string, query: CookPreviewQuery) {
   const { date } = query;
-  const [recipe, pantryItems, plannedMeal] = await Promise.all([
+  const [recipe, pantryItems, staples, plannedMeal] = await Promise.all([
     getRecipeById(userId, recipeId),
     listPantryItems(userId),
+    getStapleNames(userId),
     date ? findUncookedMeal(userId, recipeId, date) : undefined,
   ]);
   const servings = recipe.servings ? query.servings ?? plannedMeal?.plannedServings ?? recipe.servings : null;
@@ -73,7 +75,7 @@ export async function getCookingPreview(userId: string, recipeId: string, query:
     recipeId,
     servings,
     plannedMeal: date && plannedMeal ? { date, mealSlot: plannedMeal.mealSlot } : null,
-    ...calculateCookingPreview(recipe, pantryItems, multiplier),
+    ...calculateCookingPreview(recipe, pantryItems, multiplier, staples),
   };
 }
 

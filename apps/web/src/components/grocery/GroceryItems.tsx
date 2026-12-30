@@ -1,6 +1,6 @@
 import { groupByAisle } from "@pantry/shared/aisle";
 import { shelfArt } from "@pantry/shared/food-art";
-import { groceryStoreAmount, isManualGroceryItem, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
+import { isManualGroceryItem, purchasedGroceryAmount, shouldCheckAtHome, type GroceryItem } from "@pantry/shared/grocery";
 import { useState } from "react";
 
 import GroceryTransferDialog from "@/components/GroceryTransferDialog";
@@ -44,8 +44,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   const removedItems = draft.items.filter((item) => item.dismissed);
   const shown = draft.items.filter((item) => !item.dismissed);
   const remaining = shown.filter((item) => !item.checked);
-  const mayBeAtHome = (item: GroceryItem) => openStaples.get(item.lineKey) ??
-    (Boolean(item.store?.isCheck || lines.get(item.lineKey)?.pantryCheck) && (item.quantityOverride ?? item.unitOverride) === null);
+  const mayBeAtHome = (item: GroceryItem) => openStaples.get(item.lineKey) ?? shouldCheckAtHome(item, lines.get(item.lineKey));
   function holdPlace(item: GroceryItem, isOpen: boolean) {
     const isStaple = mayBeAtHome(item);
     setOpenStaples((current) => {
@@ -69,11 +68,12 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   const isComplete = items.length > 0 && purchasedCount === items.length;
 
   const transferItems = items.flatMap((item) => {
+    const line = lines.get(item.lineKey);
     const saved = savedItems.get(item.lineKey);
     return item.checked && saved?.purchaseInstanceId && saved.checked && !saved.dismissed && !saved.transferred
       ? [{
           lineKey: item.lineKey, purchaseInstanceId: saved.purchaseInstanceId, name: item.name,
-          ...purchasedGroceryAmount(item), isCheck: Boolean(groceryStoreAmount(item)?.isCheck),
+          ...purchasedGroceryAmount(item), isCheck: shouldCheckAtHome(item, line) && Boolean(item.store?.isCheck || line?.isStaple),
         }]
       : [];
   });

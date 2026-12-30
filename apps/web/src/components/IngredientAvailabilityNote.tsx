@@ -21,6 +21,9 @@ function amount(quantity: string | null, unit: string | null) {
 }
 
 export function availabilityNote(row: IngredientAvailability): string {
+  if (row.isAssumed) {
+    return "One of your staples, so assumed on hand";
+  }
   if (row.status === "unknown") {
     return "Pantry quantity or unit needs checking";
   }
@@ -35,5 +38,5 @@ export function availabilityNote(row: IngredientAvailability): string {
 }
 
 export default function IngredientAvailabilityNote({ row }: { row: IngredientAvailability }) {
-  return <span className={`text-xs font-semibold ${styles[row.status]}`}>{availabilityNote(row)}</span>;
+  return <span className={`text-xs font-semibold ${row.isAssumed ? styles.unknown : styles[row.status]}`}>{availabilityNote(row)}</span>;
 }

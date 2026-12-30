@@ -1,4 +1,4 @@
-import { isGroceryListResponse, isGroceryTransferResponse, groceryStoreAmount, purchasedGroceryAmount, type GroceryItem } from "@pantry/shared/grocery";
+import { isGroceryListResponse, isGroceryTransferResponse, purchasedGroceryAmount, shouldCheckAtHome, type GroceryItem, type GroceryPreviewLine } from "@pantry/shared/grocery";
 import { isPantryResponse, type PantryItem } from "@pantry/shared/pantry";
 import { matchPhotoAmounts, photoFillNote } from "@pantry/shared/photo-amounts";
 import { estimateUseBy } from "@pantry/shared/shelf-life";
@@ -40,8 +40,8 @@ export function transferUseBy(draft: TransferDraft, pantryItems: PantryItem[]): 
 }
 
 /** Staples were most likely at home already, and amounts such as "to taste" cannot be stored. */
-function startsSkipped(item: GroceryItem): boolean {
-  return Boolean(groceryStoreAmount(item)?.isCheck) || !/^\d[\d\s./]*$/u.test(purchasedGroceryAmount(item).quantity);
+function startsSkipped(item: GroceryItem, line: GroceryPreviewLine | undefined): boolean {
+  return (shouldCheckAtHome(item, line) && Boolean(item.store?.isCheck || line?.isStaple)) || !/^\d[\d\s./]*$/u.test(purchasedGroceryAmount(item).quantity);
 }
 
 /** The end of a shopping trip: moving purchases to the pantry, then starting again. */
@@ -79,9 +79,10 @@ export function useGroceryTransfer(groceries: GroceryListApi, { userId, token, o
       const eligible = current?.items.filter((item) => item.checked && !item.dismissed && !item.transferred && item.purchaseInstanceId) ?? [];
       if (!eligible.length) return false;
       setPantryItems((await pantryRequest).items);
+      const lines = new Map(groceries.preview?.lines.map((line) => [line.id, line]));
       setDrafts(eligible.map((item) => ({
         lineKey: item.lineKey, purchaseInstanceId: item.purchaseInstanceId!, name: item.name,
-        ...purchasedGroceryAmount(item), skipped: startsSkipped(item), location: null, expiresOn: null,
+        ...purchasedGroceryAmount(item), skipped: startsSkipped(item, lines.get(item.lineKey)), location: null, expiresOn: null,
         action: "create", pantryItemId: null,
       })));
       return true;

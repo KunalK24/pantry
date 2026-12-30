@@ -39,12 +39,16 @@ export type RecipeAvailability = {
   total: number;
   availableNames: string[];
   tentativeNames?: string[];
+  /** The available names that count only because they are staples. */
+  assumedNames?: string[];
 };
 
 export type RecipeRecommendation<TRecipe extends RecipeForGroceryList = RecipeForGroceryList> = {
   recipe: TRecipe;
   pantryCoveredNames: string[];
   tentativePantryNames?: string[];
+  /** The covered names that count only because they are staples. */
+  assumedNames?: string[];
   groceryOverlapNames: string[];
   missingNames: string[];
   total: number;
@@ -616,10 +620,23 @@ function buildPantryStock(pantryItems: PantryItemForGroceryList[]) {
 export type PantryIndex = {
   stock: PantryStock;
   itemsByName: Map<string, PantryItemForGroceryList[]>;
+  /** Normalized names of what the person always has at home. */
+  staples: ReadonlySet<string>;
 };
 
-export function indexPantry(pantryItems: PantryItemForGroceryList[]): PantryIndex {
-  return { stock: buildPantryStock(pantryItems), itemsByName: groupPantryByName(pantryItems) };
+const NO_STAPLES: ReadonlySet<string> = new Set();
+
+export function indexPantry(pantryItems: PantryItemForGroceryList[], staples = NO_STAPLES): PantryIndex {
+  return { stock: buildPantryStock(pantryItems), itemsByName: groupPantryByName(pantryItems), staples };
+}
+
+/** Whether an ingredient is a staple. "Salt and pepper" on one recipe line needs both to be. */
+export function isStapleName(normalizedName: string, staples: ReadonlySet<string>): boolean {
+  if (staples.size === 0 || staples.has(normalizedName)) {
+    return staples.has(normalizedName);
+  }
+  const parts = normalizedName.split(/\s+(?:and|&)\s+/u);
+  return parts.length > 1 && parts.every((part) => staples.has(identifyIngredient(part).normalizedName));
 }
 
 function groupPantryByName(pantryItems: PantryItemForGroceryList[]) {
@@ -749,10 +766,20 @@ function stockForRequirement(
   return stock.quantities.get(key);
 }
 
+/** What the pantry covers, then what staples do. Stock comes first, so only the rest is an assumption. */
 function requirementCoverage(
   name: string,
   requirement: RecipeRequirement,
-  { stock, itemsByName }: PantryIndex,
+  pantry: PantryIndex,
+): "exact" | "assumed" | "tentative" | "missing" {
+  const coverage = stockCoverage(name, requirement, pantry);
+  return coverage !== "exact" && isStapleName(name, pantry.staples) ? "assumed" : coverage;
+}
+
+function stockCoverage(
+  name: string,
+  requirement: RecipeRequirement,
+  { stock, itemsByName }: Pick<PantryIndex, "stock" | "itemsByName">,
 ): "exact" | "tentative" | "missing" {
   if (requirement.unresolved) {
     return "missing";
@@ -832,6 +859,7 @@ export function calculateRecipeAvailability(
   const requirements = recipeRequirementsByName(recipe);
   const availableNames: string[] = [];
   const tentativeNames: string[] = [];
+  const assumedNames: string[] = [];
 
   for (const [normalizedName, requirement] of requirements) {
     const coverage = requirementCoverage(
@@ -844,6 +872,8 @@ export function calculateRecipeAvailability(
       availableNames.push(requirement.displayName);
       if (coverage === "tentative") {
         tentativeNames.push(requirement.displayName);
+      } else if (coverage === "assumed") {
+        assumedNames.push(requirement.displayName);
       }
     }
   }
@@ -860,13 +890,14 @@ export function calculateRecipeAvailability(
     ...(tentativeNames.length > 0
       ? { tentativeNames: tentativeNames.sort(compareText) }
       : {}),
+    ...(assumedNames.length > 0 ? { assumedNames: assumedNames.sort(compareText) } : {}),
   };
 }
 
 /** Allocate comparable pantry stock to ingredient rows in recipe order. */
 export function calculateIngredientAvailability(
   recipe: RecipeForGroceryList,
-  { stock, itemsByName: pantryByName }: PantryIndex,
+  { stock, itemsByName: pantryByName, staples }: PantryIndex,
 ): IngredientAvailability[] {
   const remainingStock = new Map<string, Rational>();
   const physicalDemandNames = new Set<string>();
@@ -878,7 +909,7 @@ export function calculateIngredientAvailability(
     }
   }
 
-  return recipe.ingredients.map((ingredient, index) => {
+  const rows = recipe.ingredients.map((ingredient, index): IngredientAvailability => {
     const { normalizedName, displayName } = ingredientName(ingredient);
     const amount = ingredientAmount(ingredient, true);
     const base = {
@@ -929,6 +960,11 @@ export function calculateIngredientAvailability(
       remainingQuantity: formatQuantity(divide(needed, amount.displayFactor)),
     };
   });
+
+  return rows.map((row, index) =>
+    row.status !== "full" && isStapleName(ingredientName(recipe.ingredients[index]).normalizedName, staples)
+      ? { ...row, status: "full", availableQuantity: null, remainingQuantity: null, isAssumed: true }
+      : row);
 }
 
 const MAX_SUMMARY_NEEDS = 2;
@@ -938,7 +974,7 @@ export function summarizeRecipeAvailability(
   recipe: RecipeForGroceryList,
   pantry: PantryIndex,
 ): RecipeAvailabilitySummary {
-  const { available, total, tentativeNames } = calculateRecipeAvailability(recipe, pantry);
+  const { available, total, tentativeNames, assumedNames } = calculateRecipeAvailability(recipe, pantry);
   const rows = calculateIngredientAvailability(recipe, pantry);
   const needs = rows.filter((row) => row.status !== "full");
   const unknownCount = needs.filter((row) => row.status === "unknown").length;
@@ -946,6 +982,7 @@ export function summarizeRecipeAvailability(
     available,
     total,
     tentative: tentativeNames?.length ?? 0,
+    ...(assumedNames ? { assumed: assumedNames.length } : {}),
     isReady: rows.length > 0 && needs.length === 0,
     neededCount: needs.length - unknownCount,
     unknownCount,
@@ -991,6 +1028,7 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
       const requirements = recipeRequirementsByName(recipe);
       const pantryCoveredNames: string[] = [];
       const tentativePantryNames: string[] = [];
+      const assumedNames: string[] = [];
       const groceryOverlapNames: string[] = [];
       const missingNames: string[] = [];
 
@@ -1004,6 +1042,8 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
           pantryCoveredNames.push(requirement.displayName);
           if (coverage === "tentative") {
             tentativePantryNames.push(requirement.displayName);
+          } else if (coverage === "assumed") {
+            assumedNames.push(requirement.displayName);
           }
         } else if (groceryNames.has(normalizedName)) {
           groceryOverlapNames.push(requirement.displayName);
@@ -1026,16 +1066,19 @@ export function calculateRecipeRecommendations<TRecipe extends RecipeForGroceryL
         ...(tentativePantryNames.length > 0
           ? { tentativePantryNames: sortNames(tentativePantryNames) }
           : {}),
+        ...(assumedNames.length > 0 ? { assumedNames: sortNames(assumedNames) } : {}),
         groceryOverlapNames: sortNames(groceryOverlapNames),
         missingNames: sortNames(missingNames),
         total: requirements.size,
       };
     })
+    // Staples alone do not make a match, or everything with salt in it would be suggested.
     .filter(
       (recommendation) =>
         recommendation.pantryCoveredNames.length +
           recommendation.groceryOverlapNames.length >
-        0,
+          (recommendation.assumedNames?.length ?? 0) ||
+        (recommendation.total > 0 && recommendation.missingNames.length === 0),
     )
     .sort((left, right) => {
       const leftCovered =
@@ -1221,7 +1264,7 @@ export function calculateGroceryLines(
 
     for (const requirement of demand.requirements.values()) {
       const { normalizedUnit, quantity, tentativePackages } = requirement;
-      const coverage = requirementCoverage(normalizedName, {
+      const coverage = stockCoverage(normalizedName, {
         displayName: demand.name,
         quantities: new Map([[normalizedUnit, quantity]]),
         tentativePackages,

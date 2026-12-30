@@ -62,6 +62,8 @@ export type GroceryPreviewLine = {
   pantryCheck?: string;
   /** Everything the pantry holds of this ingredient. */
   pantryAmounts?: string[];
+  /** One of the person's staples, so they only need to check they still have some. */
+  isStaple?: true;
 };
 
 export type GroceryRecommendation = Partial<RecipeImage> & {
@@ -69,6 +71,8 @@ export type GroceryRecommendation = Partial<RecipeImage> & {
   name: string;
   pantryCoveredNames: string[];
   tentativePantryNames?: string[];
+  /** The covered names that count only because they are staples. */
+  assumedNames?: string[];
   groceryOverlapNames: string[];
   missingNames: string[];
   total: number;
@@ -150,6 +154,15 @@ export function groceryAmountOverride(item: GroceryItem, quantity: string, unit:
       ? { quantityOverride: null, unitOverride: null } : { quantityOverride: quantity, unitOverride: unit };
   }
   return { quantityOverride: quantity === item.baseQuantity ? null : quantity, unitOverride: unit === item.baseUnit ? null : unit };
+}
+
+/**
+ * Whether to look at home before buying: recipes need little of it, it is a staple, or the pantry has
+ * some in an amount that cannot be compared. An amount the user chose is always something to buy.
+ */
+export function shouldCheckAtHome(item: GroceryItem, line: GroceryPreviewLine | undefined): boolean {
+  return item.quantityOverride === null && item.unitOverride === null &&
+    Boolean(item.store?.isCheck || line?.pantryCheck || line?.isStaple);
 }
 
 /** The amount to show first, such as "1 bag (2 lb)". Empty for staples that only need a check. */
@@ -264,13 +277,15 @@ function isPreviewLine(value: unknown): value is GroceryPreviewLine {
     (value.warning === undefined || typeof value.warning === "string") &&
     (value.coverage === undefined || value.coverage === "tentative") &&
     (value.pantryCheck === undefined || typeof value.pantryCheck === "string") &&
-    (value.pantryAmounts === undefined || isStringList(value.pantryAmounts));
+    (value.pantryAmounts === undefined || isStringList(value.pantryAmounts)) &&
+    (value.isStaple === undefined || value.isStaple === true);
 }
 
 function isRecommendation(value: unknown): value is GroceryRecommendation {
   return isObject(value) && typeof value.recipeId === "string" && typeof value.name === "string" &&
     isStringList(value.pantryCoveredNames) && isStringList(value.groceryOverlapNames) &&
     (value.tentativePantryNames === undefined || isStringList(value.tentativePantryNames)) &&
+    (value.assumedNames === undefined || isStringList(value.assumedNames)) &&
     isStringList(value.missingNames) && isCount(value.total) &&
     (value.imageUrl === undefined || isRecipeImage(value, value.recipeId));
 }

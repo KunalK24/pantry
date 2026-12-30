@@ -13,6 +13,7 @@ import { FriendError, friendSelect, notCopiedFrom, sharedWith, toFriend } from "
 import { listPantryItems } from "@/services/pantry-item-service";
 import { listedRecipeSelect, serializeListedRecipe } from "@/services/recipe-service";
 import { recipeSearchFilter, summarizeRecipe } from "@/services/recipe-summary-service";
+import { getStapleNames } from "@/services/staple-service";
 
 const friendRecipeSelect = {
   ...listedRecipeSelect,
@@ -56,13 +57,14 @@ export async function listUnsavedFriendRecipes(userId: string) {
 
 /** Friends' recipes, newest shared first, checked against this person's own pantry. */
 export async function listFriendRecipes(userId: string, query: FriendRecipeQuery): Promise<FriendRecipePage> {
-  const [recipes, pantryItems] = await Promise.all([
+  const [recipes, pantryItems, staples] = await Promise.all([
     findFriendRecipes(userId, {
       AND: [notCopiedFrom(userId), recipeSearchFilter(query.q), query.friendId ? { userId: query.friendId } : {}],
     }),
     listPantryItems(userId),
+    getStapleNames(userId),
   ]);
-  const pantry = indexPantry(pantryItems);
+  const pantry = indexPantry(pantryItems, staples);
   const page = takePage(recipes, ({ id, sharedAt }) => [-sharedAt.getTime(), id], query);
   return {
     recipes: page.rows.map((recipe) => ({ ...summarizeRecipe(recipe, pantry), owner: recipe.owner, isNew: recipe.isNew })),
@@ -77,12 +79,13 @@ const savedCopy = (userId: string, savedFromRecipeId: string) => prisma.recipe.f
 });
 
 export async function getFriendRecipe(userId: string, recipeId: string): Promise<FriendRecipeDetail> {
-  const [row, pantryItems, copy] = await Promise.all([
+  const [row, pantryItems, staples, copy] = await Promise.all([
     prisma.recipe.findFirst({
       where: { id: recipeId, ...sharedWith(userId) },
       select: { ...friendRecipeSelect, instructions: true, sourceUrl: true },
     }),
     listPantryItems(userId),
+    getStapleNames(userId),
     savedCopy(userId, recipeId),
   ]);
   if (!row) {
@@ -90,7 +93,7 @@ export async function getFriendRecipe(userId: string, recipeId: string): Promise
   }
   const { instructions, sourceUrl, ...listed } = row;
   const recipe = toFriendRecipe(listed, null);
-  const pantry = indexPantry(pantryItems);
+  const pantry = indexPantry(pantryItems, staples);
   const { available, total } = calculateRecipeAvailability(recipe, pantry);
   return {
     id: recipe.id,

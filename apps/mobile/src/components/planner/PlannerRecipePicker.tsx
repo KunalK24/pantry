@@ -1,4 +1,5 @@
 import { isRecipeSummaryPage, type RecipeMealType, type RecipeSummary } from "@pantry/shared/recipe";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -54,7 +55,7 @@ export default function PlannerRecipePicker({ visible, title, context, token, on
         {!picks.loading && !picks.error && picks.items.length === 0 ? <Text style={styles.muted}>No recipes match.</Text> : null}
         {picks.items.length ? <View style={styles.card}>
           {picks.items.map((recipe, index) => {
-            const { isReady, available, total } = recipe.availability;
+            const { isReady, available, total, assumed } = recipe.availability;
             return <Pressable key={recipe.id} accessibilityRole="button" accessibilityLabel={`Plan ${recipe.name}`} onPress={() => { onPick(recipe); close(); }}
               style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}>
               <RecipeCover recipe={recipe} style={styles.cover} token={token} />
@@ -63,6 +64,7 @@ export default function PlannerRecipePicker({ visible, title, context, token, on
                 <Text style={isReady ? styles.ready : styles.muted}>
                   {isReady ? "Everything on hand" : total > 0 ? `${available} of ${total} on hand` : recipe.timeMinutes ? `${recipe.timeMinutes} min` : " "}
                 </Text>
+                {assumed ? <Text style={styles.assumed}>{assumedStaplesText(assumed)}</Text> : null}
               </View>
               <View style={styles.add}>
                 <SymbolView name={{ ios: "plus", android: "add", web: "add" }} tintColor={colors.plum} size={14} weight="bold" />
@@ -93,6 +95,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontFamily: serifFont, fontSize: 16, fontWeight: "700" },
   muted: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13 },
   ready: { color: colors.primary, fontFamily: sansFont, fontSize: 13, fontWeight: "700" },
+  assumed: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, lineHeight: 17 },
   add: { alignItems: "center", backgroundColor: colors.plumSoft, borderRadius: 17, height: 34, justifyContent: "center", width: 34 },
   more: { alignItems: "center", justifyContent: "center", minHeight: 44 },
   moreText: { color: colors.primary, fontFamily: sansFont, fontSize: 15, fontWeight: "600" },

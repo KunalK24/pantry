@@ -7,6 +7,7 @@ import ExtractionPantryDialog from "@/components/ExtractionPantryDialog";
 import PantryLibrary from "@/components/PantryLibrary";
 import { ShelfHeader } from "@/components/Shelf";
 import SignedInShell from "@/components/SignedInShell";
+import StaplesDialog from "@/components/StaplesDialog";
 
 export default function PantryPage() {
   const [refreshSignal, setRefreshSignal] = useState(0);
@@ -23,6 +24,7 @@ export default function PantryPage() {
           actions={<>
             <CreatePantryItemDialog onPantryItemCreated={refreshPantry} />
             <ExtractionPantryDialog onPantryItemsCreated={refreshPantry} openRequest={importRequest} />
+            <StaplesDialog tone="pantry" />
           </>}
           title="Pantry"
           tone="pantry"

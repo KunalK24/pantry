@@ -4,6 +4,7 @@ import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache } from "@/lib/client-cache";
 
 import { isRecipeSummaryPage, recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import RecipeThumbnail from "@/components/RecipeThumbnail";
@@ -193,7 +194,7 @@ export default function RecipePickerDialog({
                           </span>
                           <span className="mt-1 block text-xs font-semibold text-[#78837b]">{[recipe.mealType ? recipe.mealType.charAt(0).toUpperCase() + recipe.mealType.slice(1) : null, recipe.timeMinutes ? `${recipe.timeMinutes} min` : null, `${recipe.ingredientCount} ingredients`].filter(Boolean).join(" · ")}</span>
                           <span className="mt-1 block text-xs font-bold text-[#35644f]">
-                            {recipe.availability.available}/{recipe.availability.total} ingredients available
+                            {recipe.availability.available}/{recipe.availability.total} ingredients available{recipe.availability.assumed ? ` · ${assumedStaplesText(recipe.availability.assumed)}` : ""}
                           </span>
                           {recipe.availability.tentative ? (
                             <span className="mt-1 block text-xs font-semibold text-[#9b5f34]">

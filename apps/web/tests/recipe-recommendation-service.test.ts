@@ -4,10 +4,12 @@ const mocks = vi.hoisted(() => ({
   listRecipes: vi.fn(),
   listPantryItems: vi.fn(),
   getRecipeById: vi.fn(),
+  getStapleNames: vi.fn(),
 }));
 
 vi.mock("@/services/recipe-service", () => ({ listRecipes: mocks.listRecipes, getRecipeById: mocks.getRecipeById }));
 vi.mock("@/services/pantry-item-service", () => ({ listPantryItems: mocks.listPantryItems }));
+vi.mock("@/services/staple-service", () => ({ getStapleNames: mocks.getStapleNames }));
 
 import { indexPantry, summarizeRecipeAvailability } from "@/lib/grocery-list";
 import { getRecipeIngredientAvailability, listPantryRecipeRecommendations } from "@/services/recipe-recommendation-service";
@@ -26,6 +28,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.listRecipes.mockResolvedValue([recipe]);
   mocks.listPantryItems.mockResolvedValue([pantryItem]);
+  mocks.getStapleNames.mockResolvedValue(new Set());
 });
 
 describe("pantry recipe recommendations", () => {

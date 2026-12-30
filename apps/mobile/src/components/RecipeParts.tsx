@@ -30,10 +30,10 @@ export function IngredientsCard({ ingredients, rows }: { ingredients: RecipeIngr
       const row = rows?.[index] ?? null;
       const amount = [ingredient.quantity, ingredient.unit].filter(Boolean).join(" ");
       return <View key={`${index}-${ingredient.name}`} style={[styles.ingredient, index > 0 && styles.ingredientDivider]}>
-        <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.dot, row ? dotStyles[row.status] : styles.dotPending]} />
+        <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.dot, row ? dotStyles[row.isAssumed ? "unknown" : row.status] : styles.dotPending]} />
         <View style={styles.ingredientText}>
           <Text style={styles.ingredientName}>{ingredient.name}</Text>
-          {row ? <Text style={[styles.note, noteStyles[row.status]]}>{row.status === "missing" ? "Not in your pantry" : availabilityNote(row)}</Text> : null}
+          {row ? <Text style={[styles.note, noteStyles[row.isAssumed ? "unknown" : row.status]]}>{row.status === "missing" ? "Not in your pantry" : availabilityNote(row)}</Text> : null}
         </View>
         {amount ? <Text style={styles.amount}>{amount}</Text> : null}
       </View>;

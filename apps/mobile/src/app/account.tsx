@@ -128,6 +128,7 @@ export default function AccountScreen() {
             <Row first icon={{ ios: "key", android: "key", web: "key" }} label="Change password" onPress={() => router.push("/change-password")} />
             <Row icon={{ ios: "sparkles", android: "auto_awesome", web: "auto_awesome" }} label="AI imports" onPress={() => setShowAiConsent(true)} />
             <ExpiryReminderRow userId={userId} />
+            <Row icon={{ ios: "checklist", android: "checklist", web: "checklist" }} label="Staples" onPress={() => router.push("/staples")} />
             <Row icon={{ ios: "questionmark", android: "question_mark", web: "question_mark" }} label="How to use Pantry" onPress={() => router.push("/guide")} />
             <Row icon={{ ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" }} label="Sign out" chevron={false}
               busy={signingOut} onPress={() => void handleSignOut()} />

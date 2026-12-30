@@ -2,6 +2,7 @@ import { foodArtFor, shelfArt, unknownFoodArt, type FoodArtName } from "@pantry/
 import type { FriendRecipeSummary } from "@pantry/shared/friends";
 import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -114,10 +115,10 @@ function ExpiryShelf({ title, items, todayKey, paired, expired = false }: { titl
 
 /** A friend's recipe on a shelf. */
 function FriendIdea({ recipe, token }: { recipe: FriendRecipeSummary; token: string }) {
-  const { available, isReady, total } = recipe.availability;
+  const { available, isReady, total, assumed } = recipe.availability;
   const onHand = isReady ? "Ready to cook" : total > 0 ? `${available} of ${total} on hand` : null;
   return <Pressable onPress={() => router.push({ pathname: "/friends/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button"
-    accessibilityLabel={[`Open ${recipe.name}`, `from ${recipe.owner.name}`, onHand].filter(Boolean).join(", ")}
+    accessibilityLabel={[`Open ${recipe.name}`, `from ${recipe.owner.name}`, onHand, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
     style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
     <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={token} style={styles.ideaCover} /></View>
     <View style={styles.ideaCopy}>
@@ -126,6 +127,7 @@ function FriendIdea({ recipe, token }: { recipe: FriendRecipeSummary; token: str
         <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
       </View>
       {onHand ? <Text style={isReady ? styles.ready : styles.body}>{onHand}</Text> : null}
+      {assumed ? <Text style={styles.assumed}>{assumedStaplesText(assumed)}</Text> : null}
     </View>
   </Pressable>;
 }
@@ -216,6 +218,7 @@ export default function HomeScreen({ session }: { session: Session }) {
                 </View>
                 {meal.cookedMealId ? null : recipe.availability.isReady ? <Text style={styles.ready}>Ready to cook</Text> :
                   recipe.availability.total > 0 ? <Text style={styles.body}>{recipe.availability.available} of {recipe.availability.total} on hand</Text> : null}
+                {!meal.cookedMealId && recipe.availability.assumed ? <Text style={styles.assumed}>{assumedStaplesText(recipe.availability.assumed)}</Text> : null}
               </View>
             </Pressable>
             <View style={styles.mealAction}>
@@ -236,12 +239,13 @@ export default function HomeScreen({ session }: { session: Session }) {
 
       {ideas.own.length + ideas.friends.length > 0 ? <CardPanel title="Cook from your pantry" tone="recipes" foods={["pasta", "oil"]} action="Recipes" actionLabel="Browse all recipes" onAction={() => router.navigate("/recipes")}>
           {ideas.own.map(({ recipe, coveredCount, total }) =>
-            <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button" accessibilityLabel={`Open ${recipe.name}, ${coveredCount} of ${total} ingredients on hand`}
+            <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button" accessibilityLabel={[`Open ${recipe.name}`, `${coveredCount} of ${total} ingredients on hand`, assumedStaplesText(recipe.availability.assumed)].filter(Boolean).join(", ")}
               style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
               <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={session.token} style={styles.ideaCover} /></View>
               <View style={styles.ideaCopy}>
                 <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
                 <Text style={recipe.availability.isReady ? styles.ready : styles.body}>{recipe.availability.isReady ? "Ready to cook" : `${coveredCount} of ${total} on hand`}</Text>
+                {recipe.availability.assumed ? <Text style={styles.assumed}>{assumedStaplesText(recipe.availability.assumed)}</Text> : null}
               </View>
             </Pressable>)}
           {ideas.friends.map((recipe) => <FriendIdea key={recipe.id} recipe={recipe} token={session.token} />)}
@@ -272,6 +276,7 @@ const styles = StyleSheet.create({
   sectionHeading: { flexShrink: 1 },
   body: { color: colors.textMuted, fontFamily: sansFont, fontSize: 14, lineHeight: 19 },
   ready: { alignSelf: "flex-start", backgroundColor: colors.mustard, borderRadius: 11, color: colors.text, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 9, paddingVertical: 4 },
+  assumed: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, lineHeight: 17 },
   smallButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 18, justifyContent: "center", minHeight: 36, paddingHorizontal: 16 },
   smallButtonText: { color: colors.onPrimary, fontFamily: sansFont, fontSize: 14, fontWeight: "700" },
   smallButtonOnDark: { backgroundColor: colors.mustard },

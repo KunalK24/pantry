@@ -27,6 +27,7 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 ## Pantry
 
 - **PantryItem**: something the user has, with quantity, unit, location, package size, and expiry date.
+- **Staple**: a food the person says they always have, such as salt. It has a name but no amount. Recipes count it as on hand, grocery lists ask to check it at home, and cooking only subtracts it if it is also a pantry item. Names must match exactly after normalizing, so "salt" does not cover "salted butter" or "kosher salt". Nobody has staples until they add them.
 
 ## Planning and cooking
 

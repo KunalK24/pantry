@@ -1,4 +1,5 @@
 import { isFriendRecipePage, type FriendRecipePage } from "@pantry/shared/friends";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -66,10 +67,10 @@ export default function FriendRecipeList({ session, friendId, emptyBody, header,
       title={error ? "Recipes didn’t load" : isSearching ? "No matches" : "Nothing shared yet"}
       body={error ? "Pull down to try again." : isSearching ? "Try a recipe name or an ingredient." : emptyBody} /> : undefined}
     renderItem={({ item }) => {
-      const { available, total, isReady } = item.availability;
+      const { available, total, isReady, assumed } = item.availability;
       const from = [friendId ? null : item.owner.name, item.isNew ? "New" : null].filter(Boolean).join(" · ");
       const time = item.timeMinutes ? `${item.timeMinutes} min` : null;
-      return <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, friendId ? null : `from ${item.owner.name}`, item.isNew ? "new" : null, time, isReady ? "Ready to cook" : null].filter(Boolean).join(", ")}
+      return <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, friendId ? null : `from ${item.owner.name}`, item.isNew ? "new" : null, time, isReady ? "Ready to cook" : null, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
         onPress={() => router.push({ pathname: "/friends/recipes/[id]", params: { id: item.id } })}
         style={({ pressed }) => [styles.card, { width: cardWidth }, pressed && styles.pressed]}>
         <RecipeCover recipe={item} token={session.token} style={{ borderRadius: 0, height: Math.round(cardWidth * 0.8), width: cardWidth }} />
@@ -78,6 +79,7 @@ export default function FriendRecipeList({ session, friendId, emptyBody, header,
           <Text numberOfLines={2} style={styles.name}>{item.name}</Text>
           <View style={styles.cardFoot}>
             {isReady ? <Text style={styles.ready}>Ready to cook</Text> : total > 0 ? <Text style={styles.onHand}>{available} of {total} on hand</Text> : null}
+            {assumed ? <Text style={styles.assumed}>{assumedStaplesText(assumed)}</Text> : null}
           </View>
         </View>
       </Pressable>;
@@ -99,4 +101,5 @@ const styles = StyleSheet.create({
   cardFoot: { flex: 1, justifyContent: "flex-end", marginTop: 4 },
   onHand: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13, paddingVertical: 3 },
   ready: { alignSelf: "flex-start", backgroundColor: colors.mustard, borderRadius: 11, color: colors.text, fontFamily: sansFont, fontSize: 12, fontWeight: "700", overflow: "hidden", paddingHorizontal: 9, paddingVertical: 4 },
+  assumed: { color: colors.textMuted, fontFamily: sansFont, fontSize: 12, lineHeight: 17 },
 });

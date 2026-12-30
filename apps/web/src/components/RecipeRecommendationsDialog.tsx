@@ -2,6 +2,7 @@
 
 import type { GroceryRecommendation } from "@pantry/shared/grocery";
 import { recipeImagePath } from "@pantry/shared/recipe";
+import { assumedStaplesText } from "@pantry/shared/staples";
 import { useEffect, useRef, useState } from "react";
 
 import DialogHeader from "@/components/DialogHeader";
@@ -124,7 +125,7 @@ export default function RecipeRecommendationsDialog({
                             {recommendation.name}
                           </h3>
                           <p className="mt-1 text-xs font-semibold text-[#35644f]">
-                            {covered}/{recommendation.total} ready · {recommendation.missingNames.length} to buy
+                            {covered}/{recommendation.total} ready · {recommendation.missingNames.length} to buy{recommendation.assumedNames ? ` · ${assumedStaplesText(recommendation.assumedNames.length)}` : ""}
                           </p>
                           {recommendation.tentativePantryNames?.length ? (
                             <p className="mt-1 text-xs font-semibold text-[#9b5f34]">

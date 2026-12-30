@@ -22,7 +22,7 @@ The server does every calculation that both apps show, so they always agree:
 
 - **Grocery lists.** `POST /api/grocery-lists/:id/preview` returns the items a list would hold for a set of recipes, with what the pantry already covers. Both apps save what it returns. Neither app calculates quantities itself.
 - **Autosave.** Both apps save the meal plan and grocery lists by themselves shortly after each change. On the web, `useAutosave` sends one save at a time, retries when offline, and stops on a revision conflict. `clientFetch` holds reads of plans, lists, and Home until a save in progress is done, so no page shows what was just replaced.
-- **Recipe availability.** Recipe lists include a short availability summary per recipe. A recipe page asks `GET /api/recipe-recommendations/:recipeId` for its own ingredients, one row per line, with the same `available` and `total` counts as the lists. Those count an ingredient once, however many lines use it.
+- **Recipe availability.** Recipe lists include a short availability summary per recipe. A recipe page asks `GET /api/recipe-recommendations/:recipeId` for its own ingredients, one row per line, with the same `available` and `total` counts as the lists. Those count an ingredient once, however many lines use it. Pantry stock is used first. Staples (`/api/staples`) cover what is left, marked `isAssumed` on a row and counted in `assumed` on a summary.
 - **Home.** `GET /api/home?date=YYYY-MM-DD` returns only what the home screen shows for that day.
 
 The pantry is read and indexed once per request, then each recipe is compared against that index.
