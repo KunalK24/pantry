@@ -1,5 +1,6 @@
 import { checkRequestOrigin, sessionCookie } from "@/lib/auth";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { signUpSchema } from "@/schemas/auth";
@@ -68,6 +69,9 @@ export async function POST(request: Request) {
       },
     );
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     if (error instanceof InvalidInvitationError) {
       return Response.json(
         { error: "Invitation is invalid or expired" },

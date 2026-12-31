@@ -8,6 +8,7 @@ import {
   pantryItemInputSchema,
 } from "@/schemas/pantry-item";
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import {
   deletePantryItem,
@@ -158,6 +159,9 @@ export async function PUT(request: Request, context: PantryItemRouteContext) {
       return pantryItemNotFoundResponse();
     }
 
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     if (error instanceof PantryItemConflictError) {
       return pantryItemConflictResponse();
     }

@@ -10,6 +10,8 @@ import { prepareReceiptPhoto } from "@/lib/recipe-import-image";
 
 const READ_TIMEOUT_MS = 100_000;
 const SAVE_TIMEOUT_MS = 30_000;
+/** The receipt has words Pantry does not allow. The message says which, and can be shown as it is. */
+export class ReceiptBlockedError extends Error {}
 const errorSchema = z.object({ error: z.string() });
 
 async function post<T>(path: string, body: unknown, isResponse: (value: unknown) => value is T, {
@@ -31,6 +33,9 @@ async function post<T>(path: string, body: unknown, isResponse: (value: unknown)
   }
   if (!response.ok) {
     const failure = errorSchema.safeParse(payload);
+    if (failure.success && response.status === 422) {
+      throw new ReceiptBlockedError(failure.data.error);
+    }
     throw new Error(failure.success && response.status < 500 ? failure.data.error : fallback);
   }
   if (!isResponse(payload)) {

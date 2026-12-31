@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
   recipe: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
   recipeShare: { createMany: vi.fn(), deleteMany: vi.fn() },
   contentReport: { count: vi.fn(), create: vi.fn() },
+  reportPhoto: { deleteMany: vi.fn() },
   friendship: { findUnique: vi.fn() },
 }));
 const sendEmail = vi.hoisted(() => vi.fn());
@@ -27,6 +28,7 @@ import { sendReport } from "@/services/report-service";
 import { getFriendRecipe, listFriendRecipes, listUnsavedFriendRecipes, saveFriendRecipe, shareRecipes } from "@/services/shared-recipe-service";
 
 const me = "me";
+const stillActive = { OR: [{ suspension: null }, { suspension: { until: { lte: expect.any(Date) } } }] };
 const line = {
   position: 0, quantity: "1", unit: null, brand: null, modifiers: [], packageQuantity: null, packageUnit: null,
   ingredient: { name: "Egg", normalizedName: "egg" },
@@ -48,6 +50,7 @@ beforeEach(() => {
   db.recipe.create.mockResolvedValue({ id: "copy" });
   db.contentReport.count.mockResolvedValue(0);
   db.contentReport.create.mockResolvedValue({ id: "report" });
+  db.reportPhoto.deleteMany.mockResolvedValue({ count: 0 });
 });
 
 describe("friends' recipes", () => {
@@ -59,7 +62,7 @@ describe("friends' recipes", () => {
       .toEqual([["new", true, false], ["old", false, false]]);
     expect(page.recipes[0].imageUrl).toBeNull();
     expect(page.recipes[1].imageUrl).toBe("/api/recipes/old/image");
-    expect(db.recipe.findMany.mock.calls[0][0].where.AND[0]).toEqual(sharedWith(me));
+    expect(db.recipe.findMany.mock.calls[0][0].where.AND[0]).toEqual({ ...sharedWith(me), user: { friendships: { some: { friendId: me } }, ...stillActive } });
   });
 
   it("gives Home the newest first, without copies of your own or ones you saved", async () => {
@@ -73,7 +76,7 @@ describe("friends' recipes", () => {
     await expect(getFriendRecipe(me, "r")).rejects.toMatchObject({ code: "not_found" });
     await expect(saveFriendRecipe(me, "r")).rejects.toMatchObject({ code: "not_found" });
     for (const [{ where }] of db.recipe.findFirst.mock.calls) {
-      expect(where).toEqual({ id: "r", share: { isNot: null }, user: { friendships: { some: { friendId: me } } } });
+      expect(where).toEqual({ id: "r", share: { isNot: null }, holds: { none: {} }, user: { friendships: { some: { friendId: me } }, ...stillActive } });
     }
     expect(db.recipe.create).not.toHaveBeenCalled();
   });
@@ -131,7 +134,7 @@ describe("shareRecipes", () => {
   });
 
   it("shows and hides your own", async () => {
-    db.recipe.findMany.mockResolvedValue([{ id: "a" }]);
+    db.recipe.findMany.mockResolvedValue([row("a", 3)]);
     db.recipe.count.mockResolvedValue(1);
     await expect(shareRecipes(me, { recipeIds: ["a", "a"], isShared: true })).resolves.toBe(1);
     expect(db.recipeShare.createMany).toHaveBeenCalledWith({ data: [{ recipeId: "a" }], skipDuplicates: true });
@@ -149,6 +152,28 @@ describe("reports", () => {
     await expect(sendReport(me, { recipeId: "r", reason: "copied" })).resolves.toBeUndefined();
     expect(db.contentReport.create.mock.calls[0][0].data).toMatchObject({ reporterId: me, reportedUserId: "sam", snapshot: { recipe: { name: "Recipe r" } } });
     expect(sendEmail).toHaveBeenCalledOnce();
+    vi.unstubAllEnvs();
+  });
+
+  it("saves the photo friends can see, and never emails it", async () => {
+    vi.stubEnv("ACCESS_REQUEST_TO_EMAIL", "owner@example.com");
+    const data = new Uint8Array([1, 2]);
+    const image = { data, mimeType: "image/jpeg", isFromSource: false };
+    const user = { name: "Sam", email: "sam@example.com" };
+    db.recipe.findFirst.mockResolvedValueOnce(row("r", 3, { image, user }));
+    await sendReport(me, { recipeId: "r", reason: "child-safety" });
+    expect(db.contentReport.create.mock.calls[0][0].data).toMatchObject({
+      photo: { create: { data, mimeType: "image/jpeg" } }, snapshot: { personEmail: "sam@example.com" },
+    });
+    const { subject, text } = sendEmail.mock.calls[0][0];
+    expect(subject).toBe("URGENT Pantry report: a shared recipe");
+    expect(text).toContain("pnpm moderate --report report");
+    expect(Object.keys(sendEmail.mock.calls[0][0]).sort()).toEqual(["label", "subject", "text", "to"]);
+
+    db.recipe.findFirst.mockResolvedValueOnce(row("r", 3, { image: { ...image, isFromSource: true }, user }));
+    await sendReport(me, { recipeId: "r", reason: "other" });
+    expect(db.contentReport.create.mock.calls[1][0].data).not.toHaveProperty("photo");
+    expect(sendEmail.mock.calls[1][0].subject).toBe("Pantry report: a shared recipe");
     vi.unstubAllEnvs();
   });
 

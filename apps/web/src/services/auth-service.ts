@@ -9,6 +9,8 @@ import { promisify } from "node:util";
 import type { AccountUser } from "@pantry/shared/account";
 
 import { Prisma } from "@/generated/prisma/client";
+import { AccountSuspendedError, isSuspended } from "@/lib/account-suspension";
+import { assertContentAllowed } from "@/lib/content-filter";
 import { prisma } from "@/lib/prisma";
 import { type OpenSignUpInput, type SignInInput, type SignUpInput } from "@/schemas/auth";
 
@@ -162,6 +164,7 @@ async function createAccount(
 }
 
 export async function signUp(input: SignUpInput) {
+  await assertContentAllowed([{ kind: "personName", text: input.name }]);
   const passwordHash = await hashPassword(input.password);
 
   return prisma.$transaction(async (tx) => {
@@ -187,6 +190,7 @@ export async function signUp(input: SignUpInput) {
  * approved email, so the email is approved here with an already-used token that cannot be redeemed.
  */
 export async function signUpWithoutInvitation(input: OpenSignUpInput) {
+  await assertContentAllowed([{ kind: "personName", text: input.name }]);
   const passwordHash = await hashPassword(input.password);
 
   return prisma.$transaction(async (tx) => {
@@ -214,6 +218,7 @@ export async function signIn(input: SignInInput) {
     select: {
       ...accountUserSelect,
       passwordHash: true,
+      suspension: { select: { until: true } },
     },
   });
 
@@ -233,6 +238,11 @@ export async function signIn(input: SignInInput) {
     throw new InvalidCredentialsError();
   }
 
+  // Checked after the password, so nobody else can find out that an account is suspended.
+  if (isSuspended(user.suspension)) {
+    throw new AccountSuspendedError(user.suspension.until);
+  }
+
   const session = await createSession(user.id);
 
   return {
@@ -244,12 +254,16 @@ export async function signIn(input: SignInInput) {
 export async function getSessionUser(
   token: string,
 ): Promise<PublicUser | null> {
-  // Runs on every request, so the session, account and approval are read in one trip to the database.
-  const [session] = await prisma.$queryRaw<(PublicUser & { expiresAt: Date; isApproved: boolean })[]>`
-    SELECT s."expiresAt", u."id", u."email", a."email" IS NOT NULL AS "isApproved"
+  // Runs on every request, so the session, account, approval and any suspension are read in one trip to the database.
+  const [session] = await prisma.$queryRaw<(PublicUser & {
+    expiresAt: Date; isApproved: boolean; hasSuspension: boolean; suspendedUntil: Date | null;
+  })[]>`
+    SELECT s."expiresAt", u."id", u."email", a."email" IS NOT NULL AS "isApproved",
+      x."userId" IS NOT NULL AS "hasSuspension", x."until" AS "suspendedUntil"
     FROM "Session" s
     JOIN "User" u ON u."id" = s."userId"
     LEFT JOIN "ApprovedEmail" a ON a."email" = u."email"
+    LEFT JOIN "UserSuspension" x ON x."userId" = u."id"
     WHERE s."tokenHash" = ${hashSessionToken(token)}`;
 
   if (!session) {
@@ -266,7 +280,8 @@ export async function getSessionUser(
     return null;
   }
 
-  return session.isApproved ? { id: session.id, email: session.email } : null;
+  const suspension = session.hasSuspension ? { until: session.suspendedUntil } : null;
+  return session.isApproved && !isSuspended(suspension) ? { id: session.id, email: session.email } : null;
 }
 
 export async function signOut(token: string) {

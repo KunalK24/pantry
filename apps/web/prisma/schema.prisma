@@ -32,6 +32,7 @@ model Recipe {
   cookedMeals        CookedMeal[]
   image              RecipeImage?
   share              RecipeShare?
+  holds              RecipeHold[]
 
   /// The page an imported recipe came from, credited wherever the recipe is shown.
   sourceUrl         String?
@@ -368,6 +369,7 @@ model User {
 
   passwordResetToken PasswordResetToken?
   plusGrant          PlusGrant?
+  suspension         UserSuspension?
   photo              UserPhoto?
 }
 
@@ -421,20 +423,48 @@ model UserBlock {
 
 /// A friend or shared recipe someone reported. It keeps what was reported, in case the original is edited or deleted.
 model ContentReport {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   reporterId     String?
   reportedUserId String?
   recipeId       String?
   reason         String
   details        String?
   snapshot       Json
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
+  /// Set with a note once someone has dealt with it.
+  closedAt       DateTime?
+  closingNote    String?
+  /// While set, the report is locked as evidence: its photo is kept and moderation commands delete nothing it covers.
+  heldAt         DateTime?
 
-  reporter     User? @relation("Reporter", fields: [reporterId], references: [id], onDelete: SetNull)
-  reportedUser User? @relation("Reported", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  reporter     User?        @relation("Reporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reportedUser User?        @relation("Reported", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  photo        ReportPhoto?
+  holds        RecipeHold[]
 
   @@index([reporterId, createdAt])
   @@index([reportedUserId])
+}
+
+/// The photo as it was when reported, exactly as uploaded. The app never shows it. Deleted 90 days after the report is closed.
+model ReportPhoto {
+  reportId String @id
+  data     Bytes
+  mimeType String
+
+  report ContentReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+}
+
+/// A saved copy hidden from everyone, its owner included, while a report about the original is locked as evidence.
+model RecipeHold {
+  recipeId String
+  reportId String
+
+  recipe Recipe        @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  report ContentReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@id([recipeId, reportId])
+  @@index([reportId])
 }
 
 /// What one account's AI imports cost in a month, for each kind of import. It holds nothing about what was imported.
@@ -454,6 +484,17 @@ model AiUsage {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, month, source])
+}
+
+/// Keeps one account signed out and hidden from friends, set by whoever runs Pantry. A ban has no end date.
+model UserSuspension {
+  userId    String    @id
+  until     DateTime?
+  /// A private note about why. The person is never shown it.
+  reason    String
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Free Pantry Plus access given to one account until a date, such as for beta testers.

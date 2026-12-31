@@ -63,6 +63,7 @@ import { Prisma } from "@/generated/prisma/client";
 import {
   EmailAlreadyRegisteredError,
   hashInvitationToken,
+  hashPassword,
   getSessionUser,
   hashSessionToken,
   InvalidCredentialsError,
@@ -253,6 +254,7 @@ describe("signIn", () => {
     findUserMock.mockResolvedValue({
       ...storedUser,
       passwordHash,
+      suspension: null,
     });
     createSessionMock.mockResolvedValue({ id: "session-2" });
     findApprovalMock.mockResolvedValue({ email: user.email });
@@ -267,9 +269,25 @@ describe("signIn", () => {
       where: {
         email: user.email,
       },
-      select: { ...accountSelect, passwordHash: true },
+      select: { ...accountSelect, passwordHash: true, suspension: { select: { until: true } } },
     });
     expect(createSessionMock).toHaveBeenCalledOnce();
+  });
+
+  it("tells a suspended person why, but only with the right password", async () => {
+    const passwordHash = await hashPassword("password123");
+    const attempt = (until: Date | null, password = "password123") => {
+      findUserMock.mockResolvedValue({ ...storedUser, passwordHash, suspension: { until } });
+      return signIn({ email: user.email, password });
+    };
+
+    await expect(attempt(new Date("2999-01-14T12:00:00Z"))).rejects.toThrow("suspended until January 14, 2999");
+    await expect(attempt(null)).rejects.toThrow("has been closed");
+    await expect(attempt(null, "wrong-password")).rejects.toThrow(InvalidCredentialsError);
+    expect(createSessionMock).not.toHaveBeenCalled();
+
+    createSessionMock.mockResolvedValue({ id: "session-3" });
+    await expect(attempt(new Date("2020-01-01"))).resolves.toMatchObject({ user: accountUser });
   });
 
   it("uses a generic error for missing users", async () => {
@@ -304,6 +322,7 @@ describe("signIn", () => {
     findUserMock.mockResolvedValue({
       ...storedUser,
       passwordHash,
+      suspension: null,
     });
 
     await expect(
@@ -345,7 +364,7 @@ describe("signIn", () => {
 });
 
 describe("getSessionUser", () => {
-  const session = { ...user, expiresAt: new Date(Date.now() + 60_000), isApproved: true };
+  const session = { ...user, expiresAt: new Date(Date.now() + 60_000), isApproved: true, hasSuspension: false, suspendedUntil: null };
 
   it("returns the public user for an active session token, in one query", async () => {
     queryRawMock.mockResolvedValue([session]);
@@ -375,6 +394,15 @@ describe("getSessionUser", () => {
     queryRawMock.mockResolvedValue([{ ...session, isApproved: false }]);
 
     await expect(getSessionUser("raw-token")).resolves.toBeNull();
+  });
+
+  it("rejects a live session while suspended or banned, and accepts it once a suspension ends", async () => {
+    queryRawMock.mockResolvedValue([{ ...session, hasSuspension: true, suspendedUntil: null }]);
+    await expect(getSessionUser("raw-token")).resolves.toBeNull();
+    queryRawMock.mockResolvedValue([{ ...session, hasSuspension: true, suspendedUntil: new Date(Date.now() + 60_000) }]);
+    await expect(getSessionUser("raw-token")).resolves.toBeNull();
+    queryRawMock.mockResolvedValue([{ ...session, hasSuspension: true, suspendedUntil: new Date(Date.now() - 60_000) }]);
+    await expect(getSessionUser("raw-token")).resolves.toEqual(user);
   });
 });
 

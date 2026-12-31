@@ -1,5 +1,6 @@
 import { requireAuth } from "@/lib/auth";
 import { noStore, readAuthRequest } from "@/lib/auth-request";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { updateProfileSchema } from "@/schemas/auth";
 import { updateProfileName } from "@/services/profile-service";
@@ -16,6 +17,9 @@ export async function PATCH(request: Request) {
     }
     return Response.json({ user: await updateProfileName(auth.user.id, data.name) }, { headers: noStore });
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error, noStore);
+    }
     logger.error("request.failed", error, { method: "PATCH", route: "/api/account/profile" });
     return Response.json({ error: "Internal Server Error" }, { status: 500, headers: noStore });
   }

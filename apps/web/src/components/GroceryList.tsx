@@ -10,7 +10,7 @@ import NewGroceryListForm from "@/components/grocery/NewGroceryListForm";
 import { EmptyShelf } from "@/components/Shelf";
 import { isWeekStart } from "@/hooks/grocery/useWeeklyPlanImport";
 import { invalidateClientCache, peekClientCache } from "@/lib/client-cache";
-import { createGroceryList, fetchGroceryLists, isAbortError } from "@/lib/grocery-api";
+import { blockedMessage, createGroceryList, fetchGroceryLists, isAbortError } from "@/lib/grocery-api";
 
 const listAddress = (id: string, importWeek?: string | null) =>
   `/grocery-list?listId=${encodeURIComponent(id)}${importWeek ? `&importWeek=${encodeURIComponent(importWeek)}` : ""}`;
@@ -67,8 +67,8 @@ export default function GroceryList() {
       setLists((current) => [...(current ?? []), { id: list.id, name: list.name, updatedAt: list.updatedAt, itemCount: 0 }]);
       setIsCreating(false);
       openList(list.id, importWeek);
-    } catch {
-      setError("Could not create the list. Please try again.");
+    } catch (cause) {
+      setError(blockedMessage(cause) ?? "Could not create the list. Please try again.");
     } finally {
       setIsBusy(false);
     }

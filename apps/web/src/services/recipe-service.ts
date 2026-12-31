@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 
+import { assertContentAllowed, recipeContent } from "@/lib/content-filter";
 import { prisma } from "@/lib/prisma";
 import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { formatIngredientQuantity } from "@/lib/grocery-list";
+import { notHeld } from "@/lib/report-evidence";
 import { RecipeInput } from "@/schemas/recipe";
 import { recipeImageFields } from "@/lib/recipe-image-version";
 import { Prisma } from "@/generated/prisma/client";
@@ -100,6 +102,7 @@ function isKnownPrismaError(error: unknown, code: string) {
 }
 
 export async function createRecipe(userId: string, input: RecipeInput) {
+  await assertContentAllowed(recipeContent(input));
   const { ingredients, recipeIngredients } = ingredientRows(input);
   const [, recipe] = await prisma.$transaction([prisma.ingredient.createMany({ data: ingredients }), prisma.recipe.create({
     data: {
@@ -176,6 +179,7 @@ export async function listRecipes(userId: string) {
   const recipes = await prisma.recipe.findMany({
     where: {
       userId,
+      ...notHeld,
     },
     orderBy: {
       updatedAt: "desc",
@@ -191,6 +195,7 @@ export async function getRecipeById(userId: string, id: string) {
     where: {
       id,
       userId,
+      ...notHeld,
     },
     include: recipeWithIngredients,
   });
@@ -221,6 +226,7 @@ export async function updateRecipe(
   id: string,
   input: RecipeInput,
 ) {
+  await assertContentAllowed(recipeContent(input), async () => recipeContent(await getRecipeById(userId, id)));
   try {
     return await prisma.$transaction(async (transaction) => {
       // Fails for a recipe that is gone or someone else's before anything else changes.
@@ -228,6 +234,7 @@ export async function updateRecipe(
         where: {
           id,
           userId,
+          ...notHeld,
         },
         data: {
           name: input.name,
@@ -273,7 +280,7 @@ export async function updateRecipe(
 export async function setRecipeFavorite(userId: string, id: string, isFavorite: boolean) {
   try {
     const recipe = await prisma.recipe.update({
-      where: { id, userId },
+      where: { id, userId, ...notHeld },
       data: { isFavorite },
       include: recipeWithIngredients,
     });
@@ -293,6 +300,7 @@ export async function deleteRecipe(userId: string, id: string) {
         where: {
           id,
           userId,
+          ...notHeld,
         },
         include: recipeWithIngredients,
       });

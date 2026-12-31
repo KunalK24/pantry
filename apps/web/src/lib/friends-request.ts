@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 import { requireAuth } from "@/lib/auth";
 import { noStore } from "@/lib/auth-request";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { FriendError, type FriendErrorCode } from "@/services/friend-service";
 
@@ -17,6 +18,9 @@ export function friendErrorResponse(error: unknown, request: Request, route: str
   if (error instanceof FriendError) {
     const { status, error: message } = failures[error.code];
     return Response.json({ error: message, code: error.code }, { status, headers: noStore });
+  }
+  if (error instanceof ContentBlockedError) {
+    return contentBlockedResponse(error, noStore);
   }
   logger.error("request.failed", error, { method: request.method, route });
   return Response.json({ error: "Internal Server Error" }, { status: 500, headers: noStore });

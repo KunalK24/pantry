@@ -1,6 +1,7 @@
 import { MAX_STAPLES } from "@pantry/shared/staples";
 
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { MAX_JSON_REQUEST_BYTES, readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { stapleInputSchema } from "@/schemas/staple";
@@ -46,6 +47,9 @@ export async function POST(request: Request) {
   try {
     return Response.json(await addStaple(auth.user.id, result.data.name));
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     if (error instanceof StapleLimitError) {
       return Response.json({ error: `You can have up to ${MAX_STAPLES} staples. Remove one to add another.` }, { status: 409 });
     }

@@ -21,6 +21,11 @@ export function isConflict(error: unknown) {
   return error instanceof GroceryRequestError && error.status === 409;
 }
 
+/** What the content filter says about a change, ready to show, or null when it failed for another reason. */
+export function blockedMessage(error: unknown): string | null {
+  return error instanceof GroceryRequestError && error.status === 422 ? error.message : null;
+}
+
 async function request<T>(path: string, isValue: (value: unknown) => value is T, init?: RequestInit): Promise<T> {
   const response = await clientFetch(path, init);
   const payload: unknown = await response.json().catch(() => null);

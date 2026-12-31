@@ -92,7 +92,7 @@ describe("imported recipe image storage", () => {
   it("requires an owned, successful, unexpired import job before fetching", async () => {
     findJob.mockResolvedValue(null);
     await expect(saveImportedRecipeImage(userId, recipeId, jobId)).rejects.toMatchObject({ code: "invalid_candidate" });
-    expect(findRecipe).toHaveBeenCalledWith({ where: { id: recipeId, userId }, select: { id: true } });
+    expect(findRecipe).toHaveBeenCalledWith({ where: { id: recipeId, userId, holds: { none: {} } }, select: { id: true } });
     expect(findJob).toHaveBeenCalledWith({
       where: expect.objectContaining({ id: jobId, userId, type: "RECIPE_IMPORT", status: "SUCCEEDED", expiresAt: { gt: expect.any(Date) } }),
       select: { resultJson: true },

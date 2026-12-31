@@ -4,9 +4,11 @@ import type { FriendRecipeDetail, FriendRecipePage } from "@pantry/shared/friend
 import { recipeMealTypes } from "@pantry/shared/recipe";
 
 import { Prisma } from "@/generated/prisma/client";
+import { ContentBlockedError, findBlockedText, recipeContent } from "@/lib/content-filter";
 import { calculateIngredientAvailability, calculateRecipeAvailability, indexPantry } from "@/lib/grocery-list";
 import { takePage } from "@/lib/page-cursor";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import { withoutPhotoMetadata } from "@/lib/recipe-thumbnail";
 import type { FriendRecipeQuery, ShareRecipesInput } from "@/schemas/friends";
 import { FriendError, friendSelect, notCopiedFrom, sharedWith, toFriend } from "@/services/friend-service";
@@ -114,6 +116,21 @@ export async function getFriendRecipe(userId: string, recipeId: string): Promise
   };
 }
 
+const sharedContentSelect = {
+  name: true, description: true, instructions: true, sourceUrl: true,
+  ingredients: { select: {
+    quantity: true, unit: true, brand: true, modifiers: true, ingredient: { select: { name: true } },
+  } },
+} satisfies Prisma.RecipeSelect;
+
+/** Everything a friend would read, including the address of the site it came from. */
+function sharedContent({ sourceUrl, ingredients, ...recipe }: Prisma.RecipeGetPayload<{ select: typeof sharedContentSelect }>) {
+  return [
+    ...recipeContent({ ...recipe, ingredients: ingredients.map(({ ingredient, ...line }) => ({ ...line, name: ingredient.name })) }),
+    { kind: "text" as const, text: sourceUrl },
+  ];
+}
+
 /** Copies a friend's recipe into this person's own book. Saving it twice returns the first copy. */
 export async function saveFriendRecipe(userId: string, recipeId: string): Promise<string> {
   const existing = await savedCopy(userId, recipeId);
@@ -128,6 +145,9 @@ export async function saveFriendRecipe(userId: string, recipeId: string): Promis
   });
   if (!original) {
     throw new FriendError("not_found");
+  }
+  if (findBlockedText(sharedContent(original))) {
+    throw new ContentBlockedError("This recipe has words Pantry doesn’t allow, so it can’t be saved.");
   }
   const image = original.image && !original.image.isFromSource ? original.image : null;
   const ingredients = original.ingredients.map((line) => ({ line, ingredientId: randomUUID() }));
@@ -175,14 +195,22 @@ export async function saveFriendRecipe(userId: string, recipeId: string): Promis
 /** Shows this person's own recipes to friends, or stops showing them. Returns how many are now shown. */
 export async function shareRecipes(userId: string, { recipeIds, isShared }: ShareRecipesInput): Promise<number> {
   const ids = [...new Set(recipeIds)];
-  const owned = await prisma.recipe.findMany({ where: { id: { in: ids }, userId }, select: { id: true } });
+  const owned = await prisma.recipe.findMany({ where: { id: { in: ids }, userId, ...notHeld }, select: { id: true } });
   if (owned.length !== ids.length) {
     throw new FriendError("not_found");
   }
   if (isShared) {
+    // Checked again here, because a recipe may have been saved before the filter. Ones already shared stay shared.
+    const unshared = await prisma.recipe.findMany({ where: { id: { in: ids }, userId, share: null }, select: sharedContentSelect });
+    for (const recipe of unshared) {
+      const blocked = findBlockedText(sharedContent(recipe));
+      if (blocked) {
+        throw new ContentBlockedError(`“${recipe.name}” can’t be shared because it has “${blocked}” in it. Please remove or change that first.`);
+      }
+    }
     await prisma.recipeShare.createMany({ data: owned.map(({ id }) => ({ recipeId: id })), skipDuplicates: true });
   } else {
     await prisma.recipeShare.deleteMany({ where: { recipeId: { in: ids } } });
   }
-  return prisma.recipe.count({ where: { userId, share: { isNot: null } } });
+  return prisma.recipe.count({ where: { userId, share: { isNot: null }, ...notHeld } });
 }

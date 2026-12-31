@@ -20,6 +20,7 @@
     "test-user:remove": "tsx scripts/remove-test-user.ts",
     "invite": "tsx scripts/invite.ts",
     "plus": "tsx scripts/grant-plus.ts",
+    "moderate": "tsx scripts/moderate.ts",
     "food-art:export": "tsx scripts/export-food-art.tsx",
     "compare:providers": "tsx scripts/compare-image-providers.ts"
   },

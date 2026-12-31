@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import { publicOrigin } from "@/lib/public-origin";
 import { type ChangePasswordInput, type PasswordResetInput } from "@/schemas/auth";
 import {
@@ -146,7 +147,7 @@ export async function deleteAccount(userId: string, password: string) {
 /** How much this account has saved, for its own Account page. */
 export async function getKitchenCounts(userId: string) {
   const [recipes, pantryItems] = await Promise.all([
-    prisma.recipe.count({ where: { userId } }),
+    prisma.recipe.count({ where: { userId, ...notHeld } }),
     prisma.pantryItem.count({ where: { userId } }),
   ]);
   return { recipes, pantryItems };

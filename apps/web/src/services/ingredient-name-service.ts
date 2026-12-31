@@ -1,5 +1,6 @@
 import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 
 const MAX_NAMES = 300;
 
@@ -10,7 +11,7 @@ export async function listIngredientNames(userId: string) {
       where: { userId }, distinct: ["name"], orderBy: { name: "asc" }, take: MAX_NAMES, select: { name: true },
     }),
     prisma.ingredient.findMany({
-      where: { recipes: { some: { recipe: { userId } } } },
+      where: { recipes: { some: { recipe: { userId, ...notHeld } } } },
       distinct: ["name"], orderBy: { name: "asc" }, take: MAX_NAMES, select: { name: true },
     }),
   ]);

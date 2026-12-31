@@ -80,6 +80,30 @@ pnpm plus person@example.com 2027-04-30
 
 Run it again with a new date to change the end, or run `pnpm plus --revoke person@example.com` to end access now.
 
+### Moderating people and recipes
+
+Each report email includes the command that opens it. Like `pnpm invite`, it uses production unless you add `--dev`, and it asks before suspending, banning or deleting.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm moderate --reports` | Lists open reports, urgent ones first |
+| `pnpm moderate --report REPORT_ID` | Shows a report. Add `--photo` to open its photo, blurred |
+| `pnpm moderate --close REPORT_ID --note "Removed"` | Marks a report as handled |
+| `pnpm moderate --hold REPORT_ID` | Locks evidence: bans the person and hides saved copies, but deletes nothing |
+| `pnpm moderate --release REPORT_ID` | Unlocks evidence |
+| `pnpm moderate person@example.com` | Shows their status, the recipes friends can see with their IDs, and any reports |
+| `pnpm moderate person@example.com --suspend 7 --reason "Spam"` | Suspends them for 7 days. It ends by itself |
+| `pnpm moderate person@example.com --ban --reason "Hate speech"` | Bans them until you lift it, and deletes the copies other people saved of their recipes. Add `--keep-copies` to leave those |
+| `pnpm moderate person@example.com --lift` | Ends a suspension or ban |
+| `pnpm moderate --list` | Shows everyone suspended or banned |
+| `pnpm moderate --remove-recipe RECIPE_ID` | Deletes a recipe and its photo |
+| `pnpm moderate --remove-recipe RECIPE_ID --with-copies` | Also deletes the copies other people saved |
+| `pnpm moderate person@example.com --remove-photo` | Deletes their profile photo |
+
+A suspended person is signed out at once and sees why when they sign in. Friends stop seeing their name, photo, recipes and invites. Nothing in their own account is deleted. A suspension leaves copies friends already saved. A ban deletes them, and lifting the ban does not bring them back. The reason is your own note and is never shown to them. Deleting a banned account also deletes the ban, so that email address could be used again.
+
+Removing a recipe or photo cannot be undone. **If it may be illegal, lock the report with `--hold` instead**, because deleting it destroys the evidence.
+
 If something feels confusing or breaks, I would love to hear about it. Early feedback is helping me make Pantry useful in a real kitchen.
 
 ## Run it locally

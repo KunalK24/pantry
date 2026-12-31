@@ -42,7 +42,8 @@ export default function PrivacyPage() {
           <li><strong>Invite links</strong> show your name and photo to anyone who opens them. Each adds one person and expires after 7 days.</li>
         </ul>
         <p>You can stop showing a recipe, or remove or block a friend, at any time. Copies that friends already saved stay with them, even if you delete the recipe or your account.</p>
-        <p>If you report a recipe or a person, we keep the report with a copy of the recipe so we can look into it, even if the recipe or an account is later deleted. We don’t tell them who reported it.</p>
+        <p>If you report a recipe or a person, we keep the report so we can look into it, even if the recipe or an account is later deleted. It includes a copy of the recipe, the photo you could see, and the name and email address of the person reported. We delete the photo about 90 days after we finish with the report, unless we need it as evidence or the law requires us to keep it. We don’t tell them who reported it.</p>
+        <p>If a report involves a serious crime, we may hide saved copies of a recipe while it is looked into. We report suspected child sexual abuse to the National Center for Missing &amp; Exploited Children.</p>
       </LegalSection>
 
       <LegalSection title="AI imports">

@@ -49,7 +49,7 @@ export default function ReportDialog({ target, personName, onClose }: {
             <legend className="mb-3 text-sm leading-6 text-[#4e5c52]">What’s wrong? {personName} won’t be told who reported it.</legend>
             {reportReasons.map(({ value, label }) => (
               <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-[#e5e1d8] bg-white px-4 text-sm font-bold has-checked:border-[#35644f] has-checked:bg-[#edf3ed]" key={value}>
-                <input checked={reason === value} className="size-4 accent-[#1d4435]" name="reason" onChange={() => { setReason(value); setError(null); }} type="radio" value={value} />
+                <input checked={reason === value} className="size-4 shrink-0 accent-[#1d4435]" name="reason" onChange={() => { setReason(value); setError(null); }} type="radio" value={value} />
                 {label}
               </label>
             ))}

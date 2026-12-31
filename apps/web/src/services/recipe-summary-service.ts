@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { indexPantry, summarizeRecipeAvailability, type PantryIndex } from "@/lib/grocery-list";
 import { decodePageCursor, encodePageCursor, InvalidPageCursorError, takePage } from "@/lib/page-cursor";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import { escapeLikePattern } from "@/lib/search-text";
 import type { RecipeSummaryQuery } from "@/schemas/list-page";
 import { listPantryItems } from "@/services/pantry-item-service";
@@ -48,6 +49,7 @@ export function recipeSearchFilter(q: string | undefined): Prisma.RecipeWhereInp
 function recipeFilter(userId: string, { q, mealType, favorite, shared }: RecipeSummaryQuery): Prisma.RecipeWhereInput {
   return {
     userId,
+    ...notHeld,
     ...(mealType ? { mealType } : {}),
     ...(favorite ? { isFavorite: true } : {}),
     ...(shared ? { share: { isNot: null } } : {}),

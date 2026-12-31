@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import {
   MAX_JSON_REQUEST_BYTES,
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
     const list = await createGroceryList(auth.user.id, parsed.data.name);
     return Response.json({ list }, { status: 201 });
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     logger.error("request.failed", error, { method: "POST", route: "/api/grocery-lists" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }

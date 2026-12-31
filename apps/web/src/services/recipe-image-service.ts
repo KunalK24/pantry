@@ -2,6 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import { AiJobStatus, AiJobType, type Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 import { recipeImageFields, recipeImageVersion } from "@/lib/recipe-image-version";
 import { isWorthStoring, makeRecipeThumbnail, THUMBNAIL_MIME, withoutPhotoMetadata } from "@/lib/recipe-thumbnail";
@@ -34,13 +35,13 @@ export function validateImage(data: Buffer, mimeType: string): RecipeImageMime {
 }
 
 async function ownedRecipe(userId: string, recipeId: string) {
-  const recipe = await prisma.recipe.findFirst({ where: { id: recipeId, userId }, select: { id: true } });
+  const recipe = await prisma.recipe.findFirst({ where: { id: recipeId, userId, ...notHeld }, select: { id: true } });
   if (!recipe) {throw new RecipeNotFoundError(recipeId);}
 }
 
 /** Photos of your own recipes, and of friends' shared ones unless the photo belongs to the site they imported from. */
 const visibleImage = (userId: string) => ({
-  OR: [{ recipe: { userId } }, { isFromSource: false, recipe: sharedWith(userId) }],
+  OR: [{ recipe: { userId, ...notHeld } }, { isFromSource: false, recipe: sharedWith(userId) }],
 }) satisfies Prisma.RecipeImageWhereInput;
 
 /** The current photo version, read without loading the photo itself. */

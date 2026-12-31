@@ -7,6 +7,7 @@ import { calculateCookingPreview, isValidRemainingAmount, isZeroQuantity, restor
 import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import type { CookedMealInput, CookPreviewQuery } from "@/schemas/cooked-meal";
 import { formatWeekStart } from "@/schemas/weekly-plan";
 import { listPantryItems } from "@/services/pantry-item-service";
@@ -150,7 +151,7 @@ async function applyPantryChanges(
 export async function recordCookedMeal(userId: string, input: CookedMealInput) {
   try {
     const [recipe, repeated] = await Promise.all([
-      prisma.recipe.findFirst({ where: { id: input.recipeId, userId }, select: { id: true } }),
+      prisma.recipe.findFirst({ where: { id: input.recipeId, userId, ...notHeld }, select: { id: true } }),
       prisma.cookedMeal.findFirst({ where: { id: input.id, userId }, select: { id: true } }),
     ]);
     if (!recipe) {

@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import {
   formatWeekStart,
   type WeeklyPlanInput,
@@ -12,6 +13,7 @@ const weeklyPlanSelect = {
   revision: true,
   updatedAt: true,
   meals: {
+    where: { recipe: notHeld },
     orderBy: [{ dayOffset: "asc" }, { position: "asc" }],
     select: {
       id: true,
