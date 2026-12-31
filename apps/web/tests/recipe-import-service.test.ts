@@ -259,41 +259,28 @@ describe("recipe import service", () => {
     );
   });
 
-  it("suggests the parsed page's structured recipe photo", async () => {
-    const imageUrl = "https://example.com/finished-dish.jpg";
-    fetchHtml.mockResolvedValue({
-      html: `<img src="https://example.com/logo.png"><script type="application/ld+json">{"@type":"Recipe","image":["${imageUrl}"]}</script>`,
+  describe("on a page with photos", () => {
+    const photoUrl = "https://example.com/finished-dish.jpg";
+    beforeEach(() => fetchHtml.mockResolvedValue({
+      html: `<meta property="og:image" content="${photoUrl}"><script type="application/ld+json">{"@type":"Recipe","image":["${photoUrl}"]}</script>`,
       finalUrl: url,
-    });
-    await expect(importRecipe({ type: "url", url })).resolves.toEqual({
-      draft: recipe,
-      imageCandidate: { kind: "source_url", url: imageUrl },
-    });
-    expect(geminiCreate).not.toHaveBeenCalled();
-  });
+    }));
 
-  it("returns only an image URL actually found on the page through the fallback", async () => {
-    const imageUrl = "https://example.com/finished-dish.jpg";
-    htmlParse.mockRejectedValue(new Error("incomplete"));
-    vi.mocked(fetch).mockImplementation(async () =>
-      firecrawlResponse("# Toast\n## Ingredients\n- 2 slices bread\n## Instructions\nToast bread."));
-    fetchHtml.mockResolvedValue({
-      html: `<script type="application/ld+json">{"@type":"Recipe","image":"${imageUrl}"}</script>`,
-      finalUrl: url,
+    it("offers no photo from a page it can read directly", async () => {
+      await expect(importRecipe({ type: "url", url })).resolves.toEqual({ draft: recipe, imageCandidate: null });
+      expect(fetch).not.toHaveBeenCalled();
     });
-    geminiCreate.mockResolvedValueOnce({
-      output_text: JSON.stringify({ ...recipe, imageUrl }),
-    });
-    await expect(importRecipe({ type: "url", url })).resolves.toEqual({
-      draft: recipe,
-      imageCandidate: { kind: "source_url", url: imageUrl },
-    });
-    geminiCreate.mockResolvedValueOnce({
-      output_text: JSON.stringify({ ...recipe, imageUrl: "https://example.com/invented.jpg" }),
-    });
-    await expect(importRecipe({ type: "url", url })).resolves.toEqual({
-      draft: recipe,
-      imageCandidate: null,
+
+    it("neither asks the AI for a photo nor accepts one it returns", async () => {
+      htmlParse.mockRejectedValue(new Error("incomplete"));
+      geminiCreate.mockResolvedValueOnce({
+        output_text: JSON.stringify({ ...recipe, imageUrl: photoUrl, finishedDishPhoto: true }),
+      });
+      await expect(importRecipe({ type: "url", url })).resolves.toEqual({ draft: recipe, imageCandidate: null });
+      const request = JSON.stringify(geminiCreate.mock.calls[0][0]);
+      expect(request).not.toContain(photoUrl);
+      expect(request).not.toContain("imageUrl");
+      expect(vi.mocked(fetch).mock.calls.map(([target]) => target)).toEqual(["https://api.firecrawl.dev/v2/scrape"]);
     });
   });
 

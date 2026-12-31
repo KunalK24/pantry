@@ -15,7 +15,6 @@ import PhotoPicker, { useFilePreview } from "@/components/PhotoPicker";
 import RecipeForm, { type RecipeFormDraft, type RecipeFormValues, type RecipeImageCandidate } from "@/components/RecipeForm";
 import { MAX_RECIPE_SOURCE_BYTES, prepareRecipeImage } from "@/lib/recipe-import-image";
 import { recipeInputSchema, videoRecipeDraftSchema } from "@/schemas/recipe";
-import { aiJobIdSchema } from "@/schemas/ai-job";
 
 type ImportRecipeDialogProps = {
   onRecipeCreated: () => void;
@@ -45,7 +44,6 @@ export type SavedImport = {
   hadSourceImage: boolean;
   draft: RecipeFormValues | null;
   formDraft: RecipeFormDraft | null;
-  draftJobId: string | null;
   draftKey: string;
   missingFields: string[];
   imageCandidate: RecipeImageCandidate | null;
@@ -63,17 +61,16 @@ export function restorableDraft(saved: SavedImport & { sourceImage?: File | null
     sourceUrl: saved.sourceUrl,
     hadSourceImage: saved.hadSourceImage,
     draft: saved.draft,
-    draftJobId: saved.draftJobId,
     draftKey: saved.draftKey,
     missingFields: saved.missingFields,
     formDraft: saved.formDraft ? {
       ...saved.formDraft,
       imageFile: null,
-      imageChoice: saved.formDraft.imageChoice === "upload" ||
-        (saved.formDraft.imageChoice === "suggested" && saved.imageCandidate?.kind === "source_upload")
+      imageChoice: saved.formDraft.imageChoice === "upload" || saved.formDraft.imageChoice === "suggested"
         ? "omit" : saved.formDraft.imageChoice,
     } : null,
-    imageCandidate: saved.imageCandidate?.kind === "source_upload" ? null : saved.imageCandidate,
+    // A photo file can't be stored. Older drafts may name a website photo, which is no longer offered.
+    imageCandidate: null,
   };
 }
 
@@ -101,11 +98,7 @@ function responseErrorMessage(payload: unknown) {
 const completeImportResponseSchema = z.object({
   status: z.undefined().optional(),
   draft: recipeInputSchema,
-  imageCandidate: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("source_url"), url: z.url() }),
-    z.object({ kind: z.literal("source_upload") }),
-  ]).nullable(),
-  importJobId: aiJobIdSchema.nullable(),
+  imageCandidate: z.object({ kind: z.literal("source_upload") }).nullable(),
 });
 const importResponseSchema = z.union([
   completeImportResponseSchema,
@@ -114,7 +107,6 @@ const importResponseSchema = z.union([
     draft: videoRecipeDraftSchema,
     missingFields: z.array(z.string()),
     imageCandidate: z.null(),
-    importJobId: z.null(),
   }),
 ]);
 
@@ -165,7 +157,6 @@ export default function ImportRecipeDialog({
   const [formDraft, setFormDraft] = useState<RecipeFormDraft | null>(null);
   const [draftKey, setDraftKey] = useState("");
   const [draftUserId, setDraftUserId] = useState<string | null>(null);
-  const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [missingFields, setMissingFields] = useState<string[]>([]);
   const [imageCandidate, setImageCandidate] = useState<RecipeImageCandidate | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -218,7 +209,6 @@ export default function ImportRecipeDialog({
         setSourceImage(saved.sourceImage ?? null);
         setDraft(saved.draft);
         setFormDraft(saved.formDraft);
-        setDraftJobId(saved.draftJobId);
         setDraftKey(saved.draftKey);
         setMissingFields(saved.missingFields);
         setImageCandidate(saved.imageCandidate);
@@ -240,13 +230,13 @@ export default function ImportRecipeDialog({
     }
     const saved: SavedImport & { sourceImage: File | null } = {
       step, importMode, sourceText, sourceUrl, hadSourceImage: Boolean(sourceImage), sourceImage,
-      draft, formDraft, draftJobId, draftKey, missingFields, imageCandidate,
+      draft, formDraft, draftKey, missingFields, imageCandidate,
     };
     volatileDrafts.set(draftUserId, saved);
     try {
       window.sessionStorage.setItem(`${draftStoragePrefix}${draftUserId}`, JSON.stringify(restorableDraft(saved)));
     } catch { /* Navigation still retains the in-memory copy. */ }
-  }, [draftUserId, step, importMode, sourceText, sourceUrl, sourceImage, draft, formDraft, draftJobId, draftKey, missingFields, imageCandidate]);
+  }, [draftUserId, step, importMode, sourceText, sourceUrl, sourceImage, draft, formDraft, draftKey, missingFields, imageCandidate]);
 
   useEffect(() => {
     if (isConfirmingDiscard) {
@@ -330,7 +320,6 @@ export default function ImportRecipeDialog({
     setDraft(null);
     setFormDraft(null);
     setDraftKey("");
-    setDraftJobId(null);
     setMissingFields([]);
     setImageCandidate(null);
     setError(null);
@@ -518,13 +507,10 @@ export default function ImportRecipeDialog({
       setFormDraft(null);
       setDraftKey(crypto.randomUUID());
       setMissingFields(result.data.status === "needs_input" ? result.data.missingFields : []);
-      setDraftJobId(result.data.importJobId);
       setImageCandidate(
-        result.data.imageCandidate?.kind === "source_url" && result.data.importJobId
-          ? { ...result.data.imageCandidate, importJobId: result.data.importJobId }
-          : result.data.imageCandidate?.kind === "source_upload" && preparedImageRef.current
-            ? { kind: "source_upload", file: preparedImageRef.current }
-            : null,
+        result.data.imageCandidate && preparedImageRef.current
+          ? { kind: "source_upload", file: preparedImageRef.current }
+          : null,
       );
       setStep("review");
       requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLInputElement>("#recipe-name")?.focus());

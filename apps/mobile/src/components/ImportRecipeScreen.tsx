@@ -131,7 +131,7 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
     initialEditorDraft={edited} onEditorDraftChange={setEdited}
     onImportedSave={() => clearRecipeImportWork(sessionKey)}
     importNeedsInput={draft.status === "needs_input"}
-    imageCandidateAvailable={draft.imageCandidate !== null} onBack={() => setReviewing(false)} />;
+    onBack={() => setReviewing(false)} />;
 
   function allowAndImport() {
     setAiConsent(session.user.id, true);

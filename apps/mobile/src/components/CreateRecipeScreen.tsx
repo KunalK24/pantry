@@ -26,7 +26,7 @@ const emptyIngredient = (id: number): IngredientDraft => ({
   modifiers: [], packageQuantity: null, packageUnit: null,
 });
 
-export default function CreateRecipeScreen({ session, initialRecipe, importDraft, initialEditorDraft, onEditorDraftChange, onImportedSave, onBack, imageCandidateAvailable = false, importNeedsInput = false }: {
+export default function CreateRecipeScreen({ session, initialRecipe, importDraft, initialEditorDraft, onEditorDraftChange, onImportedSave, onBack, importNeedsInput = false }: {
   session: Session;
   initialRecipe?: RecipeDetail;
   importDraft?: RecipeImportDraft;
@@ -34,7 +34,6 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
   onEditorDraftChange?: (draft: RecipeEditorDraft) => void;
   onImportedSave?: () => void;
   onBack?: () => void;
-  imageCandidateAvailable?: boolean;
   importNeedsInput?: boolean;
 }) {
   const { clearSession } = useAuth();
@@ -174,7 +173,6 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
       <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
         {importDraft ? <Banner tone="info">Check every field before saving. The imported recipe stays a draft until you save it.</Banner> : null}
         {importNeedsInput ? <Banner tone="info">The video left out some recipe details. Fill in blank fields before saving; no amounts or steps were guessed.</Banner> : null}
-        {imageCandidateAvailable ? <Banner tone="info">A source image was found but will not be saved with this recipe.</Banner> : null}
 
         <FormSection>
           <TextInput accessibilityLabel="Recipe name" editable={!saving} maxLength={200} multiline submitBehavior="blurAndSubmit"

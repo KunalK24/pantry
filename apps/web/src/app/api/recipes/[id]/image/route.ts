@@ -10,13 +10,11 @@ import {
   getRecipeImageVersion,
   RecipeImageError,
   type RecipeImageSize,
-  saveImportedRecipeImage,
   saveRecipeImage,
 } from "@/services/recipe-image-service";
 import { RecipeNotFoundError } from "@/services/recipe-service";
 
 type Context = { params: Promise<{ id: string }> };
-const importBodySchema = z.object({ importJobId: z.cuid() });
 const MAX_SAVED_IMAGE_BYTES = 5 * 1024 * 1024;
 
 async function contextFor(request: Request, context: Context) {
@@ -36,7 +34,7 @@ function errorResponse(error: unknown) {
     return Response.json({ error: "Recipe not found" }, { status: 404 });
   }
   if (error instanceof RecipeImageError) {
-    const status = error.code === "too_large" ? 413 : error.code === "source_unavailable" ? 502 : 400;
+    const status = error.code === "too_large" ? 413 : 400;
     return Response.json({ error: error.code }, { status });
   }
   logger.error("request.failed", error, { route: "/api/recipes/[id]/image" });
@@ -141,13 +139,6 @@ export async function POST(request: Request, context: Context) {
         throw new RecipeImageError("too_large");
       }
       image = await saveRecipeImage(scope.userId!, scope.recipeId!, Buffer.from(await file.arrayBuffer()), file.type);
-    } else if (contentType.startsWith("application/json")) {
-      const body = await readBoundedBody(request, 1024);
-      const parsed = importBodySchema.safeParse(JSON.parse(body.toString("utf8")));
-      if (!parsed.success) {
-        return Response.json({ error: "Invalid input" }, { status: 400 });
-      }
-      image = await saveImportedRecipeImage(scope.userId!, scope.recipeId!, parsed.data.importJobId);
     } else {
       return Response.json({ error: "Unsupported content type" }, { status: 415 });
     }
