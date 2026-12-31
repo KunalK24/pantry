@@ -28,6 +28,7 @@ vi.mock("@/services/recipe-url-acquisition-service", () => ({
 }));
 vi.mock("@/lib/recipe-parser", () => ({ parseRecipeHtml: htmlParse }));
 
+import { createUsageMeter } from "@/lib/ai-usage";
 import { importRecipe } from "@/services/recipe-import-service";
 import { RecipeUrlAcquisitionError } from "@/services/recipe-url-acquisition-service";
 
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("GEMINI_API_KEY", "gemini-test");
   vi.stubEnv("FIRECRAWL_API_KEY", "firecrawl-test");
+  vi.stubEnv("YOUTUBE_API_KEY", "");
   vi.stubEnv("GEMINI_MODEL", "configured-model");
   fetchHtml.mockResolvedValue({ html: "<html>recipe</html>", finalUrl: url });
   htmlParse.mockResolvedValue(recipe);
@@ -106,6 +108,56 @@ describe("recipe import service", () => {
       ],
       store: false,
     });
+  });
+
+  describe("with video lengths checked", () => {
+    const videoUrl = "https://www.youtube.com/watch?v=AbC123_-xyz";
+    const lookup = (items: unknown[], status = 200) =>
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ items }, { status }));
+    const video = (duration: string) => [{ contentDetails: { duration } }];
+    beforeEach(() => vi.stubEnv("YOUTUBE_API_KEY", "youtube-test"));
+
+    it.each(["PT20M", "PT57S"])("reads a video of %s", async (duration) => {
+      lookup(video(duration));
+      geminiCreate.mockResolvedValueOnce({ output_text: JSON.stringify({ ...recipe, isRecipe: true }) });
+      await expect(importRecipe({ type: "url", url: videoUrl })).resolves.toMatchObject({ draft: recipe });
+      const [requested, init] = vi.mocked(fetch).mock.calls[0];
+      expect(requested).toContain("id=AbC123_-xyz");
+      expect(requested).not.toContain("youtube-test");
+      expect(init?.headers).toEqual({ "x-goog-api-key": "youtube-test" });
+    });
+
+    it.each(["PT20M1S", "PT1H", "P1DT2S"])("refuses a video of %s before paying for it", async (duration) => {
+      lookup(video(duration));
+      await expect(importRecipe({ type: "url", url: videoUrl })).rejects.toMatchObject({ code: "video_too_long" });
+      expect(geminiCreate).not.toHaveBeenCalled();
+    });
+
+    it("refuses missing videos, live streams and failed lookups", async () => {
+      lookup([]);
+      await expect(importRecipe({ type: "url", url: videoUrl })).rejects.toMatchObject({ code: "invalid_source" });
+      lookup(video("P0D"));
+      await expect(importRecipe({ type: "url", url: videoUrl })).rejects.toMatchObject({ code: "invalid_source" });
+      lookup([], 403);
+      await expect(importRecipe({ type: "url", url: videoUrl })).rejects.toMatchObject({ code: "provider_failure" });
+      expect(geminiCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  it("counts a refused Gemini call as free, and a page read by Firecrawl as paid", async () => {
+    const refused = createUsageMeter();
+    geminiCreate.mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 429 }));
+    await expect(importRecipe({ type: "text", text: "Toast" }, { meter: refused })).rejects.toMatchObject({ code: "rate_limited" });
+    expect(refused.total().costMicros).toBe(0);
+
+    const read = createUsageMeter();
+    htmlParse.mockRejectedValueOnce(new Error("incomplete"));
+    geminiCreate.mockResolvedValueOnce({
+      output_text: JSON.stringify(recipe),
+      usage: { total_input_tokens: 1000, total_output_tokens: 100, total_thought_tokens: 0 },
+    });
+    await importRecipe({ type: "url", url }, { meter: read });
+    expect(read.total()).toEqual({ costMicros: 1500 + 750 + 1267, inputTokens: 1000, outputTokens: 100 });
   });
 
   it("returns a finished draft when only an amount is missing, without inventing it", async () => {
@@ -424,6 +476,8 @@ describe("recipe import service", () => {
     ).resolves.toEqual({ draft: recipe, imageCandidate: null });
     expect(geminiCreate).toHaveBeenCalledTimes(2);
     expect(geminiCreate.mock.calls[0][0].store).toBe(false);
+    expect(geminiCreate.mock.calls[0][0].generation_config).toBeUndefined();
+    expect(geminiCreate.mock.calls[1][0].generation_config).toEqual({ thinking_level: "low" });
     expect(geminiCreate.mock.calls[1][0].input[1]).toEqual({
       type: "image",
       mime_type: "image/png",

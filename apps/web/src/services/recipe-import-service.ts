@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
-import { aiUsageFields } from "@/lib/ai-usage";
+import { aiUsageFields, FIRECRAWL_PAGE_CHARGE, type UsageMeter } from "@/lib/ai-usage";
 import { imageDataError } from "@/lib/image-upload";
 import { enrichIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { logger } from "@/lib/logger";
@@ -22,6 +22,7 @@ import {
   fetchRecipeHtml,
   RecipeUrlAcquisitionError,
 } from "@/services/recipe-url-acquisition-service";
+import { getYoutubeVideoLength, MAX_VIDEO_SECONDS } from "@/services/youtube-video-service";
 
 const GEMINI_TIMEOUT_MS = 40_000;
 const FIRECRAWL_TIMEOUT_MS = 20_000;
@@ -57,6 +58,8 @@ export type RecipeImportResult = {
 type ImportRecipeOptions = {
   signal?: AbortSignal;
   onProgress?: (stage: RecipeImportStage) => void | Promise<void>;
+  /** Adds up what the import costs. */
+  meter?: UsageMeter;
 };
 
 export type RecipeImportErrorCode =
@@ -66,7 +69,8 @@ export type RecipeImportErrorCode =
   | "not_configured"
   | "provider_failure"
   | "source_access_denied"
-  | "timeout";
+  | "timeout"
+  | "video_too_long";
 
 export class RecipeImportError extends Error {
   constructor(
@@ -210,12 +214,29 @@ const videoRecipeJSONSchema = {
   required: ["isRecipe", "name", "instructions", "ingredients"],
 } satisfies z.core.JSONSchema.JSONSchema;
 
+/** Refuses a video that is too long to read, and returns its length, or null when lengths are not being checked. */
+async function checkVideoLength(canonicalUrl: string, signal?: AbortSignal): Promise<number | null> {
+  const length = await getYoutubeVideoLength(new URL(canonicalUrl).searchParams.get("v") ?? "", signal);
+  throwIfAborted(signal);
+  if (length.status === "known") {
+    if (length.seconds > MAX_VIDEO_SECONDS) {
+      throw new RecipeImportError("video_too_long");
+    }
+    return length.seconds;
+  }
+  if (length.status === "unchecked") {
+    return null;
+  }
+  throw new RecipeImportError(length.status === "not_found" ? "invalid_source" : "provider_failure");
+}
+
 async function importYoutubeVideo(url: string, options: ImportRecipeOptions): Promise<RecipeImportResult> {
   await reportProgress("acquiring_source", options);
   const canonicalUrl = youtubeVideoUrl(url);
   if (!canonicalUrl) {
     throw new RecipeImportError("invalid_source");
   }
+  const videoSeconds = await checkVideoLength(canonicalUrl, options.signal);
   await reportProgress("normalizing", options);
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -224,9 +245,10 @@ async function importYoutubeVideo(url: string, options: ImportRecipeOptions): Pr
 
   let output: string | undefined;
   const startedAt = Date.now();
+  const requestSignal = timedSignal(options.signal, 75_000);
+  const call = options.meter?.startGeminiCall({ videoSeconds: videoSeconds ?? MAX_VIDEO_SECONDS });
   try {
     const client = new GoogleGenAI({ apiKey });
-    const requestSignal = timedSignal(options.signal, 75_000);
     const interaction = await rejectOnAbort(client.interactions.create({
       model: process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
       input: [
@@ -238,6 +260,7 @@ async function importYoutubeVideo(url: string, options: ImportRecipeOptions): Pr
       response_format: { type: "text", mime_type: "application/json", schema: videoRecipeJSONSchema },
       store: false,
     }, { retries: { strategy: "none" }, signal: requestSignal }), requestSignal);
+    call?.answered(interaction);
     output = interaction.output_text;
     logger.info("ai.extraction_succeeded", {
       feature: "recipe",
@@ -246,6 +269,9 @@ async function importYoutubeVideo(url: string, options: ImportRecipeOptions): Pr
       ...aiUsageFields(interaction),
     });
   } catch (error) {
+    if (!requestSignal.aborted) {
+      call?.failed();
+    }
     logger.warn("ai.extraction_failed", {
       feature: "recipe",
       sourceType: "youtube",
@@ -325,16 +351,20 @@ async function extractWithGemini(
   throwIfAborted(signal);
   let output: string | undefined;
   const startedAt = Date.now();
+  const requestSignal = timedSignal(signal, GEMINI_TIMEOUT_MS);
+  const call = options.meter?.startGeminiCall(
+    typeof input === "string" ? { textLength: input.length } : { imageCount: input.filter(({ type }) => type === "image").length },
+  );
   try {
     const client = new GoogleGenAI({ apiKey });
-    const requestSignal = timedSignal(signal, GEMINI_TIMEOUT_MS);
     const interaction = await rejectOnAbort(
       client.interactions.create(
         {
           model: process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
           input,
           system_instruction: `Extract a recipe from the supplied ${sourceType === "url" ? "recipe page" : sourceType === "image" ? "recipe image" : "recipe text"}.\n${baseInstruction}\nFor URL sources, choose imageUrl only from the supplied candidate URLs when one clearly depicts the finished dish; otherwise use null. Do not invent or alter image URLs. For image sources, set finishedDishPhoto true only if the source image clearly depicts the finished dish, not recipe text or a screenshot.`,
-          ...(sourceType === "url"
+          // Left to itself the model thinks for so long over a photo that some imports time out.
+          ...(sourceType === "url" || sourceType === "image"
             ? { generation_config: { thinking_level: "low" as const } }
             : {}),
           response_format: {
@@ -348,6 +378,7 @@ async function extractWithGemini(
       ),
       requestSignal,
     );
+    call?.answered(interaction);
     output = interaction.output_text;
     logger.info("ai.extraction_succeeded", {
       feature: "recipe",
@@ -356,6 +387,9 @@ async function extractWithGemini(
       ...aiUsageFields(interaction),
     });
   } catch (error) {
+    if (!requestSignal.aborted) {
+      call?.failed();
+    }
     logger.warn("ai.extraction_failed", {
       feature: "recipe",
       sourceType,
@@ -486,7 +520,7 @@ async function readBoundedJson(
 
 async function scrapeMarkdown(
   url: string,
-  signal?: AbortSignal,
+  { signal, meter }: ImportRecipeOptions,
 ): Promise<string> {
   const key = process.env.FIRECRAWL_API_KEY;
   if (!key) {
@@ -559,6 +593,8 @@ async function scrapeMarkdown(
   if ([401, 403, 429].includes(metadata.statusCode)) {
     throw new RecipeImportError("source_access_denied");
   }
+  // Firecrawl charges for any other page it returns, even an error page.
+  meter?.add(FIRECRAWL_PAGE_CHARGE);
   if (metadata.statusCode < 200 || metadata.statusCode >= 300) {
     throw new RecipeImportError("invalid_source");
   }
@@ -619,7 +655,7 @@ async function importUrl(
     }
   }
   await reportProgress("acquiring_source", options);
-  const markdown = await scrapeMarkdown(url, signal);
+  const markdown = await scrapeMarkdown(url, options);
   const imageUrls = [
     ...(source ? imageCandidatesFromHtml(source.html, source.finalUrl) : []),
     ...imageCandidatesFromMarkdown(markdown, url),

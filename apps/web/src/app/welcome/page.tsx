@@ -11,7 +11,7 @@ import { canShowLegalPages, legalLinks } from "@/lib/legal";
 
 const title = "Pantry: cook what you have";
 const description =
-  "Save recipes from YouTube Shorts, recipe sites and photos, keep track of the food in your kitchen, and see which of your recipes you can cook with it.";
+  "Save recipes from YouTube videos and Shorts, recipe sites and photos, keep track of the food in your kitchen, and see which of your recipes you can cook with it.";
 
 export const metadata: Metadata = {
   title,
@@ -116,7 +116,7 @@ export default function LandingPage() {
               </p>
               <p className="mt-10 text-lg font-bold">Import from</p>
               <ul className="mt-4 flex flex-wrap gap-3">
-                {["Recipe sites", "Photos of recipes", "YouTube Shorts", "Pasted text"].map((source) => (
+                {["Recipe sites", "Photos of recipes", "YouTube videos and Shorts", "Pasted text"].map((source) => (
                   <li className={`${displayClasses} rounded-2xl bg-[#fff4df] px-5 py-3 text-xl tracking-[-0.01em]! text-[#7d3422] sm:text-2xl`} key={source}>{source}</li>
                 ))}
               </ul>

@@ -73,6 +73,12 @@ export async function POST(request: Request) {
     if (error instanceof RecipeImportError) {
       if (error.code === "rate_limited") { return Response.json({ error: "Recipe provider is busy. Please try again." }, { status: 429 }); }
       if (error.code === "not_configured") { return Response.json({ error: "Recipe import is unavailable" }, { status: 503 }); }
+      if (error.code === "video_too_long") {
+        return Response.json({
+          error: "That video is longer than 20 minutes. Try a shorter one, or paste its recipe text.",
+          code: "VIDEO_TOO_LONG",
+        }, { status: 422 });
+      }
       if (error.code === "invalid_source" || error.code === "source_access_denied") {
         return Response.json({ error: isYoutubeImport
           ? "Could not read a recipe from that public YouTube video. Try pasting its recipe text."

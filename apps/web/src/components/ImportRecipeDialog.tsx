@@ -630,7 +630,7 @@ export default function ImportRecipeDialog({
         onClose={handleClose}
         ref={dialogRef}
       >
-        <DialogHeader closeLabel="Close import recipe dialog" description={step === "paste" ? "Paste text, share a link or YouTube Short, or add a photo. You can check everything before it’s saved." : "Check every field, then save it to your recipe book."} isCloseDisabled={isSaving} onClose={closeDialog} title={step === "paste" ? "Import recipe" : "Review recipe"} titleId="import-recipe-dialog-title" tone="recipes" />
+        <DialogHeader closeLabel="Close import recipe dialog" description={step === "paste" ? "Paste text, share a link to a recipe page, YouTube video or Short, or add a photo. You can check everything before it’s saved." : "Check every field, then save it to your recipe book."} isCloseDisabled={isSaving} onClose={closeDialog} title={step === "paste" ? "Import recipe" : "Review recipe"} titleId="import-recipe-dialog-title" tone="recipes" />
         <div className="p-5 sm:p-7">
           {step === "paste" ? (
             <form className="space-y-5" onSubmit={handleParse}>
@@ -705,7 +705,7 @@ export default function ImportRecipeDialog({
                         setSourceUrl(event.target.value);
                         setError(null);
                       }}
-                      placeholder="Recipe page or public YouTube Short"
+                      placeholder="Recipe page, YouTube video or Short"
                       required
                       type="url"
                       value={sourceUrl}
@@ -714,7 +714,7 @@ export default function ImportRecipeDialog({
                 )}
                 <p className="mt-3 text-xs leading-5 text-[#6f7a71]" id="recipe-import-disclosure">
                   {importMode === "url"
-                    ? "For YouTube videos, Gemini reviews the public video. For recipe pages, we read the page and send its contents to Gemini. Review and complete the draft before saving."
+                    ? "YouTube videos and Shorts must be public and up to 20 minutes long, and Gemini reviews the video. For recipe pages, we read the page and send its contents to Gemini. Review and complete the draft before saving."
                     : "Recipe sources are sent to Google Gemini for conversion. Review the draft before saving."}
                 </p>
               </div>

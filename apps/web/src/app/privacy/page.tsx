@@ -49,12 +49,13 @@ export default function PrivacyPage() {
         <p>Imports use Google Gemini, an AI service run by Google, to turn what you share into a recipe or a list of food:</p>
         <ul>
           <li><strong>Recipe text and photos</strong>, <strong>photos of your food</strong> and <strong>photos of your receipts</strong> are sent to Google.</li>
-          <li><strong>YouTube links</strong> are sent to Google, which reviews the public video.</li>
+          <li><strong>YouTube links</strong> are sent to Google, which reviews the public video. Pantry checks the video’s length first with YouTube API Services, under the <LegalLink href="https://www.youtube.com/t/terms">YouTube Terms of Service</LegalLink> and <LegalLink href="https://policies.google.com/privacy">Google Privacy Policy</LegalLink>.</li>
           <li><strong>Other recipe links</strong> are opened by Pantry. If we can’t read the recipe directly, the link goes to Firecrawl, a service that reads web pages, and the page’s contents go to Google.</li>
         </ul>
         <p>We don’t send your email address or account details with an import. Please avoid photos that show people or private information, and cover card numbers, names and addresses on a receipt.</p>
         <p>When you correct a line on a receipt, we remember the store, the line’s wording and what you chose, such as its name, size or where you keep it, so the next receipt is read better for you. Only you can use these, and they’re deleted with your account.</p>
         <p>Google doesn’t use these imports to improve its products. It may keep them for a limited time to detect abuse, under the <LegalLink href="https://ai.google.dev/gemini-api/terms">Gemini API terms</LegalLink>.</p>
+        <p>We keep a monthly total of what your imports cost us, by kind of import, so we can set fair limits. It doesn’t include what you imported.</p>
         <p>The iPhone app asks for your permission before the first import, and you can withdraw it in Account. Everything else in Pantry works without AI imports.</p>
       </LegalSection>
 

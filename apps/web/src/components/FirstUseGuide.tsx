@@ -36,7 +36,7 @@ const steps: GuideStep[] = [
     tone: "recipes",
     foods: ["bowl", "books", "basil"],
     actions: [
-      { control: "+ Import recipe", detail: "Paste the text, choose a photo, or enter a link to a recipe page or YouTube Short." },
+      { control: "+ Import recipe", detail: "Paste the text, choose a photo, or enter a link to a recipe page, YouTube video or Short." },
       { control: "Review recipe", detail: "Pantry turns it into a draft. Fix anything that looks wrong." },
       { control: "Save recipe", detail: "It goes into your recipe book, ready to plan." },
     ],
