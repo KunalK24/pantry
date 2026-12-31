@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const draft = await extractPantrySynchronously(parsed.data, request.signal);
+    const draft = await extractPantrySynchronously(auth.user.id, parsed.data, request.signal);
     return Response.json({ draft });
   } catch (error) {
     return importErrorResponse(error, "/api/pantry-extractions");

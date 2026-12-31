@@ -71,6 +71,13 @@ describe("POST /api/recipe-imports", () => {
     expect((await response.json()).error).toContain("pasting its recipe text");
   });
 
+  it("says when a video is too long", async () => {
+    run.mockRejectedValue(new RecipeImportError("video_too_long"));
+    const response = await POST(request({ type: "url", url: "https://youtu.be/AbC123_-xyz" }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ code: "VIDEO_TOO_LONG", error: expect.stringContaining("20 minutes") });
+  });
+
   it("requires authentication", async () => {
     auth.mockResolvedValue({ user: null, response: Response.json({ error: "Unauthorized" }, { status: 401 }) });
     expect((await POST(request({ type: "text", text: "Toast" }))).status).toBe(401);

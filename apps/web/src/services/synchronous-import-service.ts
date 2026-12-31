@@ -1,10 +1,12 @@
 import { AiJobStatus, AiJobType } from "@/generated/prisma/client";
+import { createUsageMeter, type UsageMeter } from "@/lib/ai-usage";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { isYoutubeHost } from "@/lib/youtube-video-url";
 import type { PantryExtractionInput } from "@/schemas/pantry-item";
 import type { ReceiptScanInput } from "@/schemas/receipt";
 import type { RecipeInputRequest } from "@/schemas/recipe";
+import { recordAiUsage } from "@/services/ai-usage-service";
 import { extractPantryItems, PantryImportError } from "@/services/pantry-extraction-service";
 import { readReceipt } from "@/services/receipt-scan-service";
 import { importRecipe, RecipeImportError } from "@/services/recipe-import-service";
@@ -63,15 +65,17 @@ function importFailureCode(error: unknown, requestSignal?: AbortSignal) {
   return error instanceof RecipeImportError || error instanceof PantryImportError ? error.code : "unexpected";
 }
 
-/** Records how each import ended. The error still reaches the route, which logs unexpected ones in full. */
-async function withOutcomeLog<T>(
+/** Records what each import cost and how it ended. The error still reaches the route, which logs unexpected ones in full. */
+async function trackImport<T>(
+  userId: string,
   fields: { feature: "recipe" | "pantry" | "receipt"; sourceType: string },
   requestSignal: AbortSignal | undefined,
-  run: () => Promise<T>,
+  run: (meter: UsageMeter) => Promise<T>,
 ): Promise<T> {
   const startedAt = Date.now();
+  const meter = createUsageMeter();
   try {
-    const result = await run();
+    const result = await run(meter);
     logger.info("import.succeeded", { ...fields, durationMs: Date.now() - startedAt });
     return result;
   } catch (error) {
@@ -81,6 +85,8 @@ async function withOutcomeLog<T>(
       durationMs: Date.now() - startedAt,
     });
     throw error;
+  } finally {
+    await recordAiUsage(userId, `${fields.feature}-${fields.sourceType}`, meter.total());
   }
 }
 
@@ -90,8 +96,8 @@ export async function importRecipeSynchronously(
   requestSignal?: AbortSignal,
 ) {
   const sourceType = input.type === "url" && isYoutubeHost(input.url) ? "youtube" : input.type;
-  return withOutcomeLog({ feature: "recipe", sourceType }, requestSignal, () => withinDeadline(async (signal) => {
-    const result = await importRecipe(input, { signal });
+  return trackImport(userId, { feature: "recipe", sourceType }, requestSignal, (meter) => withinDeadline(async (signal) => {
+    const result = await importRecipe(input, { signal, meter });
     if (signal.aborted) {
       throw new ImportDeadlineError();
     }
@@ -134,11 +140,12 @@ export async function importRecipeSynchronously(
 }
 
 export async function extractPantrySynchronously(
+  userId: string,
   input: PantryExtractionInput,
   requestSignal?: AbortSignal,
 ) {
-  return withOutcomeLog({ feature: "pantry", sourceType: "image" }, requestSignal, () => withinDeadline(async (signal) => {
-    const items = await extractPantryItems(input, { signal });
+  return trackImport(userId, { feature: "pantry", sourceType: "image" }, requestSignal, (meter) => withinDeadline(async (signal) => {
+    const items = await extractPantryItems(input, { signal, meter });
     if (signal.aborted) {
       throw new ImportDeadlineError();
     }
@@ -151,6 +158,6 @@ export async function readReceiptSynchronously(
   input: ReceiptScanInput,
   requestSignal?: AbortSignal,
 ) {
-  return withOutcomeLog({ feature: "receipt", sourceType: "image" }, requestSignal, () =>
-    withinDeadline((signal) => readReceipt(userId, input, { signal }), requestSignal));
+  return trackImport(userId, { feature: "receipt", sourceType: "image" }, requestSignal, (meter) =>
+    withinDeadline((signal) => readReceipt(userId, input, { signal, meter }), requestSignal));
 }

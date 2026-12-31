@@ -41,7 +41,7 @@ describe("POST /api/pantry-extractions", () => {
     const response = await POST(importRequest);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ draft });
-    expect(run).toHaveBeenCalledWith(image, importRequest.signal);
+    expect(run).toHaveBeenCalledWith("user-1", image, importRequest.signal);
     expect(rateLimit).toHaveBeenCalledWith("user-1");
     expect(maxDuration).toBe(120);
   });

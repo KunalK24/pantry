@@ -62,7 +62,11 @@ These commands use production, whatever `apps/web/.env` contains. Set them up on
 
 For deployment, first apply the new migration to the intended production database, then run `pnpm invite` for each existing account that should keep access, and only then deploy the gated application. Protect older generated and preview deployment URLs at the Vercel project level so an older deployment with open sign-up and paid import routes cannot be used to bypass the new gate.
 
-Access request delivery requires `RESEND_API_KEY`, `ACCESS_REQUEST_FROM_EMAIL` (a verified sender), and `ACCESS_REQUEST_TO_EMAIL` in the web app's server-side environment. Recipe and pantry AI imports also have a shared limit of 100 attempts per rolling 24 hours by default; set `IMPORT_GLOBAL_DAILY_LIMIT` to adjust it. The existing per-user limit still applies.
+Access request delivery requires `RESEND_API_KEY`, `ACCESS_REQUEST_FROM_EMAIL` (a verified sender), and `ACCESS_REQUEST_TO_EMAIL` in the web app's server-side environment. Recipe and pantry AI imports also have a shared limit of 100 attempts per rolling 24 hours by default; set `IMPORT_GLOBAL_DAILY_LIMIT` to adjust it. The existing per-user limit of 20 a day still applies.
+
+Each account can also use up to $1.50 of AI imports per calendar month (UTC). Set `AI_MONTHLY_LIMIT_USD` to change it. What each account used is in the `AiUsage` table. The prices behind it are in `apps/web/src/lib/ai-usage.ts`; update them if Google's prices or `GEMINI_MODEL` change.
+
+YouTube videos over 20 minutes are refused once `YOUTUBE_API_KEY` is set. It is a Google Cloud API key limited to the YouTube Data API v3, which must be enabled in that project. Until it is set, videos of any length are read.
 
 Password reset emails use the same `RESEND_API_KEY` and `ACCESS_REQUEST_FROM_EMAIL` sender, plus `APP_ORIGIN` for the link. Until all three are set in production, password reset reports that it is unavailable. Deleting an account also removes its approval, so that person needs a new invitation to return.
 

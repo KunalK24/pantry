@@ -353,6 +353,7 @@ model User {
   groceryLists       GroceryList[]
   cookedMeals        CookedMeal[]
   aiJobs             AiJob[]
+  aiUsage            AiUsage[]
 
   /// When this person last opened Friends. Anything shared since is marked new.
   friendsSeenAt   DateTime?
@@ -434,6 +435,25 @@ model ContentReport {
 
   @@index([reporterId, createdAt])
   @@index([reportedUserId])
+}
+
+/// What one account's AI imports cost in a month, for each kind of import. It holds nothing about what was imported.
+model AiUsage {
+  userId       String
+  /// The first day of the month, in UTC.
+  month        DateTime @db.Date
+  /// The kind of import, such as "recipe-youtube" or "receipt-image".
+  source       String
+  /// Imports that cost something. A recipe page read without AI is free and not counted.
+  imports      Int
+  /// In millionths of a US dollar.
+  costMicros   Int
+  inputTokens  Int
+  outputTokens Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month, source])
 }
 
 /// Free Pantry Plus access given to one account until a date, such as for beta testers.

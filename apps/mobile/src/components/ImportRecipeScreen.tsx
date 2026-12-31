@@ -162,14 +162,14 @@ export default function ImportRecipeScreen({ session }: { session: Session }) {
           </View>
           <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={14} tintColor={colors.primary} weight="semibold" />
         </Pressable> : null}
-        <Text style={styles.intro}>Paste text, share a recipe link or public YouTube Short, or snap a photo. You can check everything before it’s saved.</Text>
+        <Text style={styles.intro}>Paste text, share a link to a recipe, YouTube video or Short, or snap a photo. You can check everything before it’s saved.</Text>
         <SegmentedControl tone="recipes" options={[{ value: "text", label: "Text" }, { value: "url", label: "Link" }, { value: "photo", label: "Photo" }]}
           value={mode} onChange={(option) => { if (!busy) { setMode(option); setError(null); } }} />
         {mode === "text" ? <FormSection>
           <TextInput accessibilityLabel="Recipe text to import" editable={!busy} maxLength={20_000} multiline
             onChangeText={setSourceText} placeholder="Paste ingredients and instructions" placeholderTextColor={placeholderColor}
             style={styles.textSource} textAlignVertical="top" value={sourceText} />
-        </FormSection> : mode === "url" ? <FormSection hint="Works with most recipe sites and public YouTube Shorts.">
+        </FormSection> : mode === "url" ? <FormSection hint="Works with most recipe sites, and public YouTube videos and Shorts up to 20 minutes long.">
           <FormInput accessibilityLabel="Recipe URL to import" autoCapitalize="none" autoCorrect={false}
             editable={!busy} keyboardType="url" maxLength={2048} onChangeText={setSourceUrl}
             placeholder="https://" value={sourceUrl} />

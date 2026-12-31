@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
-import { aiUsageFields } from "@/lib/ai-usage";
+import { aiUsageFields, type UsageMeter } from "@/lib/ai-usage";
 import { imageContentError } from "@/lib/image-upload";
 import { enrichIngredientDetails } from "@/lib/ingredient-normalization";
 import { logger } from "@/lib/logger";
@@ -127,8 +127,14 @@ const pantryItemsJSONSchema = {
   required: ["items"],
 } satisfies z.core.JSONSchema.JSONSchema;
 
+export type ExtractionOptions = {
+  signal?: AbortSignal;
+  /** Adds up what the import costs. */
+  meter?: UsageMeter;
+};
+
 /** Asks Gemini about photos and returns its JSON answer, which the caller still has to check. */
-export async function askGeminiForJson({ input, instruction, schema, feature, thinkingLevel, timeoutMs = GEMINI_TIMEOUT_MS, externalSignal }: {
+export async function askGeminiForJson({ input, instruction, schema, feature, thinkingLevel, timeoutMs = GEMINI_TIMEOUT_MS, externalSignal, meter }: {
   input: GeminiInputPart[];
   instruction: string;
   schema: z.core.JSONSchema.JSONSchema;
@@ -137,6 +143,7 @@ export async function askGeminiForJson({ input, instruction, schema, feature, th
   thinkingLevel?: "low";
   timeoutMs?: number;
   externalSignal?: AbortSignal;
+  meter?: UsageMeter;
 }): Promise<unknown> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -145,13 +152,14 @@ export async function askGeminiForJson({ input, instruction, schema, feature, th
 
   let output: string | undefined;
   const startedAt = Date.now();
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = externalSignal
+    ? AbortSignal.any([timeoutSignal, externalSignal])
+    : timeoutSignal;
+  const call = meter?.startGeminiCall({ imageCount: input.filter(({ type }) => type === "image").length });
 
   try {
     const client = new GoogleGenAI({ apiKey });
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    const signal = externalSignal
-      ? AbortSignal.any([timeoutSignal, externalSignal])
-      : timeoutSignal;
     const interaction = await rejectOnAbort(
       client.interactions.create(
         {
@@ -170,6 +178,7 @@ export async function askGeminiForJson({ input, instruction, schema, feature, th
       ),
       signal,
     );
+    call?.answered(interaction);
     output = interaction.output_text;
     logger.info("ai.extraction_succeeded", {
       feature,
@@ -178,6 +187,9 @@ export async function askGeminiForJson({ input, instruction, schema, feature, th
       ...aiUsageFields(interaction),
     });
   } catch (error) {
+    if (!signal.aborted) {
+      call?.failed();
+    }
     logger.warn("ai.extraction_failed", {
       feature,
       sourceType: "image",
@@ -206,14 +218,15 @@ export async function askGeminiForJson({ input, instruction, schema, feature, th
 
 async function extractWithGemini(
   input: GeminiInputPart[],
-  externalSignal?: AbortSignal,
+  options?: ExtractionOptions,
 ): Promise<PantryItemInput[]> {
   const extracted = await askGeminiForJson({
     input,
     instruction: `Identify the items in the provided image and return a list of them.\n${baseInstruction}`,
     schema: pantryItemsJSONSchema,
     feature: "pantry",
-    externalSignal,
+    externalSignal: options?.signal,
+    meter: options?.meter,
   });
 
   const parsed = pantryExtractionSchema.safeParse(extracted);
@@ -232,7 +245,7 @@ async function extractWithGemini(
 
 export async function extractPantryItems(
   input: PantryExtractionInput,
-  options?: { signal?: AbortSignal },
+  options?: ExtractionOptions,
 ): Promise<PantryItemInput[]> {
   if (imageContentError(input.image.data, input.image.mimeType) !== null) {
     throw new PantryImportError("invalid_source");
@@ -243,5 +256,5 @@ export async function extractPantryItems(
       text: "Pantry items image: list all of the items present in the attached image",
     },
     { type: "image", mime_type: input.image.mimeType, data: input.image.data },
-  ], options?.signal);
+  ], options);
 }

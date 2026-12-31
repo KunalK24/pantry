@@ -8,7 +8,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { receiptAnswerSchema, receiptStoreKey, receiptTextKey, toReceiptLines } from "@/lib/receipt-lines";
 import type { ReceiptSaveInput, ReceiptScanInput } from "@/schemas/receipt";
-import { askGeminiForJson, PantryImportError } from "@/services/pantry-extraction-service";
+import { askGeminiForJson, type ExtractionOptions, PantryImportError } from "@/services/pantry-extraction-service";
 
 /** A long receipt takes longer to write out than a photo of a few items. */
 const RECEIPT_TIMEOUT_MS = 80_000;
@@ -133,7 +133,7 @@ async function findCorrections(userId: string, store: string | null, lines: Rece
 }
 
 /** Reads a receipt into lines to review. The photos are never stored or logged. */
-export async function readReceipt(userId: string, input: ReceiptScanInput, options?: { signal?: AbortSignal }): Promise<ReceiptScan> {
+export async function readReceipt(userId: string, input: ReceiptScanInput, options?: ExtractionOptions): Promise<ReceiptScan> {
   if (input.images.some((image) => imageContentError(image.data, image.mimeType) !== null)) {
     throw new PantryImportError("invalid_source");
   }
@@ -150,6 +150,7 @@ export async function readReceipt(userId: string, input: ReceiptScanInput, optio
     thinkingLevel: "low",
     timeoutMs: RECEIPT_TIMEOUT_MS,
     externalSignal: options?.signal,
+    meter: options?.meter,
   }));
   if (!answer.success) {
     throw new PantryImportError("invalid_extraction");
