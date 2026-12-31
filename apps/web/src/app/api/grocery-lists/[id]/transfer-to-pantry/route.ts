@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { MAX_JSON_REQUEST_BYTES, readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { groceryListIdSchema, groceryTransferSchema } from "@/schemas/named-grocery-list";
@@ -42,6 +43,9 @@ export async function POST(request: Request, context: RouteContext) {
     if (error instanceof NamedGroceryListRevisionConflictError ||
       (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034")) {
       return Response.json({ error: "Grocery list changed since it was loaded", code: "REVISION_CONFLICT" }, { status: 409 });
+    }
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
     }
     logger.error("request.failed", error, { method: "POST", route: "/api/grocery-lists/[id]/transfer-to-pantry" });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });

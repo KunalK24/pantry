@@ -12,6 +12,21 @@ export default function SupportPage() {
     <LegalPage title="Support" intro={
       <p>Email <SupportEmail /> and tell us what happened, and whether you use the website or the iPhone app. Please don’t send your password.</p>
     }>
+      <LegalSection title="How do I report something?">
+        <p>Open the friend’s recipe, or the friend in your list, and choose Report. You can also email <SupportEmail />, even if you don’t use Pantry. If a child is in danger, contact the police first.</p>
+      </LegalSection>
+
+      <LegalSection title="An intimate photo of me was shared without my consent">
+        <p>Email <SupportEmail /> with the subject “Remove my photo”. You don’t need an account, and please don’t attach the photo. Include:</p>
+        <ul>
+          <li>what it shows and where it is, such as the person’s name and the recipe</li>
+          <li>a statement that you believe in good faith it was shared without your consent</li>
+          <li>how to contact you</li>
+          <li>your signature, which can be your typed full name. Someone you authorize can sign for you.</li>
+        </ul>
+        <p>We’ll remove it and any identical copies we know of as soon as we can, and within 48 hours of a valid request.</p>
+      </LegalSection>
+
       <LegalSection title="I can’t sign in">
         <p>Choose <LegalLink href="/forgot-password">Forgot password</LegalLink> and enter your email. The reset link works for one hour. If it doesn’t arrive, check your spam folder.</p>
       </LegalSection>

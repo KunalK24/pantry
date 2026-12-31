@@ -6,7 +6,7 @@ import {
 } from "@pantry/shared/receipt";
 import { useEffect, useRef, useState } from "react";
 
-import { findReceiptMatches, saveReceipt } from "@/lib/receipt-api";
+import { findReceiptMatches, ReceiptBlockedError, saveReceipt } from "@/lib/receipt-api";
 import { formatLocalDate } from "@/lib/week";
 
 const LOOKUP_DELAY_MS = 500;
@@ -84,8 +84,8 @@ export function useReceiptReview(groceryListId: string | undefined, onSaved: (re
       }));
       reset();
       onSaved(result);
-    } catch {
-      setError(receiptText.saveFailed);
+    } catch (caught) {
+      setError(caught instanceof ReceiptBlockedError ? caught.message : receiptText.saveFailed);
     } finally {
       savingRef.current = false;
       setIsSaving(false);

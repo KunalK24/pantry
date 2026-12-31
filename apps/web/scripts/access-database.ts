@@ -9,7 +9,7 @@ const PRODUCTION_FILE = join(homedir(), ".pantry-production.env");
 const DEV_FILE = fileURLToPath(new URL("../.env", import.meta.url));
 const DEV_ORIGIN = "http://localhost:3000";
 
-const PRODUCTION_TEMPLATE = `# Pantry production settings, used only by "pnpm invite" and "pnpm plus".
+const PRODUCTION_TEMPLATE = `# Pantry production settings, used only by "pnpm invite", "pnpm plus" and "pnpm moderate".
 # Keep this file private. It gives full access to everyone's data.
 
 # Neon > your production branch > Connect > copy the postgresql:// connection string.

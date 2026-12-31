@@ -1,5 +1,6 @@
 import { checkNativeRequestOrigin } from "@/lib/auth";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { readBoundedJson, RequestTooLargeError } from "@/lib/request-json";
 import { mobileSignUpSchema } from "@/schemas/auth";
@@ -69,6 +70,9 @@ export async function POST(request: Request) {
       { status: 201, headers: noStore },
     );
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error, noStore);
+    }
     if (error instanceof InvalidInvitationError) {
       return Response.json({ error: "Invitation is invalid or expired" }, { status: 403, headers: noStore });
     }

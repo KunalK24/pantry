@@ -75,6 +75,7 @@ const weeklyPlanSelect = {
   revision: true,
   updatedAt: true,
   meals: {
+    where: { recipe: { holds: { none: {} } } },
     orderBy: [{ dayOffset: "asc" }, { position: "asc" }],
     select: {
       id: true,

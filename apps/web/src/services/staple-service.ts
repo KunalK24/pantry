@@ -1,5 +1,6 @@
 import { MAX_STAPLES, type StaplesResponse } from "@pantry/shared/staples";
 
+import { assertContentAllowed } from "@/lib/content-filter";
 import { identifyIngredient } from "@/lib/ingredient-identity";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -53,6 +54,7 @@ function readStaples(name: string) {
 
 /** Adding a staple twice changes nothing. */
 export async function addStaple(userId: string, name: string): Promise<StaplesResponse> {
+  await assertContentAllowed([{ kind: "food", text: name }]);
   if (await prisma.staple.count({ where: { userId } }) >= MAX_STAPLES) {
     throw new StapleLimitError();
   }

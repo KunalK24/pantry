@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { assertContentAllowed } from "@/lib/content-filter";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
 import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
@@ -27,6 +28,8 @@ export async function startGroceryShoppingCycle(userId: string, listId: string, 
 }
 
 export async function transferGroceryItemsToPantry(userId: string, listId: string, input: GroceryTransferInput) {
+  // The names are already on the list, so only what is new here is checked.
+  await assertContentAllowed(input.items.flatMap(({ unit, location }) => [unit, location].map((text) => ({ kind: "food" as const, text }))));
   const transferred = await prisma.$transaction(async (transaction) => {
     const instances = input.items.map((item) => item.purchaseInstanceId);
     const list = await transaction.groceryList.findFirst({

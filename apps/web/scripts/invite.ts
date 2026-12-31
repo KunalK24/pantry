@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { signInSchema } from "@/schemas/auth";
 
 import { connectToDatabase, createProductionSettings } from "./access-database";
+import { confirm } from "./confirm";
 
 const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const USAGE = `Usage:
@@ -99,18 +99,6 @@ async function listAccess({ prisma }: Database) {
   const width = Math.max(...people.map(({ email }) => email.length));
   for (const { email, status } of people) {
     console.log(`${email.padEnd(width)}  ${status}`);
-  }
-}
-
-async function confirm(question: string) {
-  if (!process.stdin.isTTY) {
-    throw new Error("Run this in a terminal so you can confirm it. Nothing was changed.");
-  }
-  const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return /^y(es)?$/i.test((await terminal.question(`${question} (y/N) `)).trim());
-  } finally {
-    terminal.close();
   }
 }
 

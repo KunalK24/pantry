@@ -463,6 +463,7 @@ describe("listRecipes", () => {
     expect(findManyRecipesMock).toHaveBeenCalledWith({
       where: {
         userId,
+        holds: { none: {} },
       },
       orderBy: { updatedAt: "desc" },
       select: {
@@ -503,7 +504,7 @@ describe("getRecipeById", () => {
       flattenedRecipe,
     );
     expect(findRecipeByIdMock).toHaveBeenCalledWith({
-      where: { id: completeRecipe.id, userId },
+      where: { id: completeRecipe.id, userId, holds: { none: {} } },
       include: {
         image: { select: { updatedAt: true } },
         savedFromUser: { select: { name: true } },
@@ -550,7 +551,7 @@ describe("updateRecipe", () => {
     expect(transactionUpdateRecipeMock).toHaveBeenCalledOnce();
     expect(transactionUpdateRecipeMock.mock.calls[0][0].data).not.toHaveProperty("servings");
     expect(transactionUpdateRecipeMock).toHaveBeenCalledWith({
-      where: { id: completeRecipe.id, userId },
+      where: { id: completeRecipe.id, userId, holds: { none: {} } },
       data: {
         name: input.name,
         description: input.description,
@@ -655,7 +656,7 @@ describe("deleteRecipe", () => {
 
     expect(transactionMock).toHaveBeenCalledOnce();
     expect(transactionFindRecipeMock).toHaveBeenCalledWith({
-      where: { id: completeRecipe.id, userId },
+      where: { id: completeRecipe.id, userId, holds: { none: {} } },
       include: {
         image: { select: { updatedAt: true } },
         savedFromUser: { select: { name: true } },

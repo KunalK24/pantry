@@ -32,6 +32,7 @@ vi.mock("@/lib/auth-rate-limit", () => ({
   clearSignInLimit: vi.fn(),
 }));
 
+import { AccountSuspendedError } from "@/lib/account-suspension";
 import { POST as signInPOST } from "@/app/api/mobile/auth/sign-in/route";
 import { POST as signUpPOST } from "@/app/api/mobile/auth/sign-up/route";
 import { POST as signOutPOST } from "@/app/api/mobile/auth/sign-out/route";
@@ -175,6 +176,13 @@ describe("POST /api/mobile/auth/sign-in", () => {
     }));
     expect(oversized.status).toBe(413);
     expect(signInMock).not.toHaveBeenCalled();
+  });
+
+  it("shows a suspended person why they cannot sign in", async () => {
+    signInMock.mockRejectedValueOnce(new AccountSuspendedError(null));
+    const response = await signInPOST(jsonRequest({ email: user.email, password: "password123" }));
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ error: expect.stringContaining("has been closed"), code: "ACCOUNT_SUSPENDED" });
   });
 
   it("returns generic invalid credentials and rate-limit errors", async () => {

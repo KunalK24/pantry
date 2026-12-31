@@ -38,11 +38,17 @@ export type FriendInvitePreview = {
 };
 
 export const reportReasons = [
-  { value: "harmful", label: "Offensive or harmful" },
+  { value: "hate", label: "Hate, threats or bullying" },
+  { value: "sexual", label: "Sexual content" },
+  { value: "intimate", label: "Intimate photo shared without consent" },
+  { value: "child-safety", label: "Child safety" },
+  { value: "harmful", label: "Something else offensive or harmful" },
   { value: "copied", label: "Copied without permission" },
   { value: "other", label: "Spam or something else" },
 ] as const;
 export type ReportReason = (typeof reportReasons)[number]["value"];
+/** Reports that can’t wait: these have legal deadlines. */
+export const urgentReportReasons: ReadonlySet<string> = new Set<ReportReason>(["child-safety", "intimate"]);
 export const MAX_REPORT_DETAILS = 1000;
 
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;

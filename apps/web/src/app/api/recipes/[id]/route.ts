@@ -5,6 +5,7 @@ import {
 } from "@/lib/request-json";
 import { recipeFavoriteSchema, recipeIdSchema, recipeInputSchema } from "@/schemas/recipe";
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import {
   getRecipeById,
@@ -136,6 +137,9 @@ export async function PUT(request: Request, context: RecipeRouteContext) {
 
     return Response.json(recipe);
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     if (error instanceof RecipeNotFoundError) {
       return recipeNotFoundResponse();
     }

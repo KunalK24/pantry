@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import { isManualGroceryItem, isOutdatedGroceryItem } from "@pantry/shared/grocery";
 
 import { Prisma } from "@/generated/prisma/client";
+import { assertContentAllowed, foodContent, type ContentField } from "@/lib/content-filter";
 import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
 import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { prisma } from "@/lib/prisma";
+import { notHeld } from "@/lib/report-evidence";
 import { storeAmount } from "@/lib/store-amount";
 import type { NamedGroceryListSaveInput } from "@/schemas/grocery-list";
 import type { GroceryItemCheckedInput } from "@/schemas/named-grocery-list";
@@ -19,6 +21,7 @@ const listSelect = {
   importedWeeklyPlanId: true,
   updatedAt: true,
   recipes: {
+    where: { recipe: notHeld },
     orderBy: [{ source: "asc" }, { recipeId: "asc" }, { id: "asc" }],
     select: { recipeId: true, source: true, plannedServings: true },
   },
@@ -41,6 +44,10 @@ const listSelect = {
     select: { shoppingCycle: true, purchaseInstanceId: true },
   },
 } satisfies Prisma.GroceryListSelect;
+
+type GroceryItemText = { name: string; baseUnit: string; quantityOverride: string | null; unitOverride: string | null };
+const groceryContent = (items: GroceryItemText[]): ContentField[] => items.flatMap(({ name, baseUnit, quantityOverride, unitOverride }) =>
+  [...foodContent({ name, unit: baseUnit }), ...[quantityOverride, unitOverride].map((text) => ({ kind: "food" as const, text }))]);
 
 const latestFirst = [{ updatedAt: "desc" }, { id: "asc" }] satisfies Prisma.GroceryListOrderByWithRelationInput[];
 
@@ -111,6 +118,7 @@ export async function listGroceryLists(userId: string) {
 }
 
 export async function createGroceryList(userId: string, name: string) {
+  await assertContentAllowed([{ kind: "food", text: name }]);
   const list = await prisma.groceryList.create({
     data: { userId, key: `list:${randomUUID()}`, name },
     select: listSelect,
@@ -137,6 +145,7 @@ export async function getLatestGroceryList(userId: string) {
 }
 
 export async function renameGroceryList(userId: string, id: string, name: string, expectedRevision: number) {
+  await assertContentAllowed([{ kind: "food", text: name }]);
   const changed = await prisma.groceryList.updateMany({
     where: { userId, id, revision: expectedRevision },
     data: { name, revision: { increment: 1 } },
@@ -191,6 +200,8 @@ export async function saveGroceryList(
             name: true,
             baseQuantity: true,
             baseUnit: true,
+            quantityOverride: true,
+            unitOverride: true,
             pantryItemId: true,
             purchaseInstanceId: true,
           } },
@@ -209,6 +220,7 @@ export async function saveGroceryList(
       weeklyPlanCount !== (input.importedWeeklyPlanId ? 1 : 0)) {
       throw new NamedGroceryListReferenceError();
     }
+    await assertContentAllowed(groceryContent(input.items), async () => groceryContent(list.items));
 
     return await prisma.$transaction(async (transaction) => {
       const changed = await transaction.groceryList.updateMany({

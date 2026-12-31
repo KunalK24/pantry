@@ -6,7 +6,8 @@
   "scripts": {
     "test": "pnpm -r test",
     "invite": "pnpm --silent --dir apps/web invite",
-    "plus": "pnpm --silent --dir apps/web plus"
+    "plus": "pnpm --silent --dir apps/web plus",
+    "moderate": "pnpm --silent --dir apps/web moderate"
   },
   "keywords": [],
   "author": "",

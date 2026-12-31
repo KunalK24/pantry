@@ -7,6 +7,7 @@ import { AiJobStatus, AiJobType, Prisma } from "@/generated/prisma/client";
 import { combineCompatibleIngredientQuantities, isPositiveIngredientQuantity } from "@/lib/grocery-list";
 import { identifyIngredient } from "@/lib/ingredient-identity";
 import { titleCaseIngredientName } from "@/lib/ingredient-normalization";
+import { assertContentAllowed, foodContent } from "@/lib/content-filter";
 import { prisma } from "@/lib/prisma";
 import type { ReceiptMatchInput, ReceiptSaveInput } from "@/schemas/receipt";
 import { pantryItemData } from "@/services/pantry-item-service";
@@ -196,6 +197,7 @@ async function findSavedResult(userId: string, id: string): Promise<ReceiptSaveR
 
 /** Saves a reviewed receipt all at once or not at all. Sending the same scan again adds nothing twice. */
 export async function saveReceipt(userId: string, input: ReceiptSaveInput): Promise<ReceiptSaveResult> {
+  await assertContentAllowed(input.items.flatMap((item) => foodContent(item)));
   const id = saveRecordId(userId, input.scanId);
   let result: ReceiptSaveResult;
   try {

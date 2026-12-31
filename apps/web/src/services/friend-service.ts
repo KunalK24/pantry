@@ -3,9 +3,11 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Friend, FriendInviteLink, FriendInvitePreview, FriendsResponse } from "@pantry/shared/friends";
 
 import { Prisma } from "@/generated/prisma/client";
+import { notSuspended } from "@/lib/account-suspension";
 import { prisma } from "@/lib/prisma";
 import { PROFILE_PHOTO_MIME } from "@/lib/profile-photo";
 import { publicOrigin } from "@/lib/public-origin";
+import { notHeld } from "@/lib/report-evidence";
 
 const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_OPEN_INVITES = 20;
@@ -20,10 +22,11 @@ export class FriendError extends Error {
   }
 }
 
-/** Recipes this person may see because a friend shows them. Removing or blocking a friend ends it at once. */
+/** Recipes this person may see because a friend shows them. Removing, blocking or suspending a friend ends it at once. */
 export const sharedWith = (viewerId: string) => ({
   share: { isNot: null },
-  user: { friendships: { some: { friendId: viewerId } } },
+  ...notHeld,
+  user: { friendships: { some: { friendId: viewerId } }, ...notSuspended() },
 }) satisfies Prisma.RecipeWhereInput;
 
 /** A friend's copy of one of your own recipes is not news to you. */
@@ -56,9 +59,9 @@ async function requireName(userId: string) {
 export async function listFriends(userId: string): Promise<FriendsResponse> {
   const [friendships, blocks, sharedCount] = await Promise.all([
     prisma.friendship.findMany({
-      where: { userId },
+      where: { userId, friend: notSuspended() },
       select: {
-        friend: { select: { ...friendSelect, _count: { select: { recipes: { where: { share: { isNot: null }, ...notCopiedFrom(userId) } } } } } },
+        friend: { select: { ...friendSelect, _count: { select: { recipes: { where: { share: { isNot: null }, ...notHeld, ...notCopiedFrom(userId) } } } } } },
       },
     }),
     prisma.userBlock.findMany({
@@ -66,7 +69,7 @@ export async function listFriends(userId: string): Promise<FriendsResponse> {
       orderBy: { createdAt: "desc" },
       select: { blocked: { select: { id: true, name: true } } },
     }),
-    prisma.recipe.count({ where: { userId, share: { isNot: null } } }),
+    prisma.recipe.count({ where: { userId, share: { isNot: null }, ...notHeld } }),
   ]);
 
   return {
@@ -90,7 +93,7 @@ export async function markFriendsSeen(userId: string) {
 
 export async function getFriendPhoto(userId: string, friendId: string) {
   return prisma.userPhoto.findFirst({
-    where: { userId: friendId, user: { friendships: { some: { friendId: userId } } } },
+    where: { userId: friendId, user: { friendships: { some: { friendId: userId } }, ...notSuspended() } },
     select: { data: true },
   });
 }
@@ -124,7 +127,7 @@ async function findOpenInvite(token: string) {
   const invite = await prisma.friendInvite.findFirst({
     // A join would send the photo as JSON text, which is larger than the photo itself.
     relationLoadStrategy: "query",
-    where: { tokenHash: hashInviteToken(token), usedAt: null, expiresAt: { gt: new Date() } },
+    where: { tokenHash: hashInviteToken(token), usedAt: null, expiresAt: { gt: new Date() }, inviter: notSuspended() },
     select: { id: true, inviter: { select: { ...friendSelect, photo: { select: { updatedAt: true, data: true } } } } },
   });
   if (!invite) {

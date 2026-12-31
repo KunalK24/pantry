@@ -1,5 +1,6 @@
 import type { AccountUser } from "@pantry/shared/account";
 
+import { assertContentAllowed } from "@/lib/content-filter";
 import { imageContentError } from "@/lib/image-upload";
 import { prisma } from "@/lib/prisma";
 import { makeProfilePhoto } from "@/lib/profile-photo";
@@ -19,6 +20,7 @@ export async function getProfile(userId: string): Promise<AccountUser | null> {
 }
 
 export async function updateProfileName(userId: string, name: string): Promise<AccountUser> {
+  await assertContentAllowed([{ kind: "personName", text: name }]);
   return toAccountUser(await prisma.user.update({
     where: { id: userId },
     data: { name },

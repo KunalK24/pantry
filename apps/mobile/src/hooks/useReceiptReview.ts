@@ -93,7 +93,8 @@ export function useReceiptReview({ token, groceryListId, onSaved, onUnauthorized
       onSaved(result);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) { onUnauthorized(); return; }
-      setError(receiptText.saveFailed);
+      // The content filter names the words to change.
+      setError(caught instanceof ApiError && caught.status === 422 ? caught.message : receiptText.saveFailed);
     } finally {
       savingRef.current = false;
       setIsSaving(false);

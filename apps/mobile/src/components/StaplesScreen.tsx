@@ -53,8 +53,8 @@ export default function StaplesScreen({ session: { token } }: { session: Session
       return true;
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) clearSession();
-      // Only the limit has a message written for the person.
-      else setError(caught instanceof ApiError && (caught.status === 409 || caught.kind === "network") ? caught.message : "Your staples couldn’t be updated. Try again.");
+      // Only the limit and blocked words have a message written for the person.
+      else setError(caught instanceof ApiError && (caught.status === 409 || caught.status === 422 || caught.kind === "network") ? caught.message : "Your staples couldn’t be updated. Try again.");
       return false;
     } finally {
       busyRef.current = false;

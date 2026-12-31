@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import {
   MAX_JSON_REQUEST_BYTES,
@@ -24,6 +25,9 @@ async function readId(context: RouteContext) {
 }
 
 function errorResponse(error: unknown) {
+  if (error instanceof ContentBlockedError) {
+    return contentBlockedResponse(error);
+  }
   if (error instanceof NamedGroceryListNotFoundError) {
     return Response.json({ error: "Grocery list not found" }, { status: 404 });
   }

@@ -12,7 +12,7 @@ import { useGroceryDraft } from "@/hooks/grocery/useGroceryDraft";
 import { useShoppingTrip } from "@/hooks/grocery/useShoppingTrip";
 import { useWeeklyPlanImport } from "@/hooks/grocery/useWeeklyPlanImport";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
-import { deleteGroceryList, isConflict, renameGroceryList } from "@/lib/grocery-api";
+import { blockedMessage, deleteGroceryList, isConflict, renameGroceryList } from "@/lib/grocery-api";
 import { withManualRecipeCount } from "@/lib/grocery-draft-state";
 
 const errorButton = "rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800 disabled:opacity-50";
@@ -72,7 +72,7 @@ export default function GroceryListEditor({
     } catch (error) {
       setActionError(isConflict(error)
         ? "This grocery list changed elsewhere. Reload it before renaming."
-        : "Could not rename the list. Please try again.");
+        : blockedMessage(error) ?? "Could not rename the list. Please try again.");
       return false;
     } finally {
       setIsRenamingOrDeleting(false);

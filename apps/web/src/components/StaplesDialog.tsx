@@ -15,8 +15,8 @@ async function requestStaples(path: string, init?: RequestInit): Promise<Staples
   if (response.ok && isStaplesResponse(payload)) {
     return payload;
   }
-  // Only the limit has a message written for the person.
-  const message = response.status === 409 && typeof payload === "object" && payload !== null && "error" in payload &&
+  // Only the limit and blocked words have a message written for the person.
+  const message = (response.status === 409 || response.status === 422) && typeof payload === "object" && payload !== null && "error" in payload &&
     typeof payload.error === "string" ? payload.error : "Your staples couldn’t be updated. Please try again.";
   throw new Error(message);
 }

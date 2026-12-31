@@ -5,6 +5,7 @@ import {
 } from "@/lib/request-json";
 import { pantryItemInputSchema } from "@/schemas/pantry-item";
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import { InvalidPageCursorError } from "@/lib/page-cursor";
 import { pantryPageQuerySchema } from "@/schemas/list-page";
@@ -107,6 +108,9 @@ export async function POST(request: Request) {
       status: 201,
     });
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     if (error instanceof PantryItemConflictError) {
       return Response.json(
         {

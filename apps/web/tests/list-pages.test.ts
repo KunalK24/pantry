@@ -122,7 +122,7 @@ describe("recipe summaries", () => {
   it("reads one page from the database, and counts every match", async () => {
     const { nextCursor } = await listRecipeSummaries(userId, { limit: 1, favorite: true });
     await listRecipeSummaries(userId, { limit: 1, favorite: true, cursor: nextCursor! });
-    const where = { userId, isFavorite: true };
+    const where = { userId, holds: { none: {} }, isFavorite: true };
     expect(mocks.findRecipes.mock.calls.map(([query]) => query.take)).toEqual([2, 2]);
     expect(mocks.findRecipes.mock.calls[1][0].where.AND[0]).toEqual(where);
     expect(mocks.countRecipes.mock.calls).toEqual([[{ where }], [{ where }]]);
@@ -145,14 +145,14 @@ describe("recipe summaries", () => {
     await listRecipeSummaries(userId, { q: "100%", mealType: "lunch", favorite: true });
     const contains = { contains: "100\\%", mode: "insensitive" };
     expect(mocks.findRecipes.mock.calls[0][0].where).toEqual({
-      userId, mealType: "lunch", isFavorite: true,
+      userId, holds: { none: {} }, mealType: "lunch", isFavorite: true,
       OR: [{ name: contains }, { description: contains }, { ingredients: { some: { ingredient: { name: contains } } } }],
     });
   });
 
   it("finds recipes shared with friends", async () => {
     await listRecipeSummaries(userId, { shared: true });
-    expect(mocks.findRecipes.mock.calls[0][0].where).toEqual({ userId, share: { isNot: null } });
+    expect(mocks.findRecipes.mock.calls[0][0].where).toEqual({ userId, holds: { none: {} }, share: { isNot: null } });
   });
 
   it("validates the query", () => {

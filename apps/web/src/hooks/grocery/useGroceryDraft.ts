@@ -10,7 +10,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useAutosave } from "@/hooks/useAutosave";
 import type { SaveFailure } from "@/lib/autosave";
 import { invalidateClientCache } from "@/lib/client-cache";
-import { fetchGroceryList, GroceryRequestError, isAbortError, isConflict, previewGroceryDraft, saveGroceryCheck, saveGroceryDraft } from "@/lib/grocery-api";
+import { blockedMessage, fetchGroceryList, GroceryRequestError, isAbortError, isConflict, previewGroceryDraft, saveGroceryCheck, saveGroceryDraft } from "@/lib/grocery-api";
 import { draftFromPreview, groceryDraftFingerprint, ticksSince, withSavedGroceryCheck, withTicks, type GroceryDraft } from "@/lib/grocery-draft-state";
 
 type Loaded = {
@@ -83,6 +83,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState<Work>("loading");
   const [error, setError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
   // Requests outlive the render that started them, so they read the latest state here.
   const loadedRef = useRef<Loaded | null>(null);
   const [ticks, setTicks] = useState(NO_TICKS);
@@ -163,6 +164,10 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
       if (loadedRef.current) {
         await saveDraft(loadedRef.current);
       }
+      setBlocked(null);
+    } catch (cause) {
+      setBlocked(blockedMessage(cause));
+      throw cause;
     } finally {
       finish();
     }
@@ -381,7 +386,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     const result = await getSync().flush();
     setTicksOffline(result.status === "offline");
     if (result.status === "rejected") {
-      setError(isConflict(result.error) ? CHANGED_ELSEWHERE : "Could not save your latest check marks. Please try again.");
+      setError(isConflict(result.error) ? CHANGED_ELSEWHERE : blockedMessage(result.error) ?? "Could not save your latest check marks. Please try again.");
     }
     return result.status === "saved";
   }
@@ -439,7 +444,7 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     savedList: () => loadedRef.current?.list ?? null,
     loadFailed,
     busy: busy === "autosaving" ? null : busy,
-    error: SAVE_ERRORS[autosave.state] ?? error,
+    error: (autosave.state === "rejected" ? blocked : null) ?? SAVE_ERRORS[autosave.state] ?? error,
     saveState: autosave.state,
     clearError: () => setError(null),
     changeSources,

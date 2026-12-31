@@ -1,3 +1,4 @@
+import { AccountSuspendedError, accountSuspendedResponse } from "@/lib/account-suspension";
 import { checkRequestOrigin, sessionCookie } from "@/lib/auth";
 import { checkAuthRateLimit, clearSignInLimit } from "@/lib/auth-rate-limit";
 import { logger } from "@/lib/logger";
@@ -74,6 +75,9 @@ export async function POST(request: Request) {
         { error: "Invalid email or password" },
         { status: 401 },
       );
+    }
+    if (error instanceof AccountSuspendedError) {
+      return accountSuspendedResponse(error);
     }
 
     logger.error("request.failed", error, { method: "POST", route: "/api/auth/sign-in" });

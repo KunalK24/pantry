@@ -70,7 +70,7 @@ describe("friend invites", () => {
     db.friendInvite.findFirst.mockResolvedValue(null);
     await expect(acceptFriendInvite(me, token)).rejects.toMatchObject({ code: "invite_unavailable" });
     expect(db.friendInvite.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { tokenHash: expect.not.stringContaining(token), usedAt: null, expiresAt: { gt: expect.any(Date) } },
+      where: { tokenHash: expect.not.stringContaining(token), usedAt: null, expiresAt: { gt: expect.any(Date) }, inviter: expect.objectContaining({ OR: expect.any(Array) }) },
     }));
   });
 

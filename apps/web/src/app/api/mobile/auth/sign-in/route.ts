@@ -1,3 +1,4 @@
+import { AccountSuspendedError, accountSuspendedResponse } from "@/lib/account-suspension";
 import { checkNativeRequestOrigin } from "@/lib/auth";
 import { checkAuthRateLimit, clearSignInLimit } from "@/lib/auth-rate-limit";
 import { logger } from "@/lib/logger";
@@ -56,6 +57,9 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof InvalidCredentialsError) {
       return Response.json({ error: "Invalid email or password" }, { status: 401, headers: noStore });
+    }
+    if (error instanceof AccountSuspendedError) {
+      return accountSuspendedResponse(error, noStore);
     }
     logger.error("request.failed", error, { method: "POST", route: "/api/mobile/auth/sign-in" });
     return Response.json({ error: "Internal Server Error" }, { status: 500, headers: noStore });

@@ -2,6 +2,7 @@ import { pantryLocations, type PantryPage } from "@pantry/shared/pantry";
 
 import { Prisma } from "@/generated/prisma/client";
 import { addCalendarDays } from "@/lib/calendar-date";
+import { assertContentAllowed, foodContent } from "@/lib/content-filter";
 import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
 import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { takePage } from "@/lib/page-cursor";
@@ -168,6 +169,7 @@ export async function listPantryPage(userId: string, query: PantryPageQuery): Pr
 }
 
 export async function createPantryItem(userId: string, input: PantryItemInput) {
+  await assertContentAllowed(foodContent(input));
   const item = await prisma.pantryItem.create({
     data: {
       userId,
@@ -202,6 +204,7 @@ export async function updatePantryItem(
   id: string,
   input: PantryItemInput,
 ) {
+  await assertContentAllowed(foodContent(input), async () => foodContent(await getPantryItemById(userId, id)));
   try {
     const item = await prisma.pantryItem.update({
       where: {
