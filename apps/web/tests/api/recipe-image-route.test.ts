@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auth, getImage, getVersion, saveImage, saveImportedImage, deleteImage } = vi.hoisted(() => ({
+const { auth, getImage, getVersion, saveImage, deleteImage } = vi.hoisted(() => ({
   auth: vi.fn(),
   getImage: vi.fn(),
   getVersion: vi.fn(),
   saveImage: vi.fn(),
-  saveImportedImage: vi.fn(),
   deleteImage: vi.fn(),
 }));
 
@@ -19,7 +18,6 @@ vi.mock("@/services/recipe-image-service", () => ({
   getRecipeImage: getImage,
   getRecipeImageVersion: getVersion,
   saveRecipeImage: saveImage,
-  saveImportedRecipeImage: saveImportedImage,
   deleteRecipeImage: deleteImage,
   RecipeImageError: class RecipeImageError extends Error {
     constructor(public code: string) { super(code); }
@@ -104,10 +102,12 @@ describe("recipe image route", () => {
   it("returns 404 for an unowned recipe on GET, POST, and DELETE", async () => {
     const missing = new RecipeNotFoundError(recipeId);
     getVersion.mockRejectedValue(missing);
-    saveImportedImage.mockRejectedValue(missing);
+    saveImage.mockRejectedValue(missing);
     deleteImage.mockRejectedValue(missing);
     expect((await GET(new Request(endpoint), context)).status).toBe(404);
-    expect((await POST(new Request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ importJobId: recipeId }) }), context)).status).toBe(404);
+    const form = new FormData();
+    form.set("file", new File([Uint8Array.from([0xff, 0xd8, 0xff, 0x00])], "dish.jpg", { type: "image/jpeg" }));
+    expect((await POST(new Request(endpoint, { method: "POST", body: form }), context)).status).toBe(404);
     expect((await DELETE(new Request(endpoint, { method: "DELETE" }), context)).status).toBe(404);
   });
 
@@ -122,9 +122,13 @@ describe("recipe image route", () => {
     expect(saveImage).toHaveBeenCalledWith(userId, recipeId, expect.any(Buffer), "image/jpeg");
   });
 
-  it("rejects malformed JSON and oversized upload bodies before saving", async () => {
-    const malformed = await POST(new Request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" }), context);
-    expect(malformed.status).toBe(400);
+  it("accepts only an uploaded file", async () => {
+    const response = await POST(new Request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ importJobId: recipeId }) }), context);
+    expect(response.status).toBe(415);
+    expect(saveImage).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized upload bodies before saving", async () => {
     const oversized = await POST(new Request(endpoint, { method: "POST", headers: { "Content-Type": "multipart/form-data; boundary=test" }, body: new Uint8Array(MAX_IMAGE_BYTES + 64 * 1024 + 1) }), context);
     expect(oversized.status).toBe(413);
     expect(saveImage).not.toHaveBeenCalled();

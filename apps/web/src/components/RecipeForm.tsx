@@ -14,9 +14,8 @@ import { prepareCoverPhoto } from "@/lib/recipe-import-image";
 
 export type { RecipeFormValues };
 
-export type RecipeImageCandidate =
-  | { kind: "source_url"; url: string; importJobId: string }
-  | { kind: "source_upload"; file: File };
+/** The user's own import photo, offered as the cover. */
+export type RecipeImageCandidate = { kind: "source_upload"; file: File };
 
 type RecipeFormProps = (
   | {
@@ -134,19 +133,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       }
       return;
     }
-    const candidate = props.imageCandidate;
-    if (imageChoice === "suggested" && candidate?.kind === "source_url") {
-      const response = await clientFetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ importJobId: candidate.importJobId }),
-      });
-      if (!response.ok) {
-        throw new Error(responseErrorMessage(await response.json().catch(() => null)));
-      }
-      return;
-    }
-    const file = imageChoice === "upload" ? imageFile : candidate?.kind === "source_upload" ? candidate.file : null;
+    const file = imageChoice === "upload" ? imageFile : props.imageCandidate?.file;
     if (!file) {
       throw new Error("Choose a cover image before saving.");
     }
@@ -443,10 +430,8 @@ export default function RecipeForm(props: RecipeFormProps) {
   }
 
   const optionalClasses = "font-semibold text-[#6f7a71]";
-  const candidate = props.imageCandidate;
   const uploadPreview = useFilePreview(imageChoice === "upload" ? imageFile : null);
-  const candidateFilePreview = useFilePreview(candidate?.kind === "source_upload" ? candidate.file : null);
-  const candidatePreview = candidate?.kind === "source_url" ? candidate.url : candidateFilePreview;
+  const candidatePreview = useFilePreview(props.imageCandidate?.file ?? null);
   const savedImageUrl = props.initialImageUrl ?? null;
   const coverUrl = imageChoice === "upload" ? uploadPreview
     : imageChoice === "suggested" ? candidatePreview

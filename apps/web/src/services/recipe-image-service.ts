@@ -1,22 +1,17 @@
-import http from "node:http";
-import https from "node:https";
-import { AiJobStatus, AiJobType, type Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notHeld } from "@/lib/report-evidence";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 import { recipeImageFields, recipeImageVersion } from "@/lib/recipe-image-version";
 import { isWorthStoring, makeRecipeThumbnail, THUMBNAIL_MIME, withoutPhotoMetadata } from "@/lib/recipe-thumbnail";
-import { recipeInputSchema } from "@/schemas/recipe";
 import { RecipeNotFoundError } from "@/services/recipe-service";
 import { sharedWith } from "@/services/friend-service";
-import { pinAddress, validateUrl } from "@/services/recipe-url-acquisition-service";
-import { z } from "zod";
 
 const mimeTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 export type RecipeImageMime = (typeof mimeTypes)[number];
 
 export class RecipeImageError extends Error {
-  constructor(public readonly code: "invalid_image" | "too_large" | "invalid_candidate" | "source_unavailable") {
+  constructor(public readonly code: "invalid_image" | "too_large") {
     super(code);
   }
 }
@@ -68,7 +63,7 @@ export async function getRecipeImage(userId: string, recipeId: string, size: Rec
   return { data, mimeType: image.mimeType, version: version(image) };
 }
 
-export async function saveRecipeImage(userId: string, recipeId: string, data: Buffer, mimeType: string, isFromSource = false) {
+export async function saveRecipeImage(userId: string, recipeId: string, data: Buffer, mimeType: string) {
   const type = validateImage(data, mimeType);
   await ownedRecipe(userId, recipeId);
   const copy = await makeRecipeThumbnail(data).catch(() => {
@@ -78,8 +73,8 @@ export async function saveRecipeImage(userId: string, recipeId: string, data: Bu
   const thumbnail = isWorthStoring(copy, data) ? Uint8Array.from(copy) : null;
   const image = await prisma.recipeImage.upsert({
     where: { recipeId },
-    create: { recipeId, data: Uint8Array.from(data), mimeType: type, thumbnail, isFromSource },
-    update: { data: Uint8Array.from(data), mimeType: type, thumbnail, isFromSource },
+    create: { recipeId, data: Uint8Array.from(data), mimeType: type, thumbnail, isFromSource: false },
+    update: { data: Uint8Array.from(data), mimeType: type, thumbnail, isFromSource: false },
     select: { updatedAt: true },
   });
   return recipeImageFields({ id: recipeId, image });
@@ -88,88 +83,4 @@ export async function saveRecipeImage(userId: string, recipeId: string, data: Bu
 export async function deleteRecipeImage(userId: string, recipeId: string) {
   await ownedRecipe(userId, recipeId);
   await prisma.recipeImage.deleteMany({ where: { recipeId } });
-}
-
-async function fetchImage(raw: string): Promise<{ data: Buffer; mimeType: RecipeImageMime }> {
-  let url = validateUrl(raw);
-  const signal = AbortSignal.timeout(12_000);
-  for (let redirects = 0; redirects <= 3; redirects++) {
-    const pinned = await new Promise<Awaited<ReturnType<typeof pinAddress>>>((resolve, reject) => {
-      if (signal.aborted) {
-        reject(new RecipeImageError("source_unavailable"));
-        return;
-      }
-      const onAbort = () => reject(new RecipeImageError("source_unavailable"));
-      signal.addEventListener("abort", onAbort, { once: true });
-      pinAddress(url).then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
-    });
-    if (signal.aborted) {
-      throw new RecipeImageError("source_unavailable");
-    }
-    const transport = url.protocol === "https:" ? https : http;
-    const response = await new Promise<{ status: number; location?: string; type: string; data: Buffer }>((resolve, reject) => {
-      const request = transport.request(url, {
-        agent: false,
-        lookup: (_host, options, callback) => {
-          if (typeof options === "object" && options.all) {callback(null, [pinned]);}
-          else {callback(null, pinned.address, pinned.family);}
-        },
-        headers: { Accept: "image/jpeg,image/png,image/webp", "Accept-Encoding": "identity", "User-Agent": "PantryRecipeImporter/1.0" },
-      }, (incoming) => {
-        const type = String(incoming.headers["content-type"] || "");
-        const length = Number(incoming.headers["content-length"] || 0);
-        if (length > MAX_IMAGE_BYTES || incoming.headers["content-encoding"] && incoming.headers["content-encoding"] !== "identity") {
-          incoming.destroy(); reject(new RecipeImageError("too_large")); return;
-        }
-        const chunks: Buffer[] = [];
-        let size = 0;
-        incoming.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > MAX_IMAGE_BYTES) { incoming.destroy(); reject(new RecipeImageError("too_large")); }
-          else {chunks.push(chunk);}
-        });
-        incoming.on("end", () => resolve({ status: incoming.statusCode || 0, location: incoming.headers.location, type, data: Buffer.concat(chunks) }));
-        incoming.on("error", reject);
-      });
-      const abort = () => request.destroy(new Error("Image fetch timed out"));
-      signal.addEventListener("abort", abort, { once: true });
-      request.on("close", () => signal.removeEventListener("abort", abort));
-      request.on("error", reject);
-      request.end();
-    });
-    if (response.status >= 300 && response.status < 400 && response.location && redirects < 3) {
-      url = validateUrl(new URL(response.location, url).href);
-      continue;
-    }
-    if (response.status !== 200) {throw new RecipeImageError("source_unavailable");}
-    return { data: response.data, mimeType: validateImage(response.data, response.type) };
-  }
-  throw new RecipeImageError("source_unavailable");
-}
-
-const storedResultSchema = z.object({
-  draft: z.preprocess((value) => {
-    if (typeof value === "object" && value !== null && "instructions" in value && typeof value.instructions === "string") {
-      return { ...value, instructions: [value.instructions] };
-    }
-    return value;
-  }, recipeInputSchema),
-  imageCandidate: z.object({ kind: z.literal("source_url"), url: z.url() }),
-});
-
-export async function saveImportedRecipeImage(userId: string, recipeId: string, importJobId: string) {
-  await ownedRecipe(userId, recipeId);
-  const job = await prisma.aiJob.findFirst({
-    where: { id: importJobId, userId, type: AiJobType.RECIPE_IMPORT, status: AiJobStatus.SUCCEEDED, expiresAt: { gt: new Date() } },
-    select: { resultJson: true },
-  });
-  const result = storedResultSchema.safeParse(job?.resultJson);
-  if (!result.success) {throw new RecipeImageError("invalid_candidate");}
-  try {
-    const image = await fetchImage(result.data.imageCandidate.url);
-    return saveRecipeImage(userId, recipeId, image.data, image.mimeType, true);
-  } catch (error) {
-    if (error instanceof RecipeImageError) {throw error;}
-    throw new RecipeImageError("source_unavailable");
-  }
 }

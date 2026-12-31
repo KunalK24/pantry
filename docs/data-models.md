@@ -22,7 +22,7 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 - **RecipeShare**: exists while friends can see the recipe. It is separate so sharing does not change when the recipe was last edited.
 - **RecipeIngredient**: one line of a recipe, in order (`position`), with quantity, unit, brand, modifiers, and package size. Points to an **Ingredient**.
 - **Ingredient**: a normalized ingredient name shared across recipes, so "Scallions" and "green onion" match.
-- **RecipeImage**: the recipe's photo and its small WebP copy (`thumbnail`, empty for older photos). `isFromSource` marks a picture copied from an imported page, which friends do not see.
+- **RecipeImage**: the recipe's photo and its small WebP copy (`thumbnail`, empty for older photos). `isFromSource` marks an older picture copied from an imported page, which friends do not see.
 
 ## Pantry
 
@@ -45,5 +45,5 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 ## Background work
 
 - **AiUsage**: what an account's AI imports cost in a month, one row for each kind of import. Costs are in millionths of a US dollar. An import that times out counts as an estimate, since it can still be billed.
-- **AiJob**: an AI import (recipe or pantry photo) and its result, kept for a short time so the user can review it. A saved receipt also leaves one for a day, holding only how many items were saved, so the same save cannot run twice.
+- **AiJob**: a short-lived record that a saved receipt leaves for a day, holding only how many items were saved, so the same save cannot run twice. AI imports no longer leave one.
 - **ReceiptCorrection**: what someone decided about a receipt line at a store: the name, unit, size and place to use, or to leave it out. Only what they changed is set, and never how many they bought. `receiptText` is the printed wording in lower case without spaces or punctuation. Private to that person.

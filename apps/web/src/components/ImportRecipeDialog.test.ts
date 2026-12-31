@@ -29,7 +29,6 @@ const edited: SavedImport = {
     imageChoice: "keep",
     imageFile: null,
   },
-  draftJobId: null,
   draftKey: "draft-1",
   missingFields: [],
   imageCandidate: null,
@@ -63,5 +62,19 @@ describe("recipe import draft recovery", () => {
     expect(stored.imageCandidate).toBeNull();
     expect(stored.formDraft?.imageChoice).toBe("omit");
     expect(stored.formDraft?.name).toBe("My edited name");
+  });
+
+  it.each(["omit", "suggested"])("opens an older draft without its website photo when the choice was %s", (imageChoice) => {
+    const older = {
+      ...edited,
+      importMode: "url",
+      draftJobId: "cm12345678901234567890123",
+      imageCandidate: { kind: "source_url", url: "https://example.com/dish.jpg", importJobId: "cm12345678901234567890123" },
+      formDraft: { ...edited.formDraft, imageChoice },
+    };
+    const restored = restorableDraft(JSON.parse(JSON.stringify(older)) as SavedImport);
+    expect(JSON.stringify(restored)).not.toContain("dish.jpg");
+    expect(restored.formDraft?.imageChoice).toBe("omit");
+    expect(restored.formDraft?.name).toBe("My edited name");
   });
 });

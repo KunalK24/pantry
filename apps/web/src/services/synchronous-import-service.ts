@@ -1,4 +1,3 @@
-import { AiJobStatus, AiJobType } from "@/generated/prisma/client";
 import { createUsageMeter, type UsageMeter } from "@/lib/ai-usage";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +11,6 @@ import { readReceipt } from "@/services/receipt-scan-service";
 import { importRecipe, RecipeImportError } from "@/services/recipe-import-service";
 
 const IMPORT_DEADLINE_MS = 90_000;
-const IMAGE_PROVENANCE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export class ImportDeadlineError extends Error {
   constructor() {
@@ -90,6 +88,23 @@ async function trackImport<T>(
   }
 }
 
+/** Clears records past their day: saved receipts, and link imports from before website photos were removed. */
+async function deleteExpiredRecords() {
+  try {
+    await prisma.$executeRaw`
+      DELETE FROM "AiJob"
+      WHERE "id" IN (
+        SELECT "id" FROM "AiJob"
+        WHERE "status" = 'SUCCEEDED' AND "expiresAt" < CURRENT_TIMESTAMP
+        ORDER BY "expiresAt"
+        LIMIT 100
+      )
+    `;
+  } catch (error) {
+    logger.error("import.cleanup_failed", error);
+  }
+}
+
 export async function importRecipeSynchronously(
   input: RecipeInputRequest,
   userId: string,
@@ -101,41 +116,9 @@ export async function importRecipeSynchronously(
     if (signal.aborted) {
       throw new ImportDeadlineError();
     }
-    if (result.imageCandidate?.kind !== "source_url") {
-      return { ...result, importJobId: null };
-    }
-    // The image endpoint requires a completed, user-owned import as provenance.
-    // Persist only the validated result, never the source image or other input.
-    const job = await prisma.aiJob.create({
-      data: {
-        type: AiJobType.RECIPE_IMPORT,
-        status: AiJobStatus.SUCCEEDED,
-        sourceType: input.type,
-        progressMessage: "complete",
-        resultJson: result,
-        completedAt: new Date(),
-        expiresAt: new Date(Date.now() + IMAGE_PROVENANCE_TTL_MS),
-        userId,
-      },
-      select: { id: true },
-    });
-    if (signal.aborted) {
-      throw new ImportDeadlineError();
-    }
-    try {
-      await prisma.$executeRaw`
-        DELETE FROM "AiJob"
-        WHERE "id" IN (
-          SELECT "id" FROM "AiJob"
-          WHERE "status" = 'SUCCEEDED' AND "expiresAt" < CURRENT_TIMESTAMP
-          ORDER BY "expiresAt"
-          LIMIT 100
-        )
-      `;
-    } catch (error) {
-      logger.error("import.cleanup_failed", error);
-    }
-    return { ...result, importJobId: job.id };
+    await deleteExpiredRecords();
+    // Always null now. Installed iPhone apps still check that it is there.
+    return { ...result, importJobId: null };
   }, requestSignal));
 }
 

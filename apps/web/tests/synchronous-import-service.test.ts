@@ -49,21 +49,20 @@ describe("synchronous imports", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("stores only successful source URL image provenance for the owner", async () => {
-    const result = { draft, imageCandidate: { kind: "source_url", url: "https://example.com/toast.jpg" } };
-    importRecipe.mockResolvedValue(result);
-    create.mockResolvedValue({ id: "cm12345678901234567890123" });
-    const output = await importRecipeSynchronously({ type: "url", url: "https://example.com" }, "user-1");
-    expect(output).toEqual({ ...result, importJobId: "cm12345678901234567890123" });
-    expect(create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        type: "RECIPE_IMPORT", status: "SUCCEEDED", sourceType: "url", userId: "user-1",
-        resultJson: result, progressMessage: "complete",
-      }),
-      select: { id: true },
-    });
-    expect(create.mock.calls[0][0].data.inputJson).toBeUndefined();
+  it("stores nothing from a link import, and clears expired records", async () => {
+    importRecipe.mockResolvedValue({ draft, imageCandidate: null });
+    await expect(importRecipeSynchronously({ type: "url", url: "https://example.com" }, "user-1"))
+      .resolves.toEqual({ draft, imageCandidate: null, importJobId: null });
+    expect(create).not.toHaveBeenCalled();
     expect(executeRaw).toHaveBeenCalledOnce();
+    expect(executeRaw.mock.calls[0][0].join("")).toContain('"expiresAt" < CURRENT_TIMESTAMP');
+  });
+
+  it("returns the import even when expired records cannot be cleared", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+    executeRaw.mockRejectedValueOnce(new Error("offline"));
+    importRecipe.mockResolvedValue({ draft, imageCandidate: null });
+    await expect(importRecipeSynchronously({ type: "text", text: "Toast" }, "user-1")).resolves.toMatchObject({ draft });
   });
 
   it("returns pantry item drafts without storing the image", async () => {

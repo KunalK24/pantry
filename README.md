@@ -39,7 +39,7 @@ flowchart LR
     R --> U
 ```
 
-The same database stores accounts, sessions, recipes, pantry items, meal plans, and grocery lists. It retains a successful recipe import record briefly when needed to authorize copying a source image.
+The same database stores accounts, sessions, recipes, pantry items, meal plans, and grocery lists.
 
 ## Request beta access
 
