@@ -129,5 +129,6 @@ For deployment, run the web app with PostgreSQL and apply migrations before serv
 | [`apps/mobile`](apps/mobile) | Expo iOS app, which uses the web app's API |
 | [`packages/shared`](packages/shared) | Types and response checks shared by both apps |
 | [`docs/architecture.md`](docs/architecture.md) | Where calculations happen, paging, and photo caching |
+| [`docs/recipe-bank.md`](docs/recipe-bank.md) | Where the recipe ideas come from and how they were checked |
 
 Run `pnpm --filter @pantry/web lint`, `pnpm --filter @pantry/web exec tsc --noEmit`, and `pnpm --filter @pantry/web test` to check the app.

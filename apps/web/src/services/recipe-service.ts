@@ -101,7 +101,8 @@ function isKnownPrismaError(error: unknown, code: string) {
   );
 }
 
-export async function createRecipe(userId: string, input: RecipeInput) {
+/** `savedFromRecipeId` marks a copy of a recipe from Pantry’s collection. */
+export async function createRecipe(userId: string, input: RecipeInput, savedFromRecipeId: string | null = null) {
   await assertContentAllowed(recipeContent(input));
   const { ingredients, recipeIngredients } = ingredientRows(input);
   const [, recipe] = await prisma.$transaction([prisma.ingredient.createMany({ data: ingredients }), prisma.recipe.create({
@@ -114,6 +115,7 @@ export async function createRecipe(userId: string, input: RecipeInput) {
       timeMinutes: input.timeMinutes ?? null,
       servings: input.servings ?? null,
       sourceUrl: input.sourceUrl ?? null,
+      ...(savedFromRecipeId ? { savedFromRecipeId } : {}),
       ingredients: {
         createMany: { data: recipeIngredients },
       },

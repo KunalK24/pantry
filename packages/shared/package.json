@@ -16,6 +16,7 @@
     "./qr": "./src/qr.ts",
     "./receipt": "./src/receipt.ts",
     "./recipe": "./src/recipe.ts",
+    "./recipe-bank": "./src/recipe-bank.ts",
     "./shelf-life": "./src/shelf-life.ts",
     "./staples": "./src/staples.ts"
   }

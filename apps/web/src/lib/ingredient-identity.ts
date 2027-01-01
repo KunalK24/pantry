@@ -160,7 +160,7 @@ function splitUnitInName(name: string): { name: string; unit: string | null } {
   return after ? { name: after[1], unit: after[2] } : { name, unit: null };
 }
 
-function singular(word: string): string {
+export function singular(word: string): string {
   const irregular = IRREGULAR_SINGULARS.get(word);
   if (irregular) {
     return irregular;

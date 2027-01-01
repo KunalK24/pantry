@@ -211,7 +211,7 @@ describe("shared helpers", () => {
     const next = (pantryCount: number, recipeCount: number, hasOnlyPlannedMatches = false) => emptyIdeas({ pantryCount, recipeCount, hasOnlyPlannedMatches }).next;
     expect(next(0, 0)).toBe("pantry");
     expect(next(0, 3)).toBe("pantry");
-    expect(next(3, 0)).toBe("import");
+    expect(next(3, 0)).toBe("bank");
     expect(next(3, 3)).toBe("pantry");
     expect(next(3, 3, true)).toBe("recipes");
   });

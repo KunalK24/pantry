@@ -343,15 +343,16 @@ export const drawings = {
     width: 156,
     height: 150,
     art: <>
-      {[[34, 60, -34, 0], [122, 60, 34, 0], [56, 44, -14, 1], [100, 44, 14, 1], [78, 40, 0, 0]].map(([x, y, angle, light]) => (
+      {/* Every stem runs from inside its leaf to the tie, so the leaves and stalks read as one bunch. */}
+      <path d="M44 84Q58 104 64 113 60 132 50 150H106Q96 132 92 113 98 104 112 84L78 70z" fill="#b5d99c" />
+      <path d="M66 90Q71 102 73 113 72 132 65 149M90 90Q85 102 83 113 84 132 91 149M78 84V149" fill="none" stroke="#86ba78" strokeLinecap="round" strokeWidth="3" />
+      {[[36, 62, -38, 0], [120, 62, 38, 0], [55, 47, -17, 1], [101, 47, 17, 1], [78, 42, 0, 0]].map(([x, y, angle, light]) => (
         <g key={x} transform={`translate(${x} ${y}) rotate(${angle})`}>
-          <path d="M0-40q14 4 16 16 12 8 8 22 6 14-6 22-6 14-18 14T-18 20q-12-8-6-22-4-14 8-22 2-12 16-16z" fill={light ? COLORS.leaf : COLORS.leafDark} />
-          <path d="M0-22V34M0 0l10-8M0 0l-10-8M0 16l12-8M0 16l-12-8" fill="none" stroke={light ? COLORS.leafDark : COLORS.leaf} strokeLinecap="round" strokeWidth="3" />
+          <path d="M0-40q14 4 16 16 12 8 8 22 6 14-5 24-6 10-13 17-4 7-6 7t-6-7q-7-7-13-17-11-10-5-24-4-14 8-22 2-12 16-16z" fill={light ? COLORS.leaf : COLORS.leafDark} />
+          <path d="M0-24V44M0 0l10-8M0 0l-10-8M0 16l12-8M0 16l-12-8" fill="none" stroke={light ? COLORS.leafDark : COLORS.leaf} strokeLinecap="round" strokeWidth="3" />
         </g>
       ))}
-      <path d="M52 82h52l-10 34 12 34H50l12-34z" fill={COLORS.mint} />
-      <path d="M78 82v68M66 88l4 28-6 32M90 88l-4 28 6 32" fill="none" stroke={COLORS.leaf} strokeLinecap="round" strokeWidth="4" />
-      <rect fill={COLORS.tomato} height="13" rx="6" width="46" x="55" y="109" />
+      <rect fill={COLORS.tomato} height="12" rx="6" width="38" x="59" y="107" />
     </>,
   },
   jar: {

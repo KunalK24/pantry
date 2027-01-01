@@ -21,6 +21,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
     normalizedPathname === "/account" ||
     normalizedPathname === "/recipes" ||
     normalizedPathname.startsWith("/recipes/") ||
+    normalizedPathname.startsWith("/recipe-ideas/") ||
     // An invite can be opened signed out, so it keeps the shared header.
     (normalizedPathname.startsWith("/friends/") && normalizedPathname !== "/friends/invite") ||
     normalizedPathname === "/pantry" ||

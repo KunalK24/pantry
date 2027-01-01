@@ -2,10 +2,11 @@ import { foodArtFor, shelfArt, unknownFoodArt, type FoodArtName } from "@pantry/
 import type { FriendRecipeSummary } from "@pantry/shared/friends";
 import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
+import type { RecipeSummary } from "@pantry/shared/recipe";
 import { assumedStaplesText } from "@pantry/shared/staples";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { ApiError, getJson, peekJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
@@ -17,6 +18,7 @@ import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import { FoodRow, Plank } from "@/components/Shelf";
 import { hasPendingPlanSave, planSavesFinished } from "@/meal-planner/pending-save";
 import { friendsRecipesHref } from "@/navigation/friends";
+import { recipeIdeasHref } from "@/navigation/recipe-ideas";
 import { localDateKey } from "@/recipes/cooking";
 import { colors, shelfTones, type ShelfTone } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
@@ -36,7 +38,7 @@ function openPlannerDay(day: number) {
 
 const ideasNext = {
   recipes: { label: "Browse recipes", open: () => router.navigate("/recipes") },
-  import: { label: "Import a recipe", open: () => router.push("/recipes/import") },
+  bank: { label: "See recipe ideas", open: () => router.navigate(recipeIdeasHref()) },
   pantry: { label: "Add ingredients", open: () => router.navigate("/pantry") },
 };
 
@@ -132,6 +134,25 @@ function FriendIdea({ recipe, token }: { recipe: FriendRecipeSummary; token: str
   </Pressable>;
 }
 
+/** A recipe from Pantry's own collection on a shelf. */
+function BankIdea({ recipe, token }: { recipe: RecipeSummary; token: string }) {
+  const { available, isReady, total, assumed } = recipe.availability;
+  const onHand = isReady ? "Ready to cook" : `${available} of ${total} on hand`;
+  return <Pressable onPress={() => router.push({ pathname: "/recipe-ideas/[id]", params: { id: recipe.id } })} accessibilityRole="button"
+    accessibilityLabel={[`Open ${recipe.name}`, "recipe idea", onHand, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
+    style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
+    <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={token} style={styles.ideaCover} /></View>
+    <View style={styles.ideaCopy}>
+      <View style={styles.ideaHeading}>
+        <Text numberOfLines={1} style={styles.ideaFrom}>Recipe idea</Text>
+        <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
+      </View>
+      <Text style={isReady ? styles.ready : styles.body}>{onHand}</Text>
+      {assumed ? <Text style={styles.assumed}>{assumedStaplesText(assumed)}</Text> : null}
+    </View>
+  </Pressable>;
+}
+
 /** The last part of Home: what friends shared this week, or how to add the first friend. With nothing new it stays away. */
 function FriendsSection({ friends, token }: { friends: HomeResponse["friends"]; token: string }) {
   if (friends && !friends.hasFriends) {
@@ -154,10 +175,27 @@ export default function HomeScreen({ session }: { session: Session }) {
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const lastReload = useRef(0);
+  const isReturning = useRef(false);
+
+  // The pantry may have changed on the website while the app was in the background.
+  useEffect(() => {
+    let wasInBackground = false;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") wasInBackground = true;
+      if (state !== "active" || !wasInBackground) return;
+      wasInBackground = false;
+      isReturning.current = true;
+      setReload((value) => value + 1);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useFocusEffect(useCallback(() => {
     const force = lastReload.current !== reload;
     lastReload.current = reload;
+    // Nobody asked for this refresh, so if it fails the screen stays as it was.
+    const isQuiet = isReturning.current && peekJson(path, isHomeResponse, session.token) !== null;
+    isReturning.current = false;
     let active = true;
     setLoading(true);
     setError(false);
@@ -170,7 +208,7 @@ export default function HomeScreen({ session }: { session: Session }) {
     }, (caught: unknown) => {
       if (!active) return;
       if (caught instanceof ApiError && caught.status === 401) { clearSession(); return; }
-      setError(true);
+      if (!isQuiet) setError(true);
       setLoading(false);
     });
     return () => { active = false; };
@@ -181,8 +219,9 @@ export default function HomeScreen({ session }: { session: Session }) {
 
   // With nothing to plan yet, the first step is a recipe.
   const needsRecipe = home !== null && home.recipeCount === 0 && home.todayMeals.length === 0;
-  const ideas = home ? pantryIdeas(home) : { own: [], friends: [] };
-  const noIdeas = home && ideas.own.length + ideas.friends.length === 0 ? emptyIdeas(home) : null;
+  const ideas = home ? pantryIdeas(home) : { own: [], friends: [], bank: [] };
+  const hasIdeas = ideas.own.length + ideas.friends.length + ideas.bank.length > 0;
+  const noIdeas = home && !hasIdeas ? emptyIdeas(home) : null;
   const { expired, useSoon } = splitExpiring(home?.expiring ?? [], todayKey);
 
   return <View style={styles.screen}>
@@ -237,7 +276,7 @@ export default function HomeScreen({ session }: { session: Session }) {
 
       {home && home.pantryCount > 0 ? <ExpiryReminderCard userId={session.user.id} /> : null}
 
-      {ideas.own.length + ideas.friends.length > 0 ? <CardPanel title="Cook from your pantry" tone="recipes" foods={["pasta", "oil"]} action="Recipes" actionLabel="Browse all recipes" onAction={() => router.navigate("/recipes")}>
+      {hasIdeas ? <CardPanel title="Cook from your pantry" tone="recipes" foods={["pasta", "oil"]} action="Recipes" actionLabel="Browse all recipes" onAction={() => router.navigate("/recipes")}>
           {ideas.own.map(({ recipe, coveredCount, total }) =>
             <Pressable key={recipe.id} onPress={() => router.push({ pathname: "/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button" accessibilityLabel={[`Open ${recipe.name}`, `${coveredCount} of ${total} ingredients on hand`, assumedStaplesText(recipe.availability.assumed)].filter(Boolean).join(", ")}
               style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
@@ -249,6 +288,7 @@ export default function HomeScreen({ session }: { session: Session }) {
               </View>
             </Pressable>)}
           {ideas.friends.map((recipe) => <FriendIdea key={recipe.id} recipe={recipe} token={session.token} />)}
+          {ideas.bank.map((recipe) => <BankIdea key={recipe.id} recipe={recipe} token={session.token} />)}
       </CardPanel> : noIdeas ? <EmptyPanel title="Cook from your pantry" body={noIdeas.message} tone="recipes" foods={["pasta", "oil"]} action={ideasNext[noIdeas.next].label} onAction={ideasNext[noIdeas.next].open} /> : null}
 
       <Pressable onPress={() => router.push("/grocery-list")} accessibilityRole="button" style={({ pressed }) => [styles.panel, styles.groceries, pressed && styles.pressed]}>

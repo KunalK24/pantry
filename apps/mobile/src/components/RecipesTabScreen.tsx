@@ -1,18 +1,24 @@
+import { noBankFilters } from "@pantry/shared/recipe-bank";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { Session } from "@/auth/session";
 import { showActionMenu } from "@/components/actionMenu";
+import BankRecipeList from "@/components/recipe-bank/BankRecipeList";
 import FriendsRecipes from "@/components/friends/FriendsRecipes";
 import RecipesScreen from "@/components/RecipesScreen";
 import ScreenHeader, { HeaderButton } from "@/components/ScreenHeader";
 import SegmentedControl from "@/components/SegmentedControl";
 import { colors } from "@/theme/colors";
 
-/** The Recipes tab: your recipe book, or what friends share. `friendsRequest` is "<friend ID or nothing>:<time>" and opens the Friends side; `mineRequest` is "all:<time>" or "shared:<time>" and opens yours. */
-export default function RecipesTabScreen({ session, friendsRequest, mineRequest }: { session: Session; friendsRequest?: string; mineRequest?: string }) {
-  const [side, setSide] = useState<"mine" | "friends">("mine");
+type Side = "mine" | "friends" | "ideas";
+
+/** The Recipes tab: your recipe book, what friends share, or Pantry's own recipe ideas. `ideasRequest` is a time and opens the ideas. `friendsRequest` is "<friend ID or nothing>:<time>" and opens the Friends side; `mineRequest` is "all:<time>" or "shared:<time>" and opens yours. */
+export default function RecipesTabScreen({ session, friendsRequest, mineRequest, ideasRequest }: { session: Session; friendsRequest?: string; mineRequest?: string; ideasRequest?: string }) {
+  const [side, setSide] = useState<Side>("mine");
+  // Kept here so the filters stay on while looking at another side.
+  const [ideaFilters, setIdeaFilters] = useState(noBankFilters);
   const [friendId, setFriendId] = useState<string | null>(null);
   // Handled while rendering, so the right side shows on the first frame.
   const [handledRequest, setHandledRequest] = useState<string | undefined>(undefined);
@@ -30,9 +36,15 @@ export default function RecipesTabScreen({ session, friendsRequest, mineRequest 
     setListStart(mineRequest);
   }
 
-  function changeSide(next: "mine" | "friends") {
+  const [handledIdeas, setHandledIdeas] = useState<string | undefined>(undefined);
+  if (ideasRequest && ideasRequest !== handledIdeas) {
+    setHandledIdeas(ideasRequest);
+    setSide("ideas");
+  }
+
+  function changeSide(next: Side) {
     setSide(next);
-    if (next === "friends") setListStart("all");
+    if (next !== "mine") setListStart("all");
   }
 
   function openAddMenu() {
@@ -43,12 +55,12 @@ export default function RecipesTabScreen({ session, friendsRequest, mineRequest 
   }
 
   return <View style={styles.screen}>
-    <ScreenHeader tone="recipes" foods={["bowl", "books"]} title="Recipe book" actions={side === "mine"
+    <ScreenHeader tone="recipes" foods={["bowl", "books"]} title="Recipe book" actions={side !== "friends"
       ? <HeaderButton icon={{ ios: "plus", android: "add", web: "add" }} label="Add a recipe" onPress={openAddMenu} primary />
       : <HeaderButton icon={{ ios: "person.2", android: "group", web: "group" }} label="Manage friends" onPress={() => router.push("/account")} />}>
-      <SegmentedControl options={[{ value: "mine", label: "My recipes" }, { value: "friends", label: "From friends" }]} value={side} onChange={changeSide} />
+      <SegmentedControl options={[{ value: "mine", label: "My recipes" }, { value: "friends", label: "Friends" }, { value: "ideas", label: "Ideas" }]} value={side} onChange={changeSide} />
     </ScreenHeader>
-    {side === "mine" ? <RecipesScreen key={listStart} session={session} startShared={listStart.startsWith("shared")} /> : <FriendsRecipes friendId={friendId} onOpenMine={() => setSide("mine")} onSelectFriend={setFriendId} session={session} />}
+    {side === "mine" ? <RecipesScreen key={listStart} session={session} startShared={listStart.startsWith("shared")} /> : side === "ideas" ? <BankRecipeList filters={ideaFilters} onChangeFilters={setIdeaFilters} session={session} /> : <FriendsRecipes friendId={friendId} onOpenMine={() => setSide("mine")} onSelectFriend={setFriendId} session={session} />}
   </View>;
 }
 

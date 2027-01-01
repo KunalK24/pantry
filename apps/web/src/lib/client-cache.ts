@@ -13,18 +13,43 @@ const sessionEndingPaths = new Set([
   "/api/account/delete",
 ]);
 const pathVersions = new Map<string, number>();
-let storageListenerInstalled = false;
+let isWatchingBrowser = false;
+/** Coming back to a tab fires two events at once, so the second is skipped. */
+const RETURN_GAP_MS = 1000;
+let lastReturn = 0;
+const returnListeners = new Set<() => void>();
 
-function watchAuthChanges() {
-  if (storageListenerInstalled || typeof window === "undefined") {
+function watchBrowser() {
+  if (isWatchingBrowser || typeof window === "undefined") {
     return;
   }
-  storageListenerInstalled = true;
+  isWatchingBrowser = true;
+  window.addEventListener("focus", handleReturn);
+  document.addEventListener("visibilitychange", handleReturn);
   window.addEventListener("storage", (event) => {
     if (event.key === AUTH_CHANGE_KEY) {
       setClientCacheUser(null);
     }
   });
+}
+
+function handleReturn() {
+  if (document.visibilityState === "hidden" || Date.now() - lastReturn < RETURN_GAP_MS) {
+    return;
+  }
+  lastReturn = Date.now();
+  // Another tab or the phone may have changed anything. Old copies still show while new ones load.
+  for (const entry of entries.values()) {
+    entry.savedAt = 0;
+  }
+  returnListeners.forEach((listener) => listener());
+}
+
+/** Calls `listener` when the person comes back to this tab or window, so an open page can load again. Returns a function that stops it. */
+export function onReturn(listener: () => void): () => void {
+  watchBrowser();
+  returnListeners.add(listener);
+  return () => { returnListeners.delete(listener); };
 }
 
 function announceAuthChange() {
@@ -78,7 +103,7 @@ function pathVersion(path: string) {
 
 /** A remembered copy to show while the page refreshes. Null once a change has made it wrong. */
 export function peekClientCache<T>(path: string, isValue: (value: unknown) => value is T): T | null {
-  watchAuthChanges();
+  watchBrowser();
   if (!userId) {
     return null;
   }
@@ -133,7 +158,7 @@ async function establishSession() {
 // Recipe lists and the Home screen include pantry availability, so stock changes affect them.
 const STOCK_PATHS = [
   "/api/pantry-items", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists",
-  "/api/home", "/api/ingredient-names", "/api/friends",
+  "/api/home", "/api/ingredient-names", "/api/friends", "/api/recipe-bank",
 ];
 
 function affectedPaths(path: string): string[] {
@@ -141,7 +166,10 @@ function affectedPaths(path: string): string[] {
     return [];
   }
   if (path.startsWith("/api/recipes")) {
-    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names", "/api/friends"];
+    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names", "/api/friends", "/api/recipe-bank"];
+  }
+  if (path.startsWith("/api/recipe-bank")) {
+    return ["/api/recipe-bank", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names"];
   }
   if (path.startsWith("/api/friends")) {
     // Sharing, saving and removing someone change recipe lists and Home. Making an invite or a report changes nothing shown yet.
@@ -154,7 +182,7 @@ function affectedPaths(path: string): string[] {
     return STOCK_PATHS;
   }
   if (path.startsWith("/api/staples")) {
-    return ["/api/staples", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/friends"];
+    return ["/api/staples", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/friends", "/api/recipe-bank"];
   }
   if (path.startsWith("/api/cooked-meals")) {
     return [...STOCK_PATHS, "/api/weekly-plans"];
@@ -214,7 +242,7 @@ export function clientFetch(input: string, init?: RequestInit): Promise<Response
 }
 
 async function sendRequest(input: string, init?: RequestInit): Promise<Response> {
-  watchAuthChanges();
+  watchBrowser();
   const method = init?.method?.toUpperCase() ?? "GET";
   if (method === "GET" && pendingWrites.size > 0) {
     await waitForWrites(input);
