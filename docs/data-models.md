@@ -19,6 +19,7 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 ## Recipes
 
 - **Recipe**: name, description, meal type, time, servings, instructions, favorite.
+  `savedFromRecipeId` marks a copy: of a friend's recipe, or of one from Pantry's own collection, which is a file and not a table ([recipe-bank.md](recipe-bank.md)).
 - **RecipeShare**: exists while friends can see the recipe. It is separate so sharing does not change when the recipe was last edited.
 - **RecipeIngredient**: one line of a recipe, in order (`position`), with quantity, unit, brand, modifiers, and package size. Points to an **Ingredient**.
 - **Ingredient**: a normalized ingredient name shared across recipes, so "Scallions" and "green onion" match.

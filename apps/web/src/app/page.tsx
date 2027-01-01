@@ -1,15 +1,16 @@
 "use client";
 
-import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
+import { clientFetch, invalidateClientCache, onReturn, peekClientCache } from "@/lib/client-cache";
 
 import { shelfArt } from "@pantry/shared/food-art";
 import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
 import { recipeImagePath } from "@pantry/shared/recipe";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import CookedMealAction from "@/components/CookedMealAction";
+import BankRecipeCard from "@/components/recipe-bank/BankRecipeCard";
 import FriendRecipeCard from "@/components/friends/FriendRecipeCard";
 import HomeFriends from "@/components/friends/HomeFriends";
 import HomePanel, { HomeCardShelf, homeSectionTitle as sectionTitle } from "@/components/HomePanel";
@@ -72,8 +73,18 @@ export default function Home() {
   const [data, setData] = useState<HomeResponse | null>(() => peekClientCache(path, isHomeResponse));
   const [hasError, setHasError] = useState(false);
   const [reload, setReload] = useState(0);
+  const isReturning = useRef(false);
+
+  // The pantry may have changed in another tab or on the phone.
+  useEffect(() => onReturn(() => {
+    isReturning.current = true;
+    setReload((value) => value + 1);
+  }), []);
 
   useEffect(() => {
+    // Nobody asked for this refresh, so if it fails the page stays as it was.
+    const isQuiet = isReturning.current;
+    isReturning.current = false;
     const controller = new AbortController();
     clientFetch(path, { signal: controller.signal }).then(async (response) => {
       const payload: unknown = await response.json().catch(() => null);
@@ -82,14 +93,14 @@ export default function Home() {
       setData(payload);
       setHasError(false);
     }).catch((error: unknown) => {
-      if (!controller.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) { setHasError(true); }
+      if (!controller.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) { setHasError((current) => current || !isQuiet || !peekClientCache(path, isHomeResponse)); }
     });
     return () => controller.abort();
   }, [path, reload]);
 
   const { expired, useSoon } = splitExpiring(data?.expiring ?? [], todayKey);
-  const ideas = pantryIdeas({ recommendations: data?.recommendations ?? [], friendRecommendations: data?.friendRecommendations });
-  const noIdeas = data && !ideas.own.length && !ideas.friends.length ? emptyIdeas(data) : null;
+  const ideas = pantryIdeas({ recommendations: data?.recommendations ?? [], friendRecommendations: data?.friendRecommendations, bankRecommendations: data?.bankRecommendations });
+  const noIdeas = data && !ideas.own.length && !ideas.friends.length && !ideas.bank.length ? emptyIdeas(data) : null;
   const hasBothShelves = useSoon.length > 0 && expired.length > 0;
   const hasShelf = useSoon.length > 0 || expired.length > 0;
 
@@ -133,7 +144,7 @@ export default function Home() {
 
       {noIdeas ? <HomePanel
         actions={noIdeas.next === "pantry" ? <Link className="pantry-button-primary" href="/pantry/new">Add ingredients →</Link>
-          : noIdeas.next === "import" ? <Link className="pantry-button-primary" href="/recipes?import=1">Import a recipe →</Link>
+          : noIdeas.next === "bank" ? <Link className="pantry-button-primary" href="/recipes?view=ideas">See recipe ideas →</Link>
             : <Link className="pantry-button-primary" href="/recipes">Browse recipes →</Link>}
         foods={["pasta", "oil", "tomatoes"]}
         id="home-recipes-title"
@@ -147,6 +158,7 @@ export default function Home() {
       >
         {ideas.own.map(({ recipe, coveredCount, total }) => <RecipeCard key={recipe.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} compact availability={recipe.availability.isReady ? "Ready to cook" : `${coveredCount}/${total} on hand`} isReady={recipe.availability.isReady} assumed={recipe.availability.assumed} />)}
         {ideas.friends.map((recipe) => <FriendRecipeCard fromHome key={recipe.id} recipe={recipe} />)}
+        {ideas.bank.map((recipe) => <BankRecipeCard fromHome key={recipe.id} recipe={recipe} />)}
       </HomeCardShelf> : null}
 
       {/* Two shelves share a row above the grocery list. A single one shares its row with the list, and with none the list has it all. */}

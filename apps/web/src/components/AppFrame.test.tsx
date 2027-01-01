@@ -15,7 +15,7 @@ describe("AppFrame", () => {
   beforeEach(() => usePathname.mockReset());
 
   // The server renders the landing page as /welcome and the browser sees "/", so both must agree.
-  it.each(["/", "/welcome"])("leaves the header to the page at %s", (pathname) => {
+  it.each(["/", "/welcome", "/recipe-ideas/r"])("leaves the header to the page at %s", (pathname) => {
     expect(renderAt(pathname)).toBe("<main>Page</main>");
   });
 

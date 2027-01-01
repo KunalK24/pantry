@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearClientCache, clientFetch, peekClientCache, rememberClientCache, setClientCacheUser } from "./client-cache";
+import { clearClientCache, clientFetch, onReturn, peekClientCache, rememberClientCache, setClientCacheUser } from "./client-cache";
 
 describe("clientFetch", () => {
   beforeEach(() => {
@@ -30,6 +30,36 @@ describe("clientFetch", () => {
     vi.advanceTimersByTime(1_001);
     expect(await (await clientFetch("/api/pantry-items")).json()).toEqual({ items: ["second"] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fetches again after coming back to the tab, showing the old copy meanwhile", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const browser = new EventTarget();
+    vi.stubGlobal("window", browser);
+    vi.stubGlobal("document", page);
+    const fetchMock = vi.fn().mockImplementation(async () => Response.json({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const listener = vi.fn();
+    const stop = onReturn(listener);
+    await clientFetch("/api/home?date=2026-12-31");
+
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(listener).not.toHaveBeenCalled();
+
+    // Browsers send both events for one return.
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    browser.dispatchEvent(new Event("focus"));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(peekClientCache("/api/home?date=2026-12-31", (value): value is object => typeof value === "object")).toEqual({ items: [] });
+    await clientFetch("/api/home?date=2026-12-31");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    stop();
+    vi.advanceTimersByTime(2000);
+    browser.dispatchEvent(new Event("focus"));
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it("stops showing cached data that a successful write made wrong", async () => {

@@ -98,6 +98,7 @@ export const config = {
     "/welcome",
     "/recipes/:path*",
     "/friends/:path*",
+    "/recipe-ideas/:path*",
     "/meal-planner/:path*",
     "/pantry/:path*",
     "/grocery-list/:path*",

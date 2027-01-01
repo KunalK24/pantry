@@ -1,6 +1,7 @@
 import { reportReasons, urgentReportReasons } from "@pantry/shared/friends";
 import { z } from "zod";
 
+import { findBankRecipe } from "@/lib/recipe-bank";
 import { expiredReportPhotos, PHOTO_DAYS_AFTER_CLOSING } from "@/lib/report-evidence";
 
 import type { connectToDatabase } from "./access-database";
@@ -125,7 +126,7 @@ export async function showReport(prisma: Database, id: string) {
     `About: ${describeSubject(report.snapshot)}`,
     `Person ID: ${report.reportedUserId ?? "account deleted"}`,
     ...(report.recipeId ? [`Recipe ID: ${report.recipeId}`] : []),
-    ...(live?.savedFromRecipeId ? [`Copied from: recipe ${live.savedFromRecipeId} by ${live.savedFromUser?.email ?? "a deleted account"}. Check that one too`] : []),
+    ...(live?.savedFromRecipeId && !findBankRecipe(live.savedFromRecipeId) ? [`Copied from: recipe ${live.savedFromRecipeId} by ${live.savedFromUser?.email ?? "a deleted account"}. Check that one too`] : []),
     `Reported by: ${report.reporter?.email ?? "account deleted"}`,
     `Photo: ${report.photo ? "saved. Add --photo to open it, blurred" : "none saved"}`,
     `Details: ${plainText(report.details ?? "None given")}`,

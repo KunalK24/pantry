@@ -29,6 +29,8 @@ export type HomeResponse = {
   recommendations: { recipe: RecipeSummary; coveredCount: number; total: number }[];
   /** Friends' recipes that match your pantry, without those in `friends`. Kept apart from your own so older apps ignore them. Missing from older servers. */
   friendRecommendations?: FriendRecipeSummary[];
+  /** Recipes from Pantry’s own collection that match your pantry and you have not saved. Missing from older servers. */
+  bankRecommendations?: RecipeSummary[];
   /** Recipes that reached you from friends in the last week, newest first. Missing from older servers, or when it could not load. */
   friends?: { hasFriends: boolean; recipes: FriendRecipeSummary[] };
   /** True when every pantry match is already planned for today. */
@@ -42,16 +44,18 @@ const MAX_IDEAS = 4;
 const MAX_FRIEND_IDEAS = 2;
 
 /** What "Cook from your pantry" shows: your own recipes first, then one friend's, or two when there is room. */
-export function pantryIdeas({ recommendations, friendRecommendations = [] }: Pick<HomeResponse, "recommendations" | "friendRecommendations">) {
+export function pantryIdeas({ recommendations, friendRecommendations = [], bankRecommendations = [] }: Pick<HomeResponse, "recommendations" | "friendRecommendations" | "bankRecommendations">) {
   const friendCount = Math.min(friendRecommendations.length, MAX_FRIEND_IDEAS, Math.max(1, MAX_IDEAS - recommendations.length));
-  return { own: recommendations.slice(0, MAX_IDEAS - friendCount), friends: friendRecommendations.slice(0, friendCount) };
+  const own = recommendations.slice(0, MAX_IDEAS - friendCount);
+  // Pantry’s own collection only fills the places nobody else’s recipes need.
+  return { own, friends: friendRecommendations.slice(0, friendCount), bank: bankRecommendations.slice(0, MAX_IDEAS - own.length - friendCount) };
 }
 
 /** Why "Cook from your pantry" has nothing to show, and where to go next. */
-export function emptyIdeas({ pantryCount, recipeCount, hasOnlyPlannedMatches }: Pick<HomeResponse, "pantryCount" | "recipeCount" | "hasOnlyPlannedMatches">): { message: string; next: "recipes" | "import" | "pantry" } {
+export function emptyIdeas({ pantryCount, recipeCount, hasOnlyPlannedMatches }: Pick<HomeResponse, "pantryCount" | "recipeCount" | "hasOnlyPlannedMatches">): { message: string; next: "recipes" | "bank" | "pantry" } {
   if (hasOnlyPlannedMatches) return { message: "Everything your pantry matches is already on today’s plan.", next: "recipes" };
   if (pantryCount === 0) return { message: "Add what you have at home to see what you can make.", next: "pantry" };
-  if (recipeCount === 0) return { message: "Add a recipe to see what you can make with your pantry.", next: "import" };
+  if (recipeCount === 0) return { message: "Nothing matches your pantry yet. Look through our recipe ideas, or add your own.", next: "bank" };
   return { message: "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry.", next: "pantry" };
 }
 
@@ -84,6 +88,7 @@ export function isHomeResponse(value: unknown): value is HomeResponse {
     Array.isArray(value.recommendations) && value.recommendations.every((match) =>
       isObject(match) && isRecipeSummary(match.recipe) && isCount(match.coveredCount) && isCount(match.total)) &&
     (value.friendRecommendations === undefined || (Array.isArray(value.friendRecommendations) && value.friendRecommendations.every(isFriendRecipeSummary))) &&
+    (value.bankRecommendations === undefined || (Array.isArray(value.bankRecommendations) && value.bankRecommendations.every(isRecipeSummary))) &&
     (value.friends === undefined || isHomeFriends(value.friends)) &&
     typeof value.hasOnlyPlannedMatches === "boolean" &&
     Array.isArray(value.expiring) && value.expiring.every(isPantryItem) &&
