@@ -68,9 +68,9 @@ export default function FriendRecipeList({ session, friendId, emptyBody, header,
       body={error ? "Pull down to try again." : isSearching ? "Try a recipe name or an ingredient." : emptyBody} /> : undefined}
     renderItem={({ item }) => {
       const { available, total, isReady, assumed } = item.availability;
-      const from = [friendId ? null : item.owner.name, item.isNew ? "New" : null].filter(Boolean).join(" · ");
+      const from = [friendId ? null : `Shared by ${item.owner.name}`, item.isNew ? "New" : null].filter(Boolean).join(" · ");
       const time = item.timeMinutes ? `${item.timeMinutes} min` : null;
-      return <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, friendId ? null : `from ${item.owner.name}`, item.isNew ? "new" : null, time, isReady ? "Ready to cook" : null, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
+      return <Pressable accessibilityRole="button" accessibilityLabel={[`Open ${item.name}`, friendId ? null : `shared by ${item.owner.name}`, item.isNew ? "new" : null, time, isReady ? "Ready to cook" : null, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
         onPress={() => router.push({ pathname: "/friends/recipes/[id]", params: { id: item.id } })}
         style={({ pressed }) => [styles.card, { width: cardWidth }, pressed && styles.pressed]}>
         <RecipeCover recipe={item} token={session.token} style={{ borderRadius: 0, height: Math.round(cardWidth * 0.8), width: cardWidth }} />

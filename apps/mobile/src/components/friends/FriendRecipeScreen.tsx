@@ -77,7 +77,7 @@ export default function FriendRecipeScreen({ id, session }: { id: string; sessio
 
   const { availability, name, owner } = recipe;
   const isReady = availability.ingredients.length > 0 && availability.ingredients.every(({ status }) => status === "full");
-  const eyebrow = [`From ${owner.name}`, formatMealType(recipe.mealType), recipe.timeMinutes ? `${recipe.timeMinutes} min` : null].filter(Boolean).join(" · ");
+  const eyebrow = [`Shared by ${owner.name}`, formatMealType(recipe.mealType), recipe.timeMinutes ? `${recipe.timeMinutes} min` : null].filter(Boolean).join(" · ");
   const { savedRecipeId } = recipe;
 
   function openMenu() {

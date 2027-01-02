@@ -87,7 +87,7 @@ describe("friends' recipes", () => {
     const detail = wire(await getFriendRecipe(me, "r"));
     expect(isFriendRecipeDetail(detail)).toBe(true);
     expect(detail).not.toHaveProperty("notes");
-    expect(detail).toMatchObject({ savedRecipeId: "copy", isFavorite: false, availability: { total: 1, available: 0 } });
+    expect(detail).toMatchObject({ sourceUrl: "https://www.example.com/dish", savedRecipeId: "copy", isFavorite: false, availability: { total: 1, available: 0 } });
   });
 });
 
