@@ -1,4 +1,4 @@
-import type { AvoidGroup } from "@pantry/shared/recipe-bank";
+import type { AvoidGroup, Diet } from "@pantry/shared/recipe-bank";
 
 import { identifyIngredient, singular } from "@/lib/ingredient-identity";
 import type { BankRecipe } from "@/lib/recipe-bank";
@@ -18,6 +18,13 @@ const GROUPS: Record<AvoidGroup, RegExp> = {
   gluten: new RegExp(`\\b(?:flour|${PASTA}|breadcrumbs|croutons|pitas?|graham|cornflakes|oats|soy sauce|bouillon|worcestershire)\\b`, "u"),
   nuts: /\b(?:walnuts?|pecans?|almonds?|cashews?|hazelnuts?|pistachios?|pine nuts|peanuts?)\b/u,
   soy: /\b(?:soy|tofu|edamame|margarine|mayonnaise|bouillon|breadcrumbs|worcestershire)\b/u,
+};
+
+/** What each diet leaves out. Cheese counts as vegetarian. */
+const DIETS: Record<Diet, RegExp[]> = {
+  pescatarian: [GROUPS.meat],
+  vegetarian: [GROUPS.meat, GROUPS.fish, GROUPS.shellfish],
+  vegan: [GROUPS.meat, GROUPS.fish, GROUPS.shellfish, GROUPS.dairy, GROUPS.eggs, /\b(?:honey|gelatin)\b/u],
 };
 
 /** Everyday words that cover more than ingredients with the word in their name. */
@@ -72,9 +79,10 @@ function typedFoodTest(food: string): (ingredient: string) => boolean {
   };
 }
 
-/** Whether a recipe has none of these foods, as far as its ingredients say. Optional ingredients count. */
-export function avoidsFoods(groups: readonly AvoidGroup[], foods: readonly string[]): (recipe: Pick<BankRecipe, "id" | "ingredients">) => boolean {
-  const tests = [...groups.map((group) => (ingredient: string) => GROUPS[group].test(ingredient)), ...foods.map(typedFoodTest)];
+/** Whether a recipe has none of these foods and fits the diet, as far as its ingredients say. Optional ingredients count. */
+export function avoidsFoods(groups: readonly AvoidGroup[], foods: readonly string[], diet: Diet | null = null): (recipe: Pick<BankRecipe, "id" | "ingredients">) => boolean {
+  const patterns = [...groups.map((group) => GROUPS[group]), ...(diet ? DIETS[diet] : [])];
+  const tests = [...patterns.map((pattern) => (ingredient: string) => pattern.test(ingredient)), ...foods.map(typedFoodTest)];
   return ({ id, ingredients }) => {
     const names = [...ingredients.map(({ name }) => ingredientName(name)), ...(ONLY_IN_STEPS[id] ?? [])];
     return !names.some((name) => tests.some((test) => test(name)));

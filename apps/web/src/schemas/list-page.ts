@@ -1,5 +1,5 @@
 import { recipeMealTypes } from "@pantry/shared/recipe";
-import { avoidGroups, maxAvoidedFoodLength, maxAvoidedFoods, pantryFits } from "@pantry/shared/recipe-bank";
+import { avoidGroups, diets, maxAvoidedFoodLength, maxAvoidedFoods, pantryFits } from "@pantry/shared/recipe-bank";
 import { z } from "zod";
 
 export const pageFields = {
@@ -24,6 +24,7 @@ export type RecipeSummaryQuery = z.infer<typeof recipeSummaryQuerySchema>;
 export const bankRecipeQuerySchema = z.object({
   ...pageFields,
   fit: z.enum(pantryFits).optional(),
+  diet: z.enum(diets).optional(),
   /** Food groups, then typed foods, with commas between them. */
   avoid: commaList.pipe(z.array(z.enum(avoidGroups))).optional(),
   without: commaList.pipe(z.array(z.string().min(1).max(maxAvoidedFoodLength)).max(maxAvoidedFoods)).optional(),

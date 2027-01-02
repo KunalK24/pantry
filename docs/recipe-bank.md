@@ -32,11 +32,12 @@ Broken references to other steps, tips and typing mistakes were also fixed. The 
 
 ## Filters
 
-Recipe ideas can be narrowed to what is ready to cook or missing 3 ingredients or fewer, and can leave out foods. The food rules are in `apps/web/src/lib/recipe-bank-avoid.ts`.
+Recipe ideas can be narrowed to what is ready to cook or missing 3 ingredients or fewer, or to a diet, and can leave out foods. The food rules are in `apps/web/src/lib/recipe-bank-avoid.ts`.
 
 - A group covers foods usually made with it. Mayonnaise counts as eggs, chicken broth as meat, and Worcestershire sauce as fish, gluten and soy.
 - When brands differ, the recipe is left out. Optional ingredients count too.
 - Cooking oils do not count as soy.
+- A diet leaves out several groups at once: meat for pescatarian; fish and shellfish too for vegetarian; and dairy, eggs, honey and gelatin too for vegan. Cheese counts as vegetarian, though some is made with animal rennet.
 - It is not an allergy check, and the app says so.
 - Filters are not saved to the account, and Home does not use them.
 
