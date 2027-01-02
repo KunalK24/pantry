@@ -18,7 +18,7 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 
 ## Recipes
 
-- **Recipe**: name, description, meal type, time, servings, instructions, favorite.
+- **Recipe**: name, description, meal type, time, servings, instructions (can be empty), favorite.
   `savedFromRecipeId` marks a copy: of a friend's recipe, or of one from Pantry's own collection, which is a file and not a table ([recipe-bank.md](recipe-bank.md)).
   `notes` are up to three private reminders for the owner. Friends never see or copy them, and editing the recipe leaves them alone.
 - **RecipeShare**: exists while friends can see the recipe. It is separate so sharing does not change when the recipe was last edited.
@@ -35,7 +35,8 @@ The schema is `apps/web/prisma/schema.prisma`; this is an overview. Every user-o
 
 - **WeeklyPlan**: one per user per week (Monday start), with a revision number that guards against overwriting changes made elsewhere.
 - **PlannedMeal**: a recipe on a day, optionally in a meal slot and with planned servings.
-- **CookedMeal**: a record that a meal was cooked, and the pantry stock it used, so it can be undone.
+- **SimpleMeal**: a meal planned without a recipe, such as leftovers: a name, a day, an optional meal slot and an optional list of ingredients as they were typed. An amount in one, such as "1 cup yogurt", is read when it is needed for groceries or the pantry. It is saved with the rest of the week and keeps its id when the week is saved again.
+- **CookedMeal**: a record that a meal was cooked (or a meal without a recipe was done), and the pantry stock it used, so it can be undone. It points to a recipe or a SimpleMeal.
 
 ## Grocery lists
 

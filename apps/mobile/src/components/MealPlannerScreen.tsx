@@ -1,4 +1,5 @@
 import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
+import { newSimpleMealId, type SimpleMealText } from "@pantry/shared/simple-meal";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { showActionMenu } from "@/components/actionMenu";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import PlannedMealRow from "@/components/planner/PlannedMealRow";
 import PlannerRecipePicker from "@/components/planner/PlannerRecipePicker";
+import { SimpleMealSheet } from "@/components/planner/SimpleMealForm";
 import PlannerWeekBar, { weekRange } from "@/components/planner/PlannerWeekBar";
 import ScreenHeader from "@/components/ScreenHeader";
 import { Banner } from "@/components/ui/form";
@@ -40,6 +42,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   const [selectedDay, setSelectedDay] = useState(todayOffset);
   const [picker, setPicker] = useState<{ dayOffset: number; slot: MealSlot } | null>(null);
   const [copyKey, setCopyKey] = useState<string | null>(null);
+  const [editKey, setEditKey] = useState<string | null>(null);
   const [copyDays, setCopyDays] = useState<number[]>([]);
   const keyCounter = useRef(0);
 
@@ -81,6 +84,8 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   const isFull = meals.length >= MAX_WEEK_MEALS;
   const counts = Array.from({ length: 7 }, (_, day) => meals.filter((meal) => meal.dayOffset === day).length);
   const dayMeals = meals.filter((meal) => meal.dayOffset === selectedDay);
+  const editing = meals.find((meal) => meal.key === editKey);
+  const canShop = meals.some((meal) => meal.recipeId !== null || meal.simple.ingredients.length > 0);
   const copySource = meals.find((meal) => meal.key === copyKey);
 
   async function changeWeek(next: string) {
@@ -93,6 +98,14 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
       { text: "Stay", style: "cancel" },
       { text: "Discard changes", style: "destructive", onPress: () => { week.load(next); setSelectedDay(0); } },
     ]);
+  }
+
+  const mealName = (meal: DraftMeal | undefined) => meal?.simple?.name ?? (meal?.recipeId ? recipesById.get(meal.recipeId)?.name : undefined);
+
+  function addSimpleMeal(simple: SimpleMealText, dayOffset: number, slot: MealSlot) {
+    if (!canEdit) return;
+    if (isFull) { Alert.alert("This week is full", `A week can hold up to ${MAX_WEEK_MEALS} meals.`); return; }
+    week.change((current) => [...current, { key: newSimpleMealId(), recipeId: null, simple, dayOffset, mealSlot: slot, plannedServings: null, cookedMealId: null }]);
   }
 
   function addMeal(recipe: RecipeSummary, dayOffset: number, slot: MealSlot) {
@@ -120,9 +133,10 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   }
 
   function showMealMenu(meal: DraftMeal) {
-    const recipe = recipesById.get(meal.recipeId);
-    showActionMenu({ tone: "planner", title: recipe?.name ?? "Planned meal", subtitle: formatDayLabel(weekStart, meal.dayOffset), options: [
-      ...(recipe ? [{ label: "Open recipe", icon: { ios: "book", android: "menu_book", web: "menu_book" } as const, onPress: () => openRecipe(meal.recipeId) }] : []),
+    const { recipeId } = meal;
+    showActionMenu({ tone: "planner", title: mealName(meal) ?? "Planned meal", subtitle: formatDayLabel(weekStart, meal.dayOffset), options: [
+      ...(meal.simple ? [{ label: "Edit", icon: { ios: "pencil", android: "edit", web: "edit" } as const, onPress: () => setEditKey(meal.key) }] : []),
+      ...(recipeId && recipesById.has(recipeId) ? [{ label: "Open recipe", icon: { ios: "book", android: "menu_book", web: "menu_book" } as const, onPress: () => openRecipe(recipeId) }] : []),
       ...(isFull ? [] : [{ label: "Copy to other days", icon: { ios: "calendar.badge.plus", android: "event", web: "event" } as const, onPress: () => { setCopyKey(meal.key); setCopyDays([]); } }]),
       { label: "Remove", icon: { ios: "trash", android: "delete", web: "delete" }, destructive: true, onPress: () => week.change((current) => current.filter((entry) => entry.key !== meal.key)) },
     ] });
@@ -135,7 +149,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
       return;
     }
     week.change((current) => [...current, ...copyDays.map((dayOffset) => ({
-      ...copySource, key: `new-${keyCounter.current++}`, dayOffset, cookedMealId: null,
+      ...copySource, key: copySource.simple ? newSimpleMealId() : `new-${keyCounter.current++}`, dayOffset, cookedMealId: null,
     }))]);
     setCopyKey(null);
   }
@@ -146,8 +160,8 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
   }
 
   const renderMeals = (list: DraftMeal[]) => list.map((meal, index) => <PlannedMealRow key={meal.key} first={index === 0}
-    recipe={recipesById.get(meal.recipeId)} plannedServings={meal.plannedServings} cooked={meal.cookedMealId !== null}
-    disabled={!canEdit} token={token} onOpen={() => openRecipe(meal.recipeId)} onMore={() => showMealMenu(meal)}
+    recipe={meal.recipeId ? recipesById.get(meal.recipeId) : undefined} simple={meal.simple} plannedServings={meal.plannedServings} cooked={meal.cookedMealId !== null}
+    disabled={!canEdit} token={token} onOpen={() => { if (meal.recipeId) openRecipe(meal.recipeId); else setEditKey(meal.key); }} onMore={() => showMealMenu(meal)}
     onServings={(servings) => week.change((current) => current.map((entry) => entry.key === meal.key ? { ...entry, plannedServings: servings } : entry), 700)} />);
 
   const statusText = status === "saving" || status === "pending" ? "Saving…" : status === "saved" ? "Saved" : null;
@@ -199,7 +213,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
                 disabled={!canEdit || (quickRecipeId !== null && !quickRecipe)} onPress={() => onAdd(slot)}
                 style={({ pressed }) => [styles.addRow, slotMeals.length > 0 && styles.divider, pressed && styles.pressed, !canEdit && styles.dimmed]}>
                 <SymbolView name={{ ios: "plus.circle.fill", android: "add_circle", web: "add_circle" }} tintColor={quickRecipe ? colors.accent : colors.primary} size={18} />
-                <Text style={[styles.addText, quickRecipe && styles.planHere]}>{quickRecipe ? "Plan here" : slotMeals.length ? "Add another" : "Add a recipe"}</Text>
+                <Text style={[styles.addText, quickRecipe && styles.planHere]}>{quickRecipe ? "Plan here" : slotMeals.length ? "Add another" : "Add a meal"}</Text>
               </Pressable>
             </View>
           </View>;
@@ -209,7 +223,7 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
           <View style={styles.card}>{renderMeals(unassigned)}</View>
         </View> : null}
 
-        {meals.length > 0 ? <View style={styles.shop}>
+        {canShop ? <View style={styles.shop}>
           <View style={styles.grow}>
             <Text style={styles.shopTitle}>Shop for this week</Text>
             <Text style={styles.muted}>{meals.length} {meals.length === 1 ? "meal" : "meals"} planned for {weekRange(weekStart)}</Text>
@@ -222,14 +236,20 @@ export default function MealPlannerScreen({ session, selectedRecipeId, planHando
       </>}
     </ScrollView>
 
-    <PlannerRecipePicker visible={picker !== null} title={picker ? `Add ${picker.slot === "snacks" ? "a snack" : picker.slot}` : "Add a recipe"}
+    <PlannerRecipePicker visible={picker !== null} title={picker ? `Add ${picker.slot === "snacks" ? "a snack" : picker.slot}` : "Add a meal"}
       context={picker ? formatDayLabel(weekStart, picker.dayOffset) : ""} token={token} onUnauthorized={clearSession}
-      onPick={(recipe) => { if (picker) addMeal(recipe, picker.dayOffset, picker.slot); }} onClose={() => setPicker(null)} />
+      onPick={(recipe) => { if (picker) addMeal(recipe, picker.dayOffset, picker.slot); }} onAddSimple={(meal) => { if (picker) addSimpleMeal(meal, picker.dayOffset, picker.slot); }} onClose={() => setPicker(null)} />
+
+    {editing?.simple ? <SimpleMealSheet context={formatDayLabel(weekStart, editing.dayOffset)} meal={editing.simple} onClose={() => setEditKey(null)}
+      onSave={(simple) => {
+        week.change((current) => current.map((entry) => entry.key === editing.key && entry.recipeId === null ? { ...entry, simple } : entry));
+        setEditKey(null);
+      }} /> : null}
 
     <FilterSheet tone="planner" visible={copySource !== undefined} title="Copy to other days" resetLabel="Clear"
       applyLabel={copyDays.length ? `Copy to ${copyDays.length} ${copyDays.length === 1 ? "day" : "days"}` : "Choose days"}
       applyDisabled={copyDays.length === 0} onApply={copyMeal} onReset={() => setCopyDays([])} onClose={() => setCopyKey(null)}>
-      <Text style={styles.muted}>{recipesById.get(copySource?.recipeId ?? "")?.name ?? "This meal"} keeps its meal and servings on each day.</Text>
+      <Text style={styles.muted}>{copySource?.simple ? `${copySource.simple.name} stays the same on each day.` : `${mealName(copySource) ?? "This meal"} keeps its meal and servings on each day.`}</Text>
       <FilterGroup label={weekRange(weekStart)}>
         {Array.from({ length: 7 }, (_, day) => day).filter((day) => day !== copySource?.dayOffset).map((day) =>
           <FilterChip key={day} tone="planner" label={shortDay(weekStart, day)} selected={copyDays.includes(day)}

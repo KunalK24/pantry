@@ -1,3 +1,5 @@
+import { isSimpleMeal, type SimpleMeal } from "@pantry/shared/simple-meal";
+
 export type MealSlot = "breakfast" | "lunch" | "dinner" | "snacks";
 export const mealSlots: MealSlot[] = ["breakfast", "lunch", "dinner", "snacks"];
 
@@ -18,6 +20,8 @@ export type WeeklyPlan = {
   revision: number;
   updatedAt: string;
   meals: PlannedMeal[];
+  /** Meals without a recipe. Missing from older servers. */
+  simpleMeals?: SimpleMeal[];
 };
 
 export function isWeeklyPlanResponse(value: unknown): value is { plan: WeeklyPlan | null } {
@@ -29,6 +33,7 @@ export function isWeeklyPlanResponse(value: unknown): value is { plan: WeeklyPla
     "weekStart" in plan && typeof plan.weekStart === "string" && /^\d{4}-\d{2}-\d{2}$/.test(plan.weekStart) &&
     "revision" in plan && typeof plan.revision === "number" && Number.isSafeInteger(plan.revision) && plan.revision >= 0 &&
     "updatedAt" in plan && typeof plan.updatedAt === "string" &&
+    (!("simpleMeals" in plan) || (Array.isArray(plan.simpleMeals) && plan.simpleMeals.every(isSimpleMeal))) &&
     "meals" in plan && Array.isArray(plan.meals) && plan.meals.every((meal) =>
       typeof meal === "object" && meal !== null &&
       "id" in meal && typeof meal.id === "string" &&

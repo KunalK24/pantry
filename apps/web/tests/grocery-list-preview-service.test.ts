@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   getGroceryList: vi.fn(),
   listRecipes: vi.fn(),
   listPantryItems: vi.fn(),
-  countPlans: vi.fn(),
+  findPlan: vi.fn(),
 }));
 
 vi.mock("@/services/named-grocery-list-service", () => ({
@@ -13,7 +13,7 @@ vi.mock("@/services/named-grocery-list-service", () => ({
 }));
 vi.mock("@/services/recipe-service", () => ({ listRecipes: mocks.listRecipes }));
 vi.mock("@/services/pantry-item-service", () => ({ listPantryItems: mocks.listPantryItems }));
-vi.mock("@/lib/prisma", () => ({ prisma: { weeklyPlan: { count: mocks.countPlans } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { weeklyPlan: { findFirst: mocks.findPlan } } }));
 
 import {
   buildGroceryListPreview,
@@ -47,7 +47,7 @@ beforeEach(() => {
   mocks.getGroceryList.mockResolvedValue({ items: [] });
   mocks.listRecipes.mockResolvedValue([soup, salad]);
   mocks.listPantryItems.mockResolvedValue([]);
-  mocks.countPlans.mockResolvedValue(1);
+  mocks.findPlan.mockResolvedValue({ simpleMeals: [] });
 });
 
 describe("grocery list preview", () => {
@@ -197,10 +197,49 @@ describe("grocery list preview", () => {
   });
 
   it("rejects an imported plan not owned by the user", async () => {
-    mocks.countPlans.mockResolvedValue(0);
+    mocks.findPlan.mockResolvedValue(null);
     await expect(previewGroceryList("user-1", "list-1", {
       ...input, importedWeeklyPlanId: "other-plan",
     })).rejects.toThrow(GroceryListPreviewReferenceError);
-    expect(mocks.countPlans).toHaveBeenCalledWith({ where: { userId: "user-1", id: "other-plan" } });
+    expect(mocks.findPlan).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-1", id: "other-plan" } }));
+  });
+
+  it("adds the ingredients of meals without a recipe from the imported week", async () => {
+    mocks.listPantryItems.mockResolvedValue([{ id: "pantry-cheese", name: "Cheese", quantity: null, unit: null }]);
+    mocks.findPlan.mockResolvedValue({ simpleMeals: [
+      { id: "meal-1", name: "Grilled cheese", ingredients: ["Bread", "Cheese", "Carrot"] },
+      { id: "meal-2", name: "Grilled cheese", ingredients: ["Bread", "Cheese", "Carrot"] },
+    ] });
+
+    const result = await previewGroceryList("user-1", "list-1", { ...input, importedWeeklyPlanId: "plan-1" });
+
+    const line = (name: string) => result.lines.find((entry) => entry.name === name);
+    expect(line("Bread")).toMatchObject({ recipeIds: ["meal-1"] });
+    expect(line("Carrot")?.recipeIds).toEqual(expect.arrayContaining([soup.id, "meal-1"]));
+    expect(result.snapshot.items.find(({ name }) => name === "Bread")).toMatchObject({ baseQuantity: "", baseUnit: "" });
+    // The same meal on two days is listed once, and it is not one of their recipes.
+    expect(result.simpleMeals).toEqual([{ id: "meal-1", name: "Grilled cheese" }]);
+    expect(result.recipes.map(({ id }) => id)).toEqual([soup.id]);
+    expect(result.recipeCount).toBe(2);
+  });
+
+  it("adds up amounts over the days a meal is planned, less what the pantry has", async () => {
+    const week = Array.from({ length: 7 }, (_, day) => ({ id: `bowl-${day}`, name: "Yogurt bowl", ingredients: ["1 cup yogurt", "½ cup granola", "2 tbsp honey", "Cinnamon"] }));
+    mocks.findPlan.mockResolvedValue({ simpleMeals: [...week, { id: "smoothie", name: "Smoothie", ingredients: ["2 cups yogurt", "a banana"] }] });
+    mocks.listPantryItems.mockResolvedValue([{ id: "pantry-granola", name: "Granola", quantity: "1", unit: "cup" }]);
+
+    const result = await previewGroceryList("user-1", "list-1", { ...input, recipes: [], importedWeeklyPlanId: "plan-1" });
+
+    expect(result.snapshot.items.map(({ name, baseQuantity, baseUnit }) => [name, baseQuantity, baseUnit])).toEqual([
+      ["Banana", "1", ""], ["Cinnamon", "", ""], ["Granola", "2 1/2", "cup"], ["Honey", "14", "tablespoon"], ["Yogurt", "9", "cup"],
+    ]);
+    expect(result.lines.filter(({ warning }) => warning)).toEqual([]);
+    expect(result.simpleMeals?.map(({ name }) => name)).toEqual(["Yogurt bowl", "Smoothie"]);
+  });
+
+  it("fills a list from a week that has only meals without a recipe", async () => {
+    mocks.findPlan.mockResolvedValue({ simpleMeals: [{ id: "meal-1", name: "Toast", ingredients: ["Bread"] }] });
+    const result = await previewGroceryList("user-1", "list-1", { ...input, recipes: [], importedWeeklyPlanId: "plan-1" });
+    expect(result.snapshot.items.map(({ name }) => name)).toEqual(["Bread"]);
   });
 });

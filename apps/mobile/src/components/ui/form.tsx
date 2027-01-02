@@ -1,6 +1,6 @@
 import { foodArtFor, unknownFoodArt } from "@pantry/shared/food-art";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 
 import { FoodIcon } from "@/components/Shelf";
@@ -25,7 +25,7 @@ export function Field({ label, children, style }: { label: string; children: Rea
 }
 
 /** A text field on warm paper. It turns white with a green edge while someone is typing in it. */
-export function FormInput({ style, onFocus, onBlur, ...props }: TextInputProps) {
+export function FormInput({ style, onFocus, onBlur, ...props }: TextInputProps & { ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [focused, setFocused] = useState(false);
   return <TextInput placeholderTextColor={placeholderColor} {...props}
     onBlur={(event) => { setFocused(false); onBlur?.(event); }} onFocus={(event) => { setFocused(true); onFocus?.(event); }}

@@ -1,13 +1,14 @@
 "use client";
 
 import type { GroceryRecipe } from "@pantry/shared/grocery";
+import { isSimpleMeal, type SimpleMeal } from "@pantry/shared/simple-meal";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { GroceryDraftApi } from "@/hooks/grocery/useGroceryDraft";
 import { clientFetch } from "@/lib/client-cache";
 import { parseLocalDate } from "@/lib/week";
 
-type PlanToImport = { id: string; meals: { recipeId: string; plannedServings: number | null }[] };
+type PlanToImport = { id: string; meals: { recipeId: string; plannedServings: number | null }[]; simpleMeals: SimpleMeal[] };
 
 export function isWeekStart(value: string) {
   return parseLocalDate(value)?.getDay() === 1;
@@ -23,7 +24,8 @@ function isPlanResponse(value: unknown): value is { plan: PlanToImport | null } 
     "meals" in plan && Array.isArray(plan.meals) && plan.meals.every((meal: unknown) =>
       typeof meal === "object" && meal !== null &&
       "recipeId" in meal && typeof meal.recipeId === "string" &&
-      "plannedServings" in meal && (meal.plannedServings === null || typeof meal.plannedServings === "number")));
+      "plannedServings" in meal && (meal.plannedServings === null || typeof meal.plannedServings === "number")) &&
+    "simpleMeals" in plan && Array.isArray(plan.simpleMeals) && plan.simpleMeals.every(isSimpleMeal));
 }
 
 const countMeals = (count: number) => `${count} ${count === 1 ? "meal" : "meals"}`;
@@ -55,7 +57,9 @@ export function useWeeklyPlanImport(weekStart: string | null, editor: GroceryDra
     const hasImportedWeek = draft.importedWeeklyPlanId !== null;
     if (hasImportedWeek) {
       const previousCount = draft.recipes.filter(({ source }) => source === "WEEKLY_PLAN").length;
-      if (!window.confirm(`Replace the currently imported week's ${countMeals(previousCount)} with ${countMeals(plan.meals.length)} from the selected week? Manual recipes will stay.`)) {
+      const nextCount = plan.meals.length + plan.simpleMeals.length;
+      const previous = previousCount ? `'s ${countMeals(previousCount)}` : "";
+      if (!window.confirm(`Replace the currently imported week${previous} with ${countMeals(nextCount)} from the selected week? Manual recipes will stay.`)) {
         return;
       }
     }

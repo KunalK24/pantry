@@ -1,5 +1,6 @@
 import type { GroceryList } from "@pantry/shared/grocery";
 import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
+import { ingredientCountText } from "@pantry/shared/simple-meal";
 import { useEffect, useState } from "react";
 import { SymbolView } from "expo-symbols";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
@@ -32,10 +33,12 @@ export default function GroceryPlanSection({ list, token, initialWeek, disabled,
   const [loadedWeek, setLoadedWeek] = useState<LoadedWeek | null>(null);
   const [recipes, setRecipes] = useState<RecipeSummary[]>(() => peekJson(recipeListPath(), isRecipeSummaryPage, token)?.recipes ?? []);
   const week = loadedWeek?.weekStart === weekStart ? loadedWeek : null;
-  const meals = week?.plan?.meals ?? [];
+  const meals = [
+    ...(week?.plan?.meals ?? []).map((meal) => ({ ...meal, simple: null })),
+    ...(week?.plan?.simpleMeals ?? []).map((simple) => ({ id: simple.id, dayOffset: simple.dayOffset, mealSlot: simple.mealSlot, recipeId: null, plannedServings: null, simple })),
+  ];
   const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  const plannedCount = list.recipes.filter((recipe) => recipe.source === "WEEKLY_PLAN").length;
-  const cannotImport = disabled || meals.length === 0;
+  const cannotImport = disabled || !meals.some((meal) => !meal.simple || meal.simple.ingredients.length > 0);
 
   useEffect(() => {
     let active = true;
@@ -69,14 +72,14 @@ export default function GroceryPlanSection({ list, token, initialWeek, disabled,
       }),
     }).then((saved) => { if (saved) onImported(); });
     if (!list.importedWeeklyPlanId) { add(); return; }
-    Alert.alert("Replace imported week?", "This replaces the planned recipes in this grocery list. Recipes you added separately and manual items will stay.", [
+    Alert.alert("Replace imported week?", "This replaces the planned meals in this grocery list. Recipes you added separately and manual items will stay.", [
       { text: "Cancel", style: "cancel" },
       { text: "Replace", onPress: add },
     ]);
   }
 
   function removeWeek() {
-    Alert.alert("Remove imported plan?", "The planned recipes will leave this grocery list. Manual recipes and items will stay.", [
+    Alert.alert("Remove imported plan?", "The planned meals will leave this grocery list. Manual recipes and items will stay.", [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => { void onChange({
         key: "plan",
@@ -106,9 +109,10 @@ export default function GroceryPlanSection({ list, token, initialWeek, disabled,
         <Text style={local.dayTitle}>{formatDayLabel(weekStart, dayOffset)}</Text>
         <View style={local.card}>
           {meals.filter((meal) => meal.dayOffset === dayOffset).map((meal, index) => {
-            const recipe = recipesById.get(meal.recipeId);
+            const recipe = meal.simple ? { id: meal.simple.name, name: meal.simple.name, imageUrl: null } : recipesById.get(meal.recipeId);
             const meta = [meal.mealSlot ? meal.mealSlot[0].toUpperCase() + meal.mealSlot.slice(1) : null,
-              meal.plannedServings ? `${meal.plannedServings} ${meal.plannedServings === 1 ? "serving" : "servings"}` : null].filter(Boolean).join(" · ");
+              meal.plannedServings ? `${meal.plannedServings} ${meal.plannedServings === 1 ? "serving" : "servings"}` : null,
+              meal.simple?.ingredients.length ? ingredientCountText(meal.simple.ingredients.length) : null].filter(Boolean).join(" · ");
             return <View key={meal.id} style={[local.meal, index > 0 && local.divider]}>
               {recipe ? <RecipeCover recipe={recipe} style={local.cover} token={token} /> : null}
               <View style={styles.flex}>
@@ -124,7 +128,7 @@ export default function GroceryPlanSection({ list, token, initialWeek, disabled,
       {isSaving ? <LoadingEllipsis light /> : <Text style={local.addText}>{list.importedWeeklyPlanId ? "Replace with these meals" : meals.length ? `Add ${meals.length} ${meals.length === 1 ? "meal" : "meals"} to list` : "Add meals to list"}</Text>}
     </Pressable>
     {list.importedWeeklyPlanId ? <View style={styles.row}>
-      <Text style={[styles.muted, styles.flex]}>{plannedCount} planned {plannedCount === 1 ? "meal is" : "meals are"} on this list</Text>
+      <Text style={[styles.muted, styles.flex]}>Your meal plan is on this list</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Remove meal plan from list" disabled={disabled} onPress={removeWeek} style={styles.removePlanButton}>
         {isSaving ? <LoadingEllipsis /> : <Text style={styles.removeText}>Remove</Text>}
       </Pressable>

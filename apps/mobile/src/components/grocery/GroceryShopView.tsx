@@ -18,8 +18,9 @@ export type AddSource = "plan" | "recipes" | "manual" | "ideas";
 function sourceLabel(item: GroceryItem, list: GroceryList, preview: GroceryPreview | null) {
   if (isManualGroceryItem(item)) return undefined;
   const recipeIds = preview?.lines.find((line) => line.id === item.lineKey)?.recipeIds ?? [];
-  const onlyName = recipeIds.length === 1 ? preview?.recipes.find((recipe) => recipe.id === recipeIds[0])?.name : undefined;
-  if (recipeIds.some((id) => list.recipes.some((entry) => entry.recipeId === id && entry.source === "WEEKLY_PLAN"))) {
+  const simpleMeals = preview?.simpleMeals ?? [];
+  const onlyName = recipeIds.length === 1 ? [...(preview?.recipes ?? []), ...simpleMeals].find((meal) => meal.id === recipeIds[0])?.name : undefined;
+  if (recipeIds.some((id) => simpleMeals.some((meal) => meal.id === id) || list.recipes.some((entry) => entry.recipeId === id && entry.source === "WEEKLY_PLAN"))) {
     return onlyName ? `Meal plan · ${onlyName}` : "Meal plan";
   }
   return onlyName ?? (recipeIds.length > 1 ? `${recipeIds.length} recipes` : undefined);

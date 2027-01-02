@@ -8,6 +8,7 @@ import { formatIngredientQuantity } from "@/lib/grocery-list";
 import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
 import { prisma } from "@/lib/prisma";
 import { notHeld } from "@/lib/report-evidence";
+import { simpleMealRecipe } from "@/lib/simple-meal";
 import type { CookedMealInput, CookPreviewQuery } from "@/schemas/cooked-meal";
 import { formatWeekStart } from "@/schemas/weekly-plan";
 import { listPantryItems } from "@/services/pantry-item-service";
@@ -15,6 +16,7 @@ import { getRecipeById, RecipeNotFoundError } from "@/services/recipe-service";
 import { getStapleNames } from "@/services/staple-service";
 import { getWeeklyPlan } from "@/services/weekly-plan-service";
 
+export class SimpleMealNotFoundError extends Error {}
 export class CookedMealNotFoundError extends Error {}
 export class CookedMealInvalidAmountError extends Error {}
 export class CookedMealPantryChangedError extends Error {}
@@ -78,6 +80,36 @@ export async function getCookingPreview(userId: string, recipeId: string, query:
     plannedMeal: date && plannedMeal ? { date, mealSlot: plannedMeal.mealSlot } : null,
     ...calculateCookingPreview(recipe, pantryItems, multiplier, staples),
   };
+}
+
+export async function getSimpleMealPreview(userId: string, id: string) {
+  const [meal, pantryItems, staples] = await Promise.all([
+    prisma.simpleMeal.findFirst({ where: { id, weeklyPlan: { userId } }, select: { id: true, name: true, ingredients: true } }),
+    listPantryItems(userId),
+    getStapleNames(userId),
+  ]);
+  if (!meal) {
+    throw new SimpleMealNotFoundError();
+  }
+
+  return {
+    cookedMealId: randomUUID(),
+    servings: null,
+    plannedMeal: null,
+    ...calculateCookingPreview(simpleMealRecipe(meal), pantryItems, { numerator: BigInt(1), denominator: BigInt(1) }, staples),
+  };
+}
+
+/** The day and slot of a simple meal that is still on the plan and not done yet. */
+async function findUndoneSimpleMeal(transaction: Prisma.TransactionClient, userId: string, id: string) {
+  const meal = await transaction.simpleMeal.findFirst({
+    where: { id, weeklyPlan: { userId }, cookedMeal: null },
+    select: { dayOffset: true, mealSlot: true, weeklyPlan: { select: { weekStart: true } } },
+  });
+  if (!meal) {
+    throw new CookedMealAlreadyCookedError();
+  }
+  return { plannedDate: new Date(meal.weeklyPlan.weekStart.getTime() + meal.dayOffset * DAY_MS), mealSlot: meal.mealSlot };
 }
 
 /** A planned meal can be cooked once, even if the same recipe is planned twice in one slot. */
@@ -149,13 +181,14 @@ async function applyPantryChanges(
 }
 
 export async function recordCookedMeal(userId: string, input: CookedMealInput) {
+  const { recipeId, simpleMealId } = input;
   try {
     const [recipe, repeated] = await Promise.all([
-      prisma.recipe.findFirst({ where: { id: input.recipeId, userId, ...notHeld }, select: { id: true } }),
+      recipeId ? prisma.recipe.findFirst({ where: { id: recipeId, userId, ...notHeld }, select: { id: true } }) : null,
       prisma.cookedMeal.findFirst({ where: { id: input.id, userId }, select: { id: true } }),
     ]);
-    if (!recipe) {
-      throw new RecipeNotFoundError(input.recipeId);
+    if (recipeId && !recipe) {
+      throw new RecipeNotFoundError(recipeId);
     }
     if (repeated) {
       return repeated;
@@ -163,8 +196,9 @@ export async function recordCookedMeal(userId: string, input: CookedMealInput) {
 
     // A repeat that arrives after this check fails on the meal's ID, which undoes its pantry changes.
     return await prisma.$transaction(async (transaction) => {
-      if (input.plannedMeal) {
-        await assertPlannedMealIsUncooked(transaction, userId, input.recipeId, input.plannedMeal);
+      const simpleMeal = simpleMealId ? await findUndoneSimpleMeal(transaction, userId, simpleMealId) : null;
+      if (recipeId && input.plannedMeal) {
+        await assertPlannedMealIsUncooked(transaction, userId, recipeId, input.plannedMeal);
       }
       const changes = await applyPantryChanges(transaction, userId, input.items);
 
@@ -172,10 +206,11 @@ export async function recordCookedMeal(userId: string, input: CookedMealInput) {
         data: {
           id: input.id,
           userId,
-          recipeId: input.recipeId,
+          recipeId,
+          simpleMealId,
           servings: input.servings,
-          plannedDate: input.plannedMeal ? planDay(input.plannedMeal.date).plannedDate : null,
-          mealSlot: input.plannedMeal?.mealSlot ?? null,
+          plannedDate: simpleMeal?.plannedDate ?? (input.plannedMeal ? planDay(input.plannedMeal.date).plannedDate : null),
+          mealSlot: simpleMeal?.mealSlot ?? input.plannedMeal?.mealSlot ?? null,
           changes,
         },
         select: { id: true },

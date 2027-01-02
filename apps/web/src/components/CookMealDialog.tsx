@@ -41,22 +41,26 @@ async function readError(response: Response, fallback: string) {
   };
 }
 
+/** A recipe, or a planned meal that has none. */
+export type MealToCook = { recipeId: string; simpleMealId?: undefined } | { simpleMealId: string; recipeId?: undefined };
+
 export default function CookMealDialog({
   recipeId,
-  recipeName,
+  simpleMealId,
+  name,
   today,
   plannedMeal,
   onClose,
   onCooked,
-}: {
-  recipeId: string;
-  recipeName: string;
+}: MealToCook & {
+  name: string;
   today: string;
   plannedMeal: PlannedMealToCook | null;
   onClose: () => void;
   onCooked: (cookedMealId: string) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const previewPath = simpleMealId ? `/api/simple-meals/${simpleMealId}/cook-preview` : `/api/recipes/${recipeId}/cook-preview`;
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const [servings, setServings] = useState(plannedMeal?.plannedServings ?? null);
   const [requestNumber, setRequestNumber] = useState(0);
@@ -85,7 +89,7 @@ export default function CookMealDialog({
 
     async function loadPreview() {
       try {
-        const response = await clientFetch(`/api/recipes/${recipeId}/cook-preview?${query}`, {
+        const response = await clientFetch(`${previewPath}?${query}`, {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -109,7 +113,7 @@ export default function CookMealDialog({
 
     void loadPreview();
     return () => controller.abort();
-  }, [recipeId, requestNumber, servings, today]);
+  }, [previewPath, requestNumber, servings, today]);
 
   function changeServings(next: number) {
     setIsLoading(true);
@@ -154,6 +158,7 @@ export default function CookMealDialog({
         body: JSON.stringify({
           id: preview.cookedMealId,
           recipeId,
+          simpleMealId,
           servings: preview.servings,
           plannedMeal: plannedMeal ? { date: plannedMeal.date, mealSlot: plannedMeal.mealSlot } : preview.plannedMeal,
           items: preview.items.flatMap((item) => {
@@ -195,7 +200,7 @@ export default function CookMealDialog({
       onCancel={(event) => { event.preventDefault(); requestClose(); }}
       ref={dialogRef}
     >
-      <DialogHeader description="Check what’s left, then update your pantry." isCloseDisabled={isSaving} onClose={requestClose} title={`Cooked ${recipeName}`} titleId="cook-meal-title" tone="planner" />
+      <DialogHeader description="Check what’s left, then update your pantry." isCloseDisabled={isSaving} onClose={requestClose} title={simpleMealId ? name : `Cooked ${name}`} titleId="cook-meal-title" tone="planner" />
       <form className="p-5 sm:p-7" onSubmit={(event) => void submit(event)}>
         {preview?.servings ? (
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -251,7 +256,7 @@ export default function CookMealDialog({
 
         <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-[#e5e1d8] pt-4">
           <button className="pantry-button-secondary" disabled={isSaving} onClick={requestClose} type="button">Cancel</button>
-          <button className="pantry-button-primary" disabled={!preview || isBusy} type="submit">{isSaving ? "Updating…" : hasChanges ? "Update pantry" : "Mark as cooked"}</button>
+          <button className="pantry-button-primary" disabled={!preview || isBusy} type="submit">{isSaving ? "Updating…" : hasChanges ? "Update pantry" : simpleMealId ? "Mark as done" : "Mark as cooked"}</button>
         </div>
       </form>
     </dialog>

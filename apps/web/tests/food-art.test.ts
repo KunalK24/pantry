@@ -128,6 +128,11 @@ describe("food drawings", () => {
   it("shows up to two ingredients from a recipe name, in the order they are named", () => {
     expect(recipeArt("Potato Carrot Soup")).toEqual(["potatoes", "carrots"]);
     expect(recipeArt("Grandma's Special")).toEqual(["pot"]);
+    expect(recipeArt("Leftovers")).toEqual(["tub"]);
+    expect(recipeArt("Left-over curry")).toEqual(["tub", "bowl"]);
+    expect(recipeArt("Takeout")).toEqual(["bag"]);
+    expect(recipeArt("Chinese take-away")).toEqual(["bag"]);
+    expect(recipeArt("Canned food casserole")).toEqual(["pot"]);
     expect(recipeArt("Peanut Butter Cookies")).toEqual(["jar", "cookies"]);
     expect(recipeArt("Lemon Cake")).toEqual(["lemons", "cake"]);
     expect(recipeArt("Pepperoni Pizza")).toEqual(["sausage", "pizza"]);

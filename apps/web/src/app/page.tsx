@@ -3,7 +3,7 @@
 import { clientFetch, invalidateClientCache, onReturn, peekClientCache } from "@/lib/client-cache";
 
 import { shelfArt } from "@pantry/shared/food-art";
-import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
+import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, todayPlan, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
 import { recipeImagePath } from "@pantry/shared/recipe";
 import Link from "next/link";
@@ -100,6 +100,7 @@ export default function Home() {
 
   const { expired, useSoon } = splitExpiring(data?.expiring ?? [], todayKey);
   const ideas = pantryIdeas({ recommendations: data?.recommendations ?? [], friendRecommendations: data?.friendRecommendations, bankRecommendations: data?.bankRecommendations });
+  const today = data ? todayPlan(data) : [];
   const noIdeas = data && !ideas.own.length && !ideas.friends.length && !ideas.bank.length ? emptyIdeas(data) : null;
   const hasBothShelves = useSoon.length > 0 && expired.length > 0;
   const hasShelf = useSoon.length > 0 || expired.length > 0;
@@ -121,16 +122,20 @@ export default function Home() {
       {!data && !hasError ? <p role="status" className="pantry-loading">Loading your kitchen...</p> : null}
       {hasError ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert"><p>{data ? "Home could not be refreshed." : "Home could not load."}</p><button className="mt-2 font-bold underline" onClick={() => { invalidateClientCache(["/api/home"]); setReload((value) => value + 1); }} type="button">Try again</button></div> : null}
 
-      {data?.todayMeals.length ? <HomeCardShelf
+      {today.length ? <HomeCardShelf
         action={<Link className="pantry-button-secondary" href="/meal-planner">Open meal plan →</Link>}
         id="home-today-title"
         title="What to cook today"
         titleTarget="home"
         tone="today"
       >
-        {data.todayMeals.map((meal) => {
+        {today.map((meal) => {
+          if (meal.simple) {
+            const { id, name, ingredients, cookedMealId, availability } = meal.simple;
+            return <RecipeCard key={id} id={name} href={null} name={name} imageUrl={null} timeMinutes={null} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "No meal type"} availability={cookedMealId || !availability.total ? null : `${availability.available}/${availability.total} on hand`} compact actionsBelow actions={<CookedMealAction fullWidth hasNothingToCheck={ingredients.length === 0} initialCookedMealId={cookedMealId} name={name} onPantryChange={() => setReload((value) => value + 1)} simpleMealId={id} />} />;
+          }
           const { recipe } = meal;
-          return recipe ? <RecipeCard key={meal.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "No meal type"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} assumed={meal.cookedMealId ? undefined : recipe.availability.assumed} compact actionsBelow actions={<CookedMealAction fullWidth initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} recipeName={recipe.name} />} /> :
+          return recipe ? <RecipeCard key={meal.id} id={recipe.id} name={recipe.name} imageUrl={recipeImagePath(recipe, "thumb")} timeMinutes={recipe.timeMinutes} label={meal.mealSlot ? mealSlotLabel(meal.mealSlot) : "No meal type"} availability={meal.cookedMealId ? null : recipe.availability.isReady ? "Ready to cook" : recipe.availability.total ? `${recipe.availability.available}/${recipe.availability.total} on hand` : null} isReady={recipe.availability.isReady} assumed={meal.cookedMealId ? undefined : recipe.availability.assumed} compact actionsBelow actions={<CookedMealAction fullWidth initialCookedMealId={meal.cookedMealId} onPantryChange={() => setReload((value) => value + 1)} plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }} recipeId={recipe.id} name={recipe.name} />} /> :
             <div className="h-full rounded-[1.5rem] bg-(--recipe-card) p-5" key={meal.id}><p className="font-bold">Recipe unavailable</p><p className="mt-1 text-sm text-[#425347]">Open your meal plan to choose another.</p></div>;
         })}
       </HomeCardShelf> : <HomePanel

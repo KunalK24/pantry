@@ -237,7 +237,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
               <RecipeSteps steps={recipe.instructions} />
               <div className="mt-10 rounded-[1.75rem] bg-[#cfdccb] p-5 sm:p-7">
                 <p className="mb-3 text-base text-[#34463a]">Finished cooking? Take what you used out of your pantry.</p>
-                <CookedMealAction key={recipe.id} onPantryChange={pantry.retry} recipeId={recipe.id} recipeName={recipe.name} />
+                <CookedMealAction key={recipe.id} onPantryChange={pantry.retry} recipeId={recipe.id} name={recipe.name} />
               </div>
             </section>
           </div>

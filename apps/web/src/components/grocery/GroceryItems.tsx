@@ -41,6 +41,7 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
 
   const lines = new Map(preview.lines.map((line) => [line.id, line]));
   const recipeNames = new Map(preview.recipes.map((recipe) => [recipe.id, recipe.name]));
+  const simpleMealNames = new Map(preview.simpleMeals?.map((meal) => [meal.id, meal.name]));
   const recipeCounts = countRecipes(draft.recipes);
   const savedItems = new Map(list.items.map((item) => [item.lineKey, item]));
   const removedItems = draft.items.filter((item) => item.dismissed);
@@ -90,7 +91,9 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
       const count = recipeCounts.get(id) ?? 0;
       return name ? [`${name}${count > 1 ? ` ×${count}` : ""}`] : [];
     });
+    const meals = (line?.recipeIds ?? []).flatMap((id) => simpleMealNames.get(id) ?? []);
     return [
+      meals.length ? `Meal plan: ${meals.join(", ")}` : null,
       recipes.length ? `Recipes: ${recipes.join(", ")}` : null,
       line?.pantryItemName ? `Pantry: ${line.pantryItemName}` : null,
     ].filter(Boolean).join(" · ");
@@ -211,9 +214,9 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
       ) : (
         <EmptyShelf foods={["greens", "milk", "bread"]} headingLevel="h3" title="Nothing to buy yet">
           <p className="mt-2 text-sm text-[#69766c]">
-            {draft.recipes.length === 0 && draft.pantryItemIds.length === 0
+            {draft.recipes.length === 0 && !preview.simpleMeals && draft.pantryItemIds.length === 0
               ? "Use Add item above to type an item or choose from your pantry and recipes."
-              : "Your pantry covers the selected recipes, or all generated items have been removed."}
+              : "Your pantry covers your meals, or all generated items have been removed."}
           </p>
         </EmptyShelf>
       )}

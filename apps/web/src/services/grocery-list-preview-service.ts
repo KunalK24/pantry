@@ -17,6 +17,7 @@ import {
 import { groceryRecipeMultipliers } from "@/lib/grocery-serving-multipliers";
 import { identifyIngredient } from "@/lib/ingredient-identity";
 import { prisma } from "@/lib/prisma";
+import { simpleMealRecipe } from "@/lib/simple-meal";
 import { storeAmount } from "@/lib/store-amount";
 import type { GroceryListPreviewInput } from "@/schemas/grocery-list-preview";
 import { listPantryItems } from "@/services/pantry-item-service";
@@ -72,12 +73,32 @@ function savedStateForLines(lines: GroceryLineCalculation[], items: GroceryItem[
   return savedById;
 }
 
+type SimpleMealToBuy = { id: string; name: string; ingredients: string[] };
+
+/** The simple meals of the week a list was filled from, as they are planned now. Null when that week is not theirs. */
+export async function getImportedSimpleMeals(userId: string, weeklyPlanId: string | null): Promise<SimpleMealToBuy[] | null> {
+  if (!weeklyPlanId) {
+    return [];
+  }
+  const plan = await prisma.weeklyPlan.findFirst({
+    where: { userId, id: weeklyPlanId },
+    select: { simpleMeals: {
+      where: { ingredients: { isEmpty: false } },
+      orderBy: [{ dayOffset: "asc" }, { position: "asc" }],
+      select: { id: true, name: true, ingredients: true },
+    } },
+  });
+  return plan?.simpleMeals ?? null;
+}
+
 export function buildGroceryListPreview(
   list: { items: GroceryItem[] },
   allRecipes: PreviewRecipe[],
   pantryItems: PantryItemForGroceryList[],
   input: GroceryListPreviewInput,
   staples: ReadonlySet<string> = new Set(),
+  /** Meals without a recipe in the week this list was filled from. */
+  simpleMeals: SimpleMealToBuy[] = [],
 ): GroceryPreview {
   // Unsaved edits replace the saved ones, so the result is always the list to save next.
   const currentItems: GroceryItem[] = input.items ?? list.items;
@@ -87,6 +108,14 @@ export function buildGroceryListPreview(
   if (effectiveRecipes.length !== recipeIds.length) {throw new GroceryListPreviewReferenceError();}
   const multipliers = groceryRecipeMultipliers(input.recipes, effectiveRecipes);
 
+  // The same meal on several days is listed once, and its amounts are added up for each day.
+  const mealDays = Map.groupBy(simpleMeals, (meal) => JSON.stringify([meal.name, meal.ingredients]));
+  const mealsToBuy = [...mealDays.values()].map((days) => days[0]);
+  for (const [meal, ...otherDays] of mealDays.values()) {
+    multipliers.set(meal.id, { numerator: BigInt(1 + otherDays.length), denominator: BigInt(1) });
+  }
+  const plannedFood: RecipeForGroceryList[] = [...effectiveRecipes, ...mealsToBuy.map(simpleMealRecipe)];
+
   const selectedPantryItemIds = new Set(input.selectedPantryItemIds);
   const pantryIds = new Set(pantryItems.map((item) => item.id));
   if ([...selectedPantryItemIds].some((id) => !pantryIds.has(id))) {
@@ -94,13 +123,13 @@ export function buildGroceryListPreview(
   }
 
   const calculatedLines = calculateGroceryLines(
-    effectiveRecipes,
+    plannedFood,
     pantryItems,
     selectedPantryItemIds,
     multipliers,
   );
   const neededLines = calculateGroceryLines(
-    effectiveRecipes,
+    plannedFood,
     [],
     new Set<string>(),
     multipliers,
@@ -211,6 +240,7 @@ export function buildGroceryListPreview(
       };
     }),
     recipes: effectiveRecipes.map(({ id, name, servings }) => ({ id, name, servings: servings ?? null })),
+    ...(mealsToBuy.length ? { simpleMeals: mealsToBuy.map(({ id, name }) => ({ id, name })) } : {}),
     recipeCount: allRecipes.length,
     recommendations,
     pantryCoverage,
@@ -219,16 +249,14 @@ export function buildGroceryListPreview(
 }
 
 export async function previewGroceryList(userId: string, id: string, input: GroceryListPreviewInput) {
-  const [list, recipes, pantryItems, staples, importedPlanCount] = await Promise.all([
+  const [list, recipes, pantryItems, staples, simpleMeals] = await Promise.all([
     getGroceryList(userId, id),
     listRecipes(userId),
     listPantryItems(userId),
     getStapleNames(userId),
-    input.importedWeeklyPlanId
-      ? prisma.weeklyPlan.count({ where: { userId, id: input.importedWeeklyPlanId } })
-      : Promise.resolve(1),
+    getImportedSimpleMeals(userId, input.importedWeeklyPlanId),
   ]);
   if (!list) {throw new NamedGroceryListNotFoundError();}
-  if (importedPlanCount !== 1) {throw new GroceryListPreviewReferenceError();}
-  return buildGroceryListPreview(list, recipes, pantryItems, input, staples);
+  if (!simpleMeals) {throw new GroceryListPreviewReferenceError();}
+  return buildGroceryListPreview(list, recipes, pantryItems, input, staples, simpleMeals);
 }

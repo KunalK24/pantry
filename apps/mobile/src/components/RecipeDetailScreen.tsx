@@ -342,7 +342,7 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         <View style={styles.cookedCard}>
           <Text style={styles.cookedTitle}>Finished cooking?</Text>
           <Text style={styles.cookedBody}>Take what you used out of your pantry.</Text>
-          <CookedMealAction key={recipe.id} recipeId={recipe.id} recipeName={recipe.name} session={session}
+          <CookedMealAction key={recipe.id} recipeId={recipe.id} name={recipe.name} session={session}
             onPantryChange={() => setPantryVersion((current) => current + 1)} />
         </View>
       </View>

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), repeated: vi.fn(), recipe: vi.fn(), plannedCount: vi.fn(), cookedCount: vi.fn(),
+  simpleMeal: vi.fn(),
   createCooked: vi.fn(), deleteCooked: vi.fn(), pantryItems: vi.fn(),
   updatePantry: vi.fn(), deletePantry: vi.fn(), createPantry: vi.fn(),
 }));
@@ -13,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
 } }));
 
 import { Prisma } from "@/generated/prisma/client";
+import { cookedMealInputSchema } from "@/schemas/cooked-meal";
 import {
   CookedMealAlreadyCookedError,
   CookedMealInvalidAmountError,
@@ -39,6 +41,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.transaction.mockImplementation(async (callback) => callback({
     plannedMeal: { count: mocks.plannedCount },
+    simpleMeal: { findFirst: mocks.simpleMeal },
     cookedMeal: { findFirst: mocks.repeated, count: mocks.cookedCount, create: mocks.createCooked, delete: mocks.deleteCooked },
     pantryItem: {
       findMany: mocks.pantryItems,
@@ -109,6 +112,36 @@ describe("recordCookedMeal", () => {
     } });
     await expect(recordCookedMeal(userId, planned)).rejects.toBeInstanceOf(CookedMealAlreadyCookedError);
     expect(mocks.updatePantry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("marking a meal without a recipe as done", () => {
+  const simpleMealId = "37fd8a2d-6083-4d2c-87b1-1c6c534d04ef";
+  const done = { id, simpleMealId, servings: null, plannedMeal: null, items: [] };
+
+  it("keeps the day it was planned for, and uses up what was checked", async () => {
+    mocks.simpleMeal.mockResolvedValue({ dayOffset: 3, mealSlot: "dinner", weeklyPlan: { weekStart: new Date("2026-12-14T00:00:00.000Z") } });
+
+    await expect(recordCookedMeal(userId, { ...done, items: [useRice] })).resolves.toEqual({ id });
+    expect(mocks.recipe).not.toHaveBeenCalled();
+    expect(mocks.simpleMeal).toHaveBeenCalledWith(expect.objectContaining({ where: { id: simpleMealId, weeklyPlan: { userId }, cookedMeal: null } }));
+    expect(mocks.updatePantry).toHaveBeenCalledOnce();
+    expect(mocks.createCooked.mock.calls[0][0].data).toMatchObject({
+      simpleMealId, plannedDate: new Date("2026-12-17T00:00:00.000Z"), mealSlot: "dinner",
+    });
+  });
+
+  it("stops when it is already done, off the plan, or someone else's", async () => {
+    mocks.simpleMeal.mockResolvedValue(null);
+
+    await expect(recordCookedMeal(userId, done)).rejects.toBeInstanceOf(CookedMealAlreadyCookedError);
+    expect(mocks.createCooked).not.toHaveBeenCalled();
+  });
+
+  it("needs either a recipe or a meal without one, not both", () => {
+    expect(cookedMealInputSchema.safeParse(done).success).toBe(true);
+    expect(cookedMealInputSchema.safeParse({ ...done, recipeId }).success).toBe(false);
+    expect(cookedMealInputSchema.safeParse({ ...done, simpleMealId: undefined }).success).toBe(false);
   });
 });
 

@@ -4,16 +4,17 @@ import DialogHeader from "@/components/DialogHeader";
 import { clientFetch, invalidateClientCache, peekClientCache, rememberClientCache } from "@/lib/client-cache";
 
 import { isRecipeSummaryPage, type RecipeSummary } from "@pantry/shared/recipe";
+import { isSimpleMeal, type SimpleMeal, type SimpleMealText } from "@pantry/shared/simple-meal";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import MealRecipeDialog from "@/components/MealRecipeDialog";
 import MealSlotChoice from "@/components/MealSlotChoice";
-import PlannedMealCard from "@/components/PlannedMealCard";
+import PlannedMealCard, { SimpleMealCard } from "@/components/PlannedMealCard";
 import { Plank } from "@/components/Shelf";
 import { isMealSlot, MEAL_SLOTS, mealSlotLabel, type MealSlot } from "@/lib/meal-slots";
-import { duplicateMealAcrossDays, type PlannerDraftMeal } from "@/lib/meal-planner-draft";
+import { duplicateMealAcrossDays, isPlannedAlready, type PlannerDraftMeal } from "@/lib/meal-planner-draft";
 import {
   formatLocalDate,
   getLocalWeekStart,
@@ -39,6 +40,7 @@ type WeeklyPlan = {
   revision: number;
   updatedAt: string;
   meals: WeeklyPlanMeal[];
+  simpleMeals: SimpleMeal[];
 };
 
 type PlanLoadState = "loading" | "ready" | "error";
@@ -103,7 +105,10 @@ function isWeeklyPlan(value: unknown): value is WeeklyPlan {
     typeof value.updatedAt === "string" &&
     "meals" in value &&
     Array.isArray(value.meals) &&
-    value.meals.every(isWeeklyPlanMeal)
+    value.meals.every(isWeeklyPlanMeal) &&
+    "simpleMeals" in value &&
+    Array.isArray(value.simpleMeals) &&
+    value.simpleMeals.every(isSimpleMeal)
   );
 }
 
@@ -119,34 +124,44 @@ function isWeeklyPlanResponse(
 }
 
 function toDraftMeals(plan: WeeklyPlan | null): PlannerDraftMeal[] {
-  return (plan?.meals ?? []).map((meal) => ({
-    key: meal.id,
-    recipeId: meal.recipeId,
-    dayOffset: meal.dayOffset,
-    mealSlot: meal.mealSlot,
-    plannedServings: meal.plannedServings,
-  }));
+  if (!plan) {
+    return [];
+  }
+  return [
+    ...plan.meals.map((meal) => ({
+      key: meal.id,
+      recipeId: meal.recipeId,
+      dayOffset: meal.dayOffset,
+      mealSlot: meal.mealSlot,
+      plannedServings: meal.plannedServings,
+    })),
+    ...plan.simpleMeals.map(({ id, dayOffset, mealSlot, name, ingredients }) => ({
+      key: id, recipeId: null, dayOffset, mealSlot, plannedServings: null, simple: { name, ingredients },
+    })),
+  ];
 }
 
 function toPlanInput(
   meals: PlannerDraftMeal[],
   recipeById: ReadonlyMap<string, RecipeSummary>,
 ) {
-  return meals.flatMap((meal, index, allMeals) => {
+  const recipeMeals = meals.flatMap((meal) => meal.recipeId === null ? [] : [meal]).map((meal, index, allMeals) => {
     const position = allMeals
       .slice(0, index)
       .filter((candidate) => candidate.dayOffset === meal.dayOffset).length;
     const recipe = recipeById.get(meal.recipeId);
 
-    return [{
+    return {
       recipeId: meal.recipeId,
       dayOffset: meal.dayOffset,
       position,
       mealSlot: meal.mealSlot,
       // A recipe whose yield was removed after planning now counts as one full batch.
       plannedServings: recipe && !recipe.servings ? null : meal.plannedServings,
-    }];
+    };
   });
+  const simpleMeals = meals.flatMap(({ key, dayOffset, mealSlot, simple }) => simple ? [{ id: key, dayOffset, mealSlot, ...simple }] : []);
+  return { meals: recipeMeals, simpleMeals };
 }
 
 const SAVE_MESSAGES: Partial<Record<string, string>> = {
@@ -192,6 +207,8 @@ export default function MealPlanner() {
   const [loadedWeek, setLoadedWeek] = useState<string | null>(() => cachedPlan ? weekStart : null);
   const [planRequestNumber, setPlanRequestNumber] = useState(0);
   const [servingsError, setServingsError] = useState(false);
+  /** Why Pantry refused the last save, when the words in a meal are the reason. */
+  const [blockedMessage, setBlockedMessage] = useState<string | null>(null);
   const [placementNotice, setPlacementNotice] = useState<string | null>(null);
   const [pickerTarget, setPickerTarget] = useState<{
     dayOffset: number;
@@ -221,12 +238,16 @@ export default function MealPlanner() {
     const response = await clientFetch(`/api/weekly-plans/${week}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ meals: toPlanInput(meals, recipeById), expectedRevision: revision }),
+      body: JSON.stringify({ ...toPlanInput(meals, recipeById), expectedRevision: revision }),
     });
     const payload: unknown = await response.json().catch(() => null);
     if (!response.ok || !isWeeklyPlanResponse(payload) || !payload.plan) {
+      const blocked = response.status === 422 && typeof payload === "object" && payload !== null &&
+        "error" in payload && typeof payload.error === "string" ? payload.error : null;
+      setBlockedMessage(blocked);
       throw new PlanSaveError(response.status);
     }
+    setBlockedMessage(null);
     rememberClientCache(`/api/weekly-plans/${week}`, payload);
     // Saving gives meals new ids. Keeping the ones on screen leaves an open meal open.
     if (planRef.current.week === week) {
@@ -296,7 +317,7 @@ export default function MealPlanner() {
           const recipeIds = new Set(payload.recipes.map((recipe) => recipe.id));
 
           // Deleting a recipe already took its meals off the saved plan.
-          planRef.current.meals = planRef.current.meals.filter((meal) => recipeIds.has(meal.recipeId));
+          planRef.current.meals = planRef.current.meals.filter((meal) => meal.recipeId === null || recipeIds.has(meal.recipeId));
           setDraftMeals(planRef.current.meals);
         }
       })
@@ -331,7 +352,7 @@ export default function MealPlanner() {
           recipesRef.current.map((recipe) => recipe.id),
         );
         const availableMeals = recipesReadyRef.current
-          ? loadedMeals.filter((meal) => recipeIds.has(meal.recipeId))
+          ? loadedMeals.filter((meal) => meal.recipeId === null || recipeIds.has(meal.recipeId))
           : loadedMeals;
 
         planReadyRef.current = true;
@@ -395,7 +416,7 @@ export default function MealPlanner() {
     router.push(`/meal-planner?week=${nextWeek}${requestedRecipeId ? `&recipeId=${encodeURIComponent(requestedRecipeId)}` : ""}${guideQuery}`);
   }
 
-  function addMeal(recipeId: string) {
+  function addMeal(food: { recipeId: string } | { recipeId: null; simple: SimpleMealText }) {
     if (
       pickerTarget === null ||
       draftMeals.length >= MAX_MEALS_PER_WEEK
@@ -407,7 +428,7 @@ export default function MealPlanner() {
       ...planRef.current.meals,
       {
         key: crypto.randomUUID(),
-        recipeId,
+        ...food,
         dayOffset: pickerTarget.dayOffset,
         mealSlot: pickerTarget.mealSlot,
         plannedServings: null,
@@ -438,8 +459,18 @@ export default function MealPlanner() {
     if (!validServingsInput(rawValue)) {return;}
     const plannedServings = rawValue === "" ? null : Number(rawValue);
     changeMeals(planRef.current.meals.map((meal) =>
-      meal.key === key ? { ...meal, plannedServings } : meal,
+      meal.key === key && meal.recipeId !== null ? { ...meal, plannedServings } : meal,
     ));
+  }
+
+  function changeSimpleMeal(key: string, simple: SimpleMealText) {
+    changeMeals(planRef.current.meals.map((meal) =>
+      meal.key === key && meal.recipeId === null ? { ...meal, simple } : meal,
+    ));
+  }
+
+  function mealName(meal: PlannerDraftMeal) {
+    return meal.simple?.name ?? (meal.recipeId === null ? undefined : recipeById.get(meal.recipeId)?.name);
   }
 
   /** Breakfast first, with meals that have no meal type last. */
@@ -488,7 +519,7 @@ export default function MealPlanner() {
     );
     if (result.added > 0) {
       changeMeals(result.meals);
-      setPlacementNotice(`Copied ${recipeById.get(duplicateTarget.recipeId)?.name ?? "meal"} to ${result.added} ${result.added === 1 ? "day" : "days"}.`);
+      setPlacementNotice(`Copied ${mealName(duplicateTarget) ?? "meal"} to ${result.added} ${result.added === 1 ? "day" : "days"}.`);
     }
     setDuplicateTarget(null);
     setDuplicateDays([]);
@@ -520,19 +551,18 @@ export default function MealPlanner() {
   const hasLoadError =
     visiblePlanLoadState === "error" || recipeLoadState === "error";
   const hasConflict = autosave.state === "conflict";
-  const saveMessage = SAVE_MESSAGES[autosave.state];
+  const saveMessage = autosave.state === "rejected" && blockedMessage ? blockedMessage : SAVE_MESSAGES[autosave.state];
   const mutationsDisabled = !planReady || hasConflict;
   const addMealDisabled =
     mutationsDisabled ||
     recipeLoadState !== "ready" ||
-    recipes.length === 0 ||
     draftMeals.length >= MAX_MEALS_PER_WEEK;
   const groceryDisabled =
     !planReady ||
     recipeLoadState !== "ready" ||
     hasLoadError ||
     hasConflict ||
-    draftMeals.length === 0;
+    !draftMeals.some((meal) => meal.recipeId !== null || meal.simple.ingredients.length > 0);
   const currentWeekStart = formatLocalDate(getLocalWeekStart());
   const isCurrentWeek = weekStart === currentWeekStart;
   const todayDateKey = formatLocalDate(new Date());
@@ -651,10 +681,11 @@ export default function MealPlanner() {
         </div>
       ) : recipes.length === 0 ? (
         <p className="text-sm font-semibold text-[#6f7a71]">
+          No recipes yet.{" "}
           <Link className="font-bold text-[#35644f] underline" href="/recipes">
             Create a recipe
-          </Link>{" "}
-          before planning meals.
+          </Link>
+          , or plan a meal without one.
         </p>
       ) : null}
 
@@ -694,23 +725,28 @@ export default function MealPlanner() {
                     {dayMeals.length > 0 ? (
                       <ol className="space-y-2">
                         {dayMeals.map((meal) => {
+                          const card = {
+                            copyDisabled: mutationsDisabled || draftMeals.length >= MAX_MEALS_PER_WEEK,
+                            dayOffset,
+                            disabled: mutationsDisabled,
+                            mealKey: meal.key,
+                            mealSlot: meal.mealSlot,
+                            onChangeMealSlot: (slot: MealSlot) => assignMealSlot(meal.key, slot),
+                            onCopy: () => { setDuplicateTarget(meal); setDuplicateDays([]); },
+                            onRemove: () => removeMeal(meal.key),
+                            removeLabel: `Remove ${mealName(meal) ?? "meal"} from ${dayName}`,
+                          };
+                          if (meal.recipeId === null) {
+                            return <SimpleMealCard {...card} key={meal.key} meal={meal.simple} onChange={(simple) => changeSimpleMeal(meal.key, simple)} />;
+                          }
                           const servingsInput = servingsInputs[meal.key] ?? String(meal.plannedServings ?? "");
-                          const recipeName = recipeById.get(meal.recipeId)?.name ?? "meal";
                           return (
                             <PlannedMealCard
-                              copyDisabled={mutationsDisabled || draftMeals.length >= MAX_MEALS_PER_WEEK}
-                              dayOffset={dayOffset}
-                              disabled={mutationsDisabled}
+                              {...card}
                               key={meal.key}
-                              mealKey={meal.key}
-                              mealSlot={meal.mealSlot}
-                              onChangeMealSlot={(slot) => assignMealSlot(meal.key, slot)}
                               onChangeServings={(value) => changePlannedServings(meal.key, value)}
-                              onCopy={() => { setDuplicateTarget(meal); setDuplicateDays([]); }}
-                              onRemove={() => removeMeal(meal.key)}
                               recipe={recipeById.get(meal.recipeId)}
                               recipeId={meal.recipeId}
-                              removeLabel={`Remove ${recipeName} from ${dayName}`}
                               servingsInput={servingsInput}
                               servingsInvalid={!validServingsInput(servingsInput)}
                               weekStart={weekStart}
@@ -751,7 +787,8 @@ export default function MealPlanner() {
             : dayFormatter.format(weekDates[pickerTarget.dayOffset])
         }
         mealSlot={pickerTarget?.mealSlot ?? "dinner"}
-        onAdd={addMeal}
+        onAdd={(recipeId) => addMeal({ recipeId })}
+        onAddSimple={(simple) => addMeal({ recipeId: null, simple })}
         onChangeMealSlot={(mealSlot) => setPickerTarget((current) => current && { ...current, mealSlot })}
         onClose={() => setPickerTarget(null)}
         open={pickerTarget !== null}
@@ -768,17 +805,13 @@ export default function MealPlanner() {
         {duplicateTarget ? (
           <>
             <p className="text-sm font-semibold text-[#4e5c52]">
-              {recipeById.get(duplicateTarget.recipeId)?.name ?? "Meal"} · {duplicateTarget.mealSlot ? mealSlotLabel(duplicateTarget.mealSlot) : "No meal type"}
+              {mealName(duplicateTarget) ?? "Meal"} · {duplicateTarget.mealSlot ? mealSlotLabel(duplicateTarget.mealSlot) : "No meal type"}
             </p>
             <fieldset className="mt-5 grid grid-cols-2 gap-2">
               <legend className="mb-2 text-sm font-bold">Choose destination days</legend>
               {weekDates.map((date, dayOffset) => {
                 const unavailable = dayOffset === duplicateTarget.dayOffset ||
-                  draftMeals.some((meal) =>
-                    meal.dayOffset === dayOffset &&
-                    meal.recipeId === duplicateTarget.recipeId &&
-                    meal.mealSlot === duplicateTarget.mealSlot,
-                  );
+                  isPlannedAlready(draftMeals, duplicateTarget, dayOffset);
                 return (
                   <label className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold ${unavailable ? "border-[#ebe9e1] text-[#a0a69e]" : "border-[#d8d3c8] bg-white"}`} key={dayOffset}>
                     <input

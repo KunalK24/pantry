@@ -27,6 +27,17 @@ describe("duplicateMealAcrossDays", () => {
     ]);
   });
 
+  it("copies a meal without a recipe, matching by name", () => {
+    const leftovers: PlannerDraftMeal = { ...source, recipeId: null, plannedServings: null, simple: { name: "Leftovers", ingredients: [] } };
+    const meals: PlannerDraftMeal[] = [
+      leftovers, { ...leftovers, key: "same", dayOffset: 1, simple: { name: "leftovers", ingredients: [] } },
+      { ...leftovers, key: "other", dayOffset: 2, simple: { name: "Takeout", ingredients: [] } },
+    ];
+    const result = duplicateMealAcrossDays(meals, source.key, [1, 2], () => "copy");
+    expect(result.added).toBe(1);
+    expect(result.meals.at(-1)).toMatchObject({ key: "copy", dayOffset: 2, simple: { name: "Leftovers" } });
+  });
+
   it("respects the weekly meal limit", () => {
     const result = duplicateMealAcrossDays([source], source.key, [1, 2, 3], () => "copy", 2);
     expect(result.added).toBe(1);
