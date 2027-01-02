@@ -40,7 +40,7 @@ export async function listBankRecipes(userId: string, query: BankRecipeQuery): P
   const [pantryItems, staples] = await Promise.all([listPantryItems(userId), getStapleNames(userId)]);
   const pantry = indexPantry(pantryItems, staples);
   const words = query.q?.toLowerCase();
-  const isAllowed = avoidsFoods(query.avoid ?? [], query.without ?? []);
+  const isAllowed = avoidsFoods(query.avoid ?? [], query.without ?? [], query.diet);
   const allowedIds = new Set(bankRecipes.filter(isAllowed).map(({ id }) => id));
   const matches = listedBankRecipes
     .filter(({ id }) => allowedIds.has(id))

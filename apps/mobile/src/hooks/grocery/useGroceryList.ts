@@ -6,7 +6,7 @@ import {
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ApiError, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
+import { ApiError, deleteNoContent, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
 import { classifyCheckError, getActiveGroceryListId, listPath, LISTS_PATH, previewList, setActiveGroceryListId } from "@/grocery/api";
 
 const NO_PENDING_CHECKS: ReadonlyMap<string, boolean> = new Map();
@@ -359,6 +359,32 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
     return saved || isHandledHere;
   }
 
+  /** Deletes the open list, then opens the next one if there is one. */
+  async function deleteList(): Promise<void> {
+    let nextId: string | undefined;
+    const isDeleted = await runChange(async () => {
+      // Ticks still waiting would otherwise be saved to whichever list opens next.
+      const current = await settleChecks();
+      if (!current) return false;
+      try {
+        await deleteNoContent(listPath(current.id), token);
+      } catch (caught) {
+        // Another device deleted it first.
+        if (!(caught instanceof ApiError && caught.status === 404)) throw caught;
+      }
+      nextId = lists.find((entry) => entry.id !== current.id)?.id;
+      previewRequest.current += 1;
+      setLists((entries) => entries.filter((entry) => entry.id !== current.id));
+      setList(null);
+      setPreview(null);
+      setPreviewError(null);
+      setRecentlyAddedKeys([]);
+      setError(null);
+      return true;
+    }, (caught) => handleError(caught, "Unable to delete this list."));
+    if (isDeleted && nextId) await openList(nextId);
+  }
+
   async function saveSnapshot(current: GroceryList, snapshot: GrocerySnapshot): Promise<GroceryList> {
     const { list: saved } = await putJson(listPath(current.id),
       { ...snapshot, expectedRevision: current.revision }, isGroceryListResponse, token);
@@ -424,7 +450,7 @@ export function useGroceryList({ token, initialListId, onUnauthorized }: {
     pendingSourceKey,
     recentlyAddedKeys,
     isOfflineWithTicks: checksOffline && pendingChecks.size > 0,
-    toggleItem, openList, reloadList, createList, renameList, saveItems, changeSources,
+    toggleItem, openList, reloadList, createList, renameList, deleteList, saveItems, changeSources,
     refreshPreview: () => { if (currentListRef.current) void refreshPreview(currentListRef.current); },
     // For the undo and transfer hooks, which save through other endpoints.
     runChange, settleChecks, handleError, recoverConflict,

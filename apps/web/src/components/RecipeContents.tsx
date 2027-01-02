@@ -68,6 +68,6 @@ export function RecipeSteps({ steps }: { steps: string[] }) {
 export function RecipeSource({ sourceUrl, className }: { sourceUrl?: string | null; className: string }) {
   const name = recipeSourceName(sourceUrl);
   return sourceUrl && name ? (
-    <p className={className}>Original: <a className="underline underline-offset-4 [overflow-wrap:anywhere]" href={sourceUrl} rel="noopener noreferrer nofollow" target="_blank">{name}</a></p>
+    <p className={className}>Source: <a className="underline underline-offset-4 [overflow-wrap:anywhere]" href={sourceUrl} rel="noopener noreferrer nofollow" target="_blank">{name}</a></p>
   ) : null;
 }

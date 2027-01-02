@@ -23,6 +23,8 @@ export const groceryItemInputSchema = z.object({
   checked: z.boolean(),
   dismissed: z.boolean(),
   pantryItemId: z.cuid().nullable(),
+  /** Lets an undone removal stay linked to what was already moved to the pantry. */
+  purchaseInstanceId: z.string().max(100).optional(),
 });
 
 export const groceryListInputSchema = z

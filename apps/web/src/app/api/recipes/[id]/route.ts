@@ -3,7 +3,7 @@ import {
   readBoundedJson,
   RequestTooLargeError,
 } from "@/lib/request-json";
-import { recipeFavoriteSchema, recipeIdSchema, recipeInputSchema } from "@/schemas/recipe";
+import { recipeIdSchema, recipeInputSchema, recipePatchSchema } from "@/schemas/recipe";
 import { requireAuth } from "@/lib/auth";
 import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
@@ -13,6 +13,8 @@ import {
   updateRecipe,
   deleteRecipe,
   setRecipeFavorite,
+  changeRecipeNote,
+  RecipeNoteError,
 } from "@/services/recipe-service";
 
 type RecipeRouteContext = {
@@ -170,15 +172,23 @@ export async function PATCH(request: Request, context: RecipeRouteContext) {
     return Response.json({ error: "Malformed JSON" }, { status: 400 });
   }
 
-  const result = recipeFavoriteSchema.safeParse(input);
+  const result = recipePatchSchema.safeParse(input);
   if (!result.success) {
     return Response.json({ error: "Invalid Recipe", details: result.error.flatten() }, { status: 400 });
   }
 
   try {
-    const recipe = await setRecipeFavorite(auth.user.id, idResult.data, result.data.isFavorite);
+    const recipe = "note" in result.data
+      ? await changeRecipeNote(auth.user.id, idResult.data, result.data.note)
+      : await setRecipeFavorite(auth.user.id, idResult.data, result.data.isFavorite);
     return Response.json(recipe);
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
+    if (error instanceof RecipeNoteError) {
+      return Response.json({ error: error.message }, { status: 409 });
+    }
     if (error instanceof RecipeNotFoundError) {
       return recipeNotFoundResponse();
     }

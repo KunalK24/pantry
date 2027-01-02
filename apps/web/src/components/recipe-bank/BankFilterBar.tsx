@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  addAvoidedFoods, avoidGroupLabels, avoidGroups, avoidNote, maxAvoidedFoods, pantryFitLabels,
+  addAvoidedFoods, avoidGroupLabels, avoidGroups, avoidNote, dietLabels, diets, maxAvoidedFoods, pantryFitLabels,
   pantryFits, removeAvoidedFood, toggleAvoidGroup, type BankFilters,
 } from "@pantry/shared/recipe-bank";
 import { useState, type FormEvent } from "react";
@@ -11,7 +11,7 @@ const chipOff = "border-[#cfc9ba] bg-white text-[#425347] hover:bg-[#edf3ed]";
 const fitOn = "border-[#ecc068] bg-[#ecc068] text-[#1c2c24]";
 const avoidOn = "border-[#1d4435] bg-[#1d4435] text-[#fff4df]";
 
-/** Narrows recipe ideas to what fits the pantry, and leaves out foods to avoid. */
+/** Narrows recipe ideas to what fits the pantry or a diet, and leaves out foods to avoid. */
 export default function BankFilterBar({ filters, onChange }: { filters: BankFilters; onChange: (filters: BankFilters) => void }) {
   const [food, setFood] = useState("");
   const isFull = filters.foods.length >= maxAvoidedFoods;
@@ -29,6 +29,9 @@ export default function BankFilterBar({ filters, onChange }: { filters: BankFilt
       <div aria-label="Filter recipe ideas" className="flex flex-wrap gap-2" role="group">
         {pantryFits.map((fit) => (
           <button aria-pressed={filters.fit === fit} className={`${chip} ${filters.fit === fit ? fitOn : chipOff}`} key={fit} onClick={() => onChange({ ...filters, fit: filters.fit === fit ? null : fit })} type="button">{pantryFitLabels[fit]}</button>
+        ))}
+        {diets.map((diet) => (
+          <button aria-pressed={filters.diet === diet} className={`${chip} ${filters.diet === diet ? avoidOn : chipOff}`} key={diet} onClick={() => onChange({ ...filters, diet: filters.diet === diet ? null : diet })} type="button">{dietLabels[diet]}</button>
         ))}
         <button aria-controls="bank-avoid" aria-expanded={isAvoidOpen} className={`${chip} ${avoidedCount ? avoidOn : chipOff}`} onClick={() => setIsAvoidOpen(!isAvoidOpen)} type="button">
           Leave out foods{avoidedCount ? ` (${avoidedCount})` : ""} <span aria-hidden="true" className={`ml-1 inline-block transition-transform ${isAvoidOpen ? "rotate-180" : ""}`}>▾</span>

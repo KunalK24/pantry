@@ -13,7 +13,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/services/staple-service", () => ({ getStapleNames }));
 
 import { isRecipeSummaryPage } from "@pantry/shared/recipe";
-import { addAvoidedFoods, bankRecipeListPath, isBankRecipeDetail, noBankFilters, type AvoidGroup } from "@pantry/shared/recipe-bank";
+import { addAvoidedFoods, bankRecipeListPath, isBankRecipeDetail, noBankFilters, type AvoidGroup, type Diet } from "@pantry/shared/recipe-bank";
 
 import { Prisma } from "@/generated/prisma/client";
 import { findBlockedText, recipeContent } from "@/lib/content-filter";
@@ -104,13 +104,14 @@ describe("recipe ideas", () => {
   });
 
   it("reads the filters the apps send", () => {
-    const filters = addAvoidedFoods({ fit: "almost", groups: ["dairy", "nuts"], foods: ["cod"] }, " Jalapeño & lime,  cod, Brown   rice,");
+    const filters = addAvoidedFoods({ fit: "almost", diet: "vegan", groups: ["dairy", "nuts"], foods: ["cod"] }, " Jalapeño & lime,  cod, Brown   rice,");
     const query = (path: string) => bankRecipeQuerySchema.safeParse(Object.fromEntries(new URL(path, "http://x").searchParams));
     expect(query(bankRecipeListPath(" soup ", filters)).data).toEqual({
-      q: "soup", fit: "almost", avoid: ["dairy", "nuts"], without: ["cod", "jalapeño & lime", "brown rice"],
+      q: "soup", fit: "almost", diet: "vegan", avoid: ["dairy", "nuts"], without: ["cod", "jalapeño & lime", "brown rice"],
     });
     expect(bankRecipeListPath("", noBankFilters)).toBe("/api/recipe-bank?view=summary");
     expect(query("/?avoid=plastic").success).toBe(false);
+    expect(query("/?diet=keto").success).toBe(false);
   });
 
   it("does not put a recipe first only because of staples", async () => {
@@ -170,6 +171,18 @@ describe("foods to avoid", () => {
     ["soy", "asian-style-steamed-salmon asparagus-lemon-sauce hawaiian-huli-huli-chicken savory-potato-salad spicy-southern-barbecued-chicken turkey-and-beef-meatballs-whole vegetable-stew wiki-fast-rice winter-crisp"],
   ])("%s", (group, expected) => {
     expect(leftOut([group]).sort()).toEqual(expected.split(" ").sort());
+  });
+
+  it("keeps only recipes that fit a diet", async () => {
+    const fits = (diet: Diet) => bankRecipes.filter(avoidsFoods([], [], diet)).map(({ id }) => id.replace("nhlbi-", "")).sort();
+    // Read by hand against every ingredient, like the groups above.
+    expect(fits("vegan")).toEqual("autumn-salad baby-spinach-golden-raisins-and baked-french-fries caribbean-pink-beans couscous-carrots-walnuts-and flavorful-green-beans lentil-soup oven-fried-yucca roasted-beets-orange-sauce tropical-fruit-compote tuscan-beans-tomatoes-and-oregano vegetable-stew wiki-fast-rice".split(" "));
+    // Honey is the only thing that keeps this one from being vegan.
+    expect(fits("vegetarian")).toContain("rainbow-fruit-salad");
+    expect(fits("vegetarian")).toEqual(fits("pescatarian").filter((id) => !leftOut(["fish", "shellfish"]).includes(id)));
+    expect(fits("pescatarian")).toContain("baked-fish");
+    expect(fits("pescatarian").filter((id) => leftOut(["meat"]).includes(id))).toEqual([]);
+    expect((await listBankRecipes("me", { diet: "vegan", avoid: ["nuts"] })).total).toBe(10);
   });
 
   it("understands typed foods", () => {

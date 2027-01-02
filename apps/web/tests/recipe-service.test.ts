@@ -6,6 +6,7 @@ const {
   createRecipeMock,
   findManyRecipesMock,
   findRecipeByIdMock,
+  updateRecipeMock,
   transactionMock,
   transactionFindRecipeMock,
   transactionUpdateRecipeMock,
@@ -21,6 +22,7 @@ const {
   createRecipeMock: vi.fn(),
   findManyRecipesMock: vi.fn(),
   findRecipeByIdMock: vi.fn(),
+  updateRecipeMock: vi.fn(),
   transactionMock: vi.fn(),
   transactionFindRecipeMock: vi.fn(),
   transactionUpdateRecipeMock: vi.fn(),
@@ -37,12 +39,14 @@ vi.mock("@/lib/prisma", () => ({
       create: createRecipeMock,
       findMany: findManyRecipesMock,
       findUnique: findRecipeByIdMock,
+      update: updateRecipeMock,
     },
     $transaction: transactionMock,
   },
 }));
 
 import {
+  changeRecipeNote,
   createRecipe,
   deleteRecipe,
   getRecipeById,
@@ -56,6 +60,7 @@ import type { RecipeInput } from "@/schemas/recipe";
 const userId = "cm92345678901234567890123";
 
 const completeRecipe = {
+  notes: [],
   id: "cm12345678901234567890123",
   name: "Tomato Soup",
   description: "A quick soup",
@@ -111,6 +116,7 @@ const flattenedRecipe = {
   isFavorite: completeRecipe.isFavorite,
   isShared: false,
   savedFromName: null,
+  notes: [],
   sourceUrl: null,
   createdAt: completeRecipe.createdAt,
   updatedAt: completeRecipe.updatedAt,
@@ -205,6 +211,7 @@ describe("createRecipe", () => {
       instructions: ["Simmer until warm."],
       mealType: "lunch",
       timeMinutes: 30,
+      notes: [],
       isFavorite: false,
       createdAt,
       updatedAt,
@@ -300,6 +307,7 @@ describe("createRecipe", () => {
       isFavorite: false,
       isShared: false,
       savedFromName: null,
+      notes: [],
       sourceUrl: null,
       createdAt,
       updatedAt,
@@ -711,5 +719,29 @@ describe("deleteRecipe", () => {
 
     expect(transactionRemoveIngredientsMock).not.toHaveBeenCalled();
     expect(transactionDeleteRecipeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("changeRecipeNote", () => {
+  const change = async (notes: string[], before: string | null, after: string | null) => {
+    updateRecipeMock.mockReset().mockResolvedValue(completeRecipe);
+    findRecipeByIdMock.mockResolvedValue({ ...completeRecipe, notes });
+    await changeRecipeNote(userId, completeRecipe.id, { before, after });
+    const [{ where, data }] = updateRecipeMock.mock.calls[0];
+    // A note saved in between is never lost.
+    expect(where).toMatchObject({ id: completeRecipe.id, userId, notes: { equals: notes } });
+    return data.notes;
+  };
+
+  it("adds, rewrites and removes one note, and keeps the others", async () => {
+    await expect(change(["a", "b"], null, "c")).resolves.toEqual(["a", "b", "c"]);
+    await expect(change(["a", "b", "c"], "b", "B")).resolves.toEqual(["a", "B", "c"]);
+    await expect(change(["a", "b", "c"], "a", null)).resolves.toEqual(["b", "c"]);
+  });
+
+  it("refuses a fourth note, and a note that is no longer there", async () => {
+    await expect(change(["a", "b", "c"], null, "d")).rejects.toThrow("up to 3 notes");
+    await expect(change(["a"], "gone", "d")).rejects.toThrow("changed somewhere else");
+    expect(updateRecipeMock).not.toHaveBeenCalled();
   });
 });

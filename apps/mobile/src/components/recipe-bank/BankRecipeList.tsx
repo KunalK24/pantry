@@ -1,6 +1,6 @@
 import { isRecipeSummaryPage, type RecipeSummaryPage } from "@pantry/shared/recipe";
 import {
-  avoidGroupLabels, avoidNote, bankRecipeListPath, countBankFilters, pantryFitLabels, removeAvoidedFood, toggleAvoidGroup, type BankFilters,
+  avoidGroupLabels, avoidNote, bankRecipeListPath, countBankFilters, dietLabels, pantryFitLabels, removeAvoidedFood, toggleAvoidGroup, type BankFilters,
 } from "@pantry/shared/recipe-bank";
 import { assumedStaplesText } from "@pantry/shared/staples";
 import { router } from "expo-router";
@@ -61,12 +61,13 @@ export default function BankRecipeList({ session, filters, onChangeFilters }: {
       </View> : null}
       {activeCount ? <ActiveFilters>
         {filters.fit ? <FilterChip tone="recipes" label={pantryFitLabels[filters.fit]} selected icon="close" onPress={() => onChangeFilters({ ...filters, fit: null })} /> : null}
+        {filters.diet ? <FilterChip tone="recipes" label={dietLabels[filters.diet]} selected icon="close" onPress={() => onChangeFilters({ ...filters, diet: null })} /> : null}
         {filters.groups.map((group) => <FilterChip tone="recipes" key={group} label={`No ${avoidGroupLabels[group].toLowerCase()}`} selected icon="close"
           onPress={() => onChangeFilters(toggleAvoidGroup(filters, group))} />)}
         {filters.foods.map((food) => <FilterChip tone="recipes" key={`food:${food}`} label={`No ${food}`} selected icon="close"
           onPress={() => onChangeFilters(removeAvoidedFood(filters, food))} />)}
       </ActiveFilters> : null}
-      {filters.groups.length + filters.foods.length > 0 ? <Text style={styles.note}>{avoidNote}</Text> : null}
+      {filters.diet || filters.groups.length + filters.foods.length > 0 ? <Text style={styles.note}>{avoidNote}</Text> : null}
       {loading && items.length === 0 ? <ActivityIndicator accessibilityLabel="Loading recipes" color={colors.primary} /> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </View>}

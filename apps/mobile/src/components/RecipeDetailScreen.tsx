@@ -1,8 +1,8 @@
-import { isIngredientAvailabilityResponse, type IngredientAvailabilityResponse, isRecipeDetail, isSafeRecipeId, type RecipeDetail } from "@pantry/shared/recipe";
+import { isIngredientAvailabilityResponse, type IngredientAvailabilityResponse, isRecipeDetail, isSafeRecipeId, maxRecipeNotes, type RecipeDetail } from "@pantry/shared/recipe";
 import { router, Stack, useFocusEffect, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
+import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View, type LayoutRectangle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, deleteJson, getJson, patchJson, peekJson, postJson, putJson } from "@/api/client";
@@ -15,6 +15,7 @@ import CookingMode from "@/components/CookingMode";
 import ShareWithFriends from "@/components/friends/ShareWithFriends";
 import RecipeCover from "@/components/RecipeCover";
 import { Fact, IngredientsCard, RecipeSource, RecipeStepList, RoundButton } from "@/components/RecipeParts";
+import { AddNoteButton, NotesDialog, NoteStack } from "@/components/RecipeNotes";
 import { Plank } from "@/components/Shelf";
 import { getActiveGroceryListId } from "@/grocery/api";
 import { isGroceryListResponse, isGroceryListsResponse, isGroceryPreviewResponse } from "@pantry/shared/grocery";
@@ -49,6 +50,8 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
   const planningRef = useRef(false);
   const [planning, setPlanning] = useState(false);
   const [cooking, setCooking] = useState(false);
+  const [openNotes, setOpenNotes] = useState<{ isNew: boolean; from: LayoutRectangle; isOut?: boolean } | null>(null);
+  const noteStackRef = useRef<ComponentRef<typeof View>>(null);
   const invalidId = !isSafeRecipeId(id);
 
   function planRecipe(recipeId: string) {
@@ -58,6 +61,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
     navigation.dismissTo({ pathname: "/meal-planner", params: { recipeId, handoff: String(Date.now()) } });
     // If navigation is interrupted, let the user retry instead of leaving this action disabled.
     setTimeout(() => { planningRef.current = false; setPlanning(false); }, 1200);
+  }
+
+  function showNotes(notes: string[]) {
+    setRecipe((current) => current ? { ...current, notes } : current);
   }
 
   useFocusEffect(useCallback(() => {
@@ -307,14 +314,19 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
             </>}
           </Pressable>
         </View>
-        <ShareWithFriends key={recipe.id} recipeId={recipe.id} isShared={recipe.isShared ?? false} session={session}
-          onChange={(isShared) => setRecipe((current) => current?.id === recipe.id ? { ...current, isShared } : current)} />
-
-        <View style={styles.sectionHeading}>
-          <Text accessibilityRole="header" style={styles.heading}>Ingredients</Text>
+        <View style={styles.extras}>
+          <ShareWithFriends key={recipe.id} recipeId={recipe.id} isShared={recipe.isShared ?? false} session={session}
+            onChange={(isShared) => setRecipe((current) => current?.id === recipe.id ? { ...current, isShared } : current)} />
+          {/* Servers older than notes do not send them, and cannot save them. */}
+          {recipe.notes && recipe.notes.length < maxRecipeNotes ? <AddNoteButton onOpen={(from) => setOpenNotes({ isNew: true, from })} /> : null}
         </View>
-        {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
+
+        <View style={[styles.sectionHeading, styles.ingredientsHeading]}>
+          <Text accessibilityRole="header" style={styles.heading}>Ingredients</Text>
+          {recipe.notes?.length ? <NoteStack notes={recipe.notes} isOut={openNotes !== null && !openNotes.isNew && openNotes.isOut === true} stackRef={noteStackRef} onOpen={(from) => setOpenNotes({ isNew: false, from })} /> : null}
+        </View>
         <IngredientsCard ingredients={recipe.ingredients} rows={rows} />
+        {availabilityError ? <Text accessibilityRole="alert" style={styles.error}>Pantry availability could not be loaded.</Text> : null}
 
         <View style={[styles.sectionHeading, styles.stepsHeading]}>
           <Text accessibilityRole="header" style={[styles.heading, styles.grow]}>Steps</Text>
@@ -335,7 +347,10 @@ export default function RecipeDetailScreen({ id, session }: { id: string; sessio
         </View>
       </View>
     </Animated.ScrollView>
-    {cooking ? <CookingMode recipeName={recipe.name} ingredients={recipe.ingredients} steps={recipe.instructions} onClose={() => setCooking(false)} /> : null}
+    {openNotes ? <NotesDialog key={recipe.id} recipeId={recipe.id} notes={recipe.notes ?? []} isNew={openNotes.isNew} from={openNotes.from} stackRef={noteStackRef} token={session.token}
+      onChange={showNotes} onOut={(isOut) => setOpenNotes((current) => current && { ...current, isOut })} onClose={() => setOpenNotes(null)} /> : null}
+    {cooking ? <CookingMode recipeName={recipe.name} ingredients={recipe.ingredients} steps={recipe.instructions} onClose={() => setCooking(false)}
+      notes={recipe.notes?.length ? { recipeId: recipe.id, notes: recipe.notes, token: session.token, onChange: showNotes } : undefined} /> : null}
     {/* Keeps the status bar readable over any photo or cover colour. */}
     <View pointerEvents="none" style={[styles.scrim, { height: insets.top + 24 }]} />
     <Animated.View pointerEvents="none" style={[styles.topBar, { height: insets.top + 56, opacity: barOpacity }]}>
@@ -385,6 +400,8 @@ const styles = StyleSheet.create({
   secondaryActionText: { color: colors.primary, fontFamily: sansFont, fontSize: 16, fontWeight: "700" },
   sectionHeading: { alignItems: "baseline", flexDirection: "row", gap: 8, marginTop: 14 },
   heading: { color: colors.text, fontFamily: serifFont, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
+  ingredientsHeading: { alignItems: "flex-end" },
+  extras: { columnGap: 24, flexDirection: "row", flexWrap: "wrap" },
   stepsHeading: { alignItems: "center", marginBottom: 2 },
   grow: { flex: 1 },
   cookMode: { alignItems: "center", backgroundColor: colors.mustard, borderRadius: 19, flexDirection: "row", gap: 6, minHeight: 38, paddingHorizontal: 16 },

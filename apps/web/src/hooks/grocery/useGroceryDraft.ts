@@ -55,6 +55,14 @@ const savedDraft = (list: GroceryList): GroceryDraft => ({
   items: list.items,
 });
 
+const isEmptyDraft = ({ recipes, items }: GroceryDraft) => recipes.length === 0 && items.length === 0;
+
+/** The draft with each item's purchase, which the server needs to know what was already moved to the pantry. */
+function withPurchases(items: GroceryItem[], { draft, list }: Loaded): GroceryDraft {
+  const purchases = new Map(list.items.map((item) => [item.lineKey, item.purchaseInstanceId]));
+  return { ...draft, items: items.map((item) => ({ ...item, purchaseInstanceId: purchases.get(item.lineKey) })) };
+}
+
 function calculationError(error: unknown) {
   return error instanceof GroceryRequestError && error.status === 400
     ? error.message.includes("at most")
@@ -86,6 +94,8 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
   const [blocked, setBlocked] = useState<string | null>(null);
   // Requests outlive the render that started them, so they read the latest state here.
   const loadedRef = useRef<Loaded | null>(null);
+  /** The list as it was before it was cleared, so that can be undone. */
+  const [cleared, setCleared] = useState<Pick<Loaded, "draft" | "preview"> | null>(null);
   const [ticks, setTicks] = useState(NO_TICKS);
   const ticksRef = useRef(NO_TICKS);
   const [ticksOffline, setTicksOffline] = useState(false);
@@ -253,6 +263,32 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     const current = loadedRef.current;
     if (current) {
       commit({ ...current, draft: { ...current.draft, items: current.draft.items.filter((item) => item.lineKey !== lineKey) } });
+      setError(null);
+      saveSoon();
+    }
+  }
+
+  /** Takes everything off the list. Its recipes and plan go too, or their ingredients would come back. */
+  async function clearList(): Promise<boolean> {
+    await waitForAutosave();
+    const current = loadedRef.current;
+    if (!current) {
+      return false;
+    }
+    const before = { draft: withPurchases(withTicks(current.draft.items, ticksRef.current), current), preview: current.preview };
+    const isCleared = await changeSources({ importedWeeklyPlanId: null, recipes: [], pantryItemIds: [], items: [] });
+    if (isCleared) {
+      setCleared(before);
+    }
+    return isCleared;
+  }
+
+  async function undoClear() {
+    await waitForAutosave();
+    const current = loadedRef.current;
+    if (current && cleared && isEmptyDraft(current.draft)) {
+      commit({ ...current, ...cleared });
+      setCleared(null);
       setError(null);
       saveSoon();
     }
@@ -451,6 +487,10 @@ export function useGroceryDraft(listId: string, onSaved: (list: GroceryList) => 
     refreshRecommendations,
     updateItem,
     removeItem,
+    clearList,
+    undoClear,
+    /** The list was just cleared and nothing has been added since. */
+    canUndoClear: cleared !== null && loaded !== null && isEmptyDraft(loaded.draft),
     /** Saves now instead of in a moment. Resolves to whether everything is saved. */
     save: autosave.flush,
     /** Drops edits that could not be saved. */

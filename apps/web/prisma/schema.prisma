@@ -34,12 +34,14 @@ model Recipe {
   share              RecipeShare?
   holds              RecipeHold[]
 
+  /// The owner's own reminders, such as "less salt next time". Friends never see or copy them.
+  notes             String[] @default([])
   /// The page an imported recipe came from, credited wherever the recipe is shown.
   sourceUrl         String?
   /// The friend's recipe this one was copied from. Kept as a plain ID so the copy outlives the original.
   savedFromRecipeId String?
   savedFromUserId   String?
-  savedFromUser     User?   @relation("SavedFrom", fields: [savedFromUserId], references: [id], onDelete: SetNull)
+  savedFromUser     User?    @relation("SavedFrom", fields: [savedFromUserId], references: [id], onDelete: SetNull)
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)

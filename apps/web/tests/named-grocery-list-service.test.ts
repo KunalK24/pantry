@@ -102,7 +102,7 @@ describe("renameGroceryList", () => {
 
 describe("saveGroceryList", () => {
   it("replaces a user's list and saves manual items", async () => {
-    mocks.findOwnedList.mockResolvedValue({ id, recipes: [], items: [] });
+    mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], recipes: [], items: [] });
     mocks.updateList.mockResolvedValue({ count: 1 });
     mocks.findSavedList.mockResolvedValue({ id, name: "Weekly", shoppingCycle: 1, pantryTransfers: [], ...input, items: input.items.map((item) => ({ ...item, purchaseInstanceId: "instance-1" })) });
 
@@ -123,7 +123,7 @@ describe("saveGroceryList", () => {
   it("keeps a transferred line's identity when pantry recalculation changes its base amount", async () => {
     const prior = { ...input.items[0], baseQuantity: "2", purchaseInstanceId: "purchase-before-recalculation" };
     const recalculated = { ...input.items[0], baseQuantity: "1" };
-    mocks.findOwnedList.mockResolvedValue({ id, recipes: [], items: [prior] });
+    mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], recipes: [], items: [prior] });
     mocks.updateList.mockResolvedValue({ count: 1 });
     mocks.findSavedList.mockResolvedValue({
       id, name: "Weekly", shoppingCycle: 1,
@@ -146,7 +146,7 @@ describe("saveGroceryList", () => {
     const combined = { ...input.items[0], lineKey: 'recipe:["kosher salt"]', name: "Kosher Salt", pantryItemId: null };
     const savedIdentity = async (items: object[]) => {
       mocks.createItems.mockClear();
-      mocks.findOwnedList.mockResolvedValue({ id, recipes: [], items });
+      mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], recipes: [], items });
       mocks.updateList.mockResolvedValue({ count: 1 });
       mocks.findSavedList.mockResolvedValue({
         id, name: "Weekly", shoppingCycle: 1, pantryTransfers: [], recipes: [], items: [],
@@ -160,9 +160,25 @@ describe("saveGroceryList", () => {
     expect(["purchase-1", "purchase-2"]).not.toContain(await savedIdentity([old, second]));
   });
 
+  it("remembers what was moved to the pantry when a cleared list is restored", async () => {
+    mocks.findOwnedList.mockResolvedValue({
+      id, recipes: [], items: [], shoppingCycle: 2,
+      pantryTransfers: [{ shoppingCycle: 2, purchaseInstanceId: "moved" }, { shoppingCycle: 1, purchaseInstanceId: "last-trip" }],
+    });
+    mocks.updateList.mockResolvedValue({ count: 1 });
+    mocks.findSavedList.mockResolvedValue({ id, shoppingCycle: 2, pantryTransfers: [], recipes: [], items: [] });
+    const restored = ["moved", "last-trip", "made-up"].map((purchaseInstanceId) => ({ ...input.items[0], lineKey: purchaseInstanceId, purchaseInstanceId }));
+
+    await saveGroceryList("user-1", id, { ...input, items: restored });
+    const [moved, ...others] = mocks.createItems.mock.calls[0][0].data.map((item: { purchaseInstanceId: string }) => item.purchaseInstanceId);
+    expect(moved).toBe("moved");
+    expect(others).not.toContain("last-trip");
+    expect(others).not.toContain("made-up");
+  });
+
   it("replaces the list's recipes only when they changed", async () => {
     const recipe = { recipeId: "recipe-1", source: "MANUAL" as const, plannedServings: 2 };
-    mocks.findOwnedList.mockResolvedValue({ id, recipes: [recipe], items: [] });
+    mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], recipes: [recipe], items: [] });
     mocks.countRecipes.mockResolvedValue(1);
     mocks.updateList.mockResolvedValue({ count: 1 });
     mocks.findSavedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], items: [] });
@@ -186,7 +202,7 @@ describe("saveGroceryList", () => {
   });
 
   it("rejects a pantry item that belongs to another user", async () => {
-    mocks.findOwnedList.mockResolvedValue({ id, recipes: [], items: [] });
+    mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], recipes: [], items: [] });
     mocks.countPantryItems.mockResolvedValue(0);
     await expect(saveGroceryList("user-1", id, {
       ...input,
@@ -196,7 +212,7 @@ describe("saveGroceryList", () => {
   });
 
   it("rejects stale edits without replacing list rows", async () => {
-    mocks.findOwnedList.mockResolvedValue({ id, recipes: [], items: [] });
+    mocks.findOwnedList.mockResolvedValue({ id, shoppingCycle: 1, pantryTransfers: [], recipes: [], items: [] });
     mocks.updateList.mockResolvedValue({ count: 0 });
     await expect(saveGroceryList("user-1", id, input))
       .rejects.toBeInstanceOf(NamedGroceryListRevisionConflictError);

@@ -28,7 +28,7 @@ import { POST as mobileSignUp } from "@/app/api/mobile/auth/sign-up/route";
 import { PUT as updateItem } from "@/app/api/pantry-items/[id]/route";
 import { POST as saveReceipt } from "@/app/api/pantry-items/from-receipt/route";
 import { POST as createItem } from "@/app/api/pantry-items/route";
-import { PUT as updateRecipe } from "@/app/api/recipes/[id]/route";
+import { PATCH as patchRecipe, PUT as updateRecipe } from "@/app/api/recipes/[id]/route";
 import { POST as createRecipe } from "@/app/api/recipes/route";
 import { POST as addStaple } from "@/app/api/staples/route";
 
@@ -82,6 +82,7 @@ describe("blocked words are turned away with the words named, and nothing is sav
     ["a new recipe's steps", "kill yourself", () => createRecipe(request({ ...recipe, instructions: ["Then kill yourself."] }))],
     ["a new recipe's ingredient", "Bleach", () => createRecipe(request({ ...recipe, ingredients: [{ name: "Bleach", quantity: "1" }] }))],
     ["a changed recipe", "Marijuana", () => updateRecipe(request({ ...recipe, ingredients: [{ name: "Marijuana", quantity: "1" }] }), context)],
+    ["a recipe's notes", "kill yourself", () => patchRecipe(request({ note: { before: null, after: "Then kill yourself." } }), context)],
     ["a staple", "cyanide", () => addStaple(request({ name: "cyanide" }))],
     ["a new grocery list", "Porn", () => createList(request({ name: "Porn" }))],
     ["a renamed grocery list", "Porn", () => renameList(request({ name: "Porn", expectedRevision: 0 }), context)],
@@ -108,7 +109,7 @@ describe("words saved before the filter", () => {
   });
 
   it("do not stop other changes to a grocery list, but new ones are blocked", async () => {
-    db.groceryList.findFirst.mockResolvedValue({ id, recipes: [], items: [{ ...groceryItem, name: "Heroin" }] });
+    db.groceryList.findFirst.mockResolvedValue({ id, recipes: [], items: [{ ...groceryItem, name: "Heroin" }], pantryTransfers: [], shoppingCycle: 1 });
     db.$transaction.mockResolvedValue({ id });
     const old = { ...groceryItem, name: "Heroin" };
     expect((await saveList(request(list([old, { ...groceryItem, lineKey: "custom:b" }])), context)).status).toBe(200);

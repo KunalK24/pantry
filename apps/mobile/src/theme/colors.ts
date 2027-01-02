@@ -14,6 +14,12 @@ export const colors = {
   accent: "#a04d38",
   mustard: "#ecc068",
   mustardSoft: "#f4ead0",
+  /** A note on a recipe: its paper, the papers under it, the lines ruled on it, small print, and the writing. */
+  note: "#f7dc94",
+  noteLine: "#dfbd68",
+  noteUnder: "#f0cf7c",
+  noteMuted: "#5b4a20",
+  pencil: "#45443f",
   plum: "#5d3e48",
   plumSoft: "#efe3e6",
   sage: "#cfdccb",

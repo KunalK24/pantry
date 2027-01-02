@@ -1,3 +1,4 @@
+import { maxRecipeNoteLength } from "@pantry/shared/recipe";
 import { z } from "zod";
 
 import { hasValidPackageCorrection, ingredientDetailsFields } from "@/schemas/ingredient-details";
@@ -137,9 +138,17 @@ export const videoRecipeDraftSchema = z.object({
 
 export type VideoRecipeDraft = z.infer<typeof videoRecipeDraftSchema>;
 
-export const recipeFavoriteSchema = z.object({
-  isFavorite: z.boolean(),
-}).strict();
+/** One small change to a recipe that leaves the rest alone. */
+export const recipePatchSchema = z.union([
+  z.object({ isFavorite: z.boolean() }).strict(),
+  // Names the one note to change, so a device with an older copy cannot undo the others.
+  z.object({
+    note: z.object({
+      before: z.string().max(maxRecipeNoteLength).nullable(),
+      after: z.string().trim().max(maxRecipeNoteLength).transform((value) => value || null).nullable(),
+    }).strict().refine(({ before, after }) => before !== null || after !== null, "Write a note first"),
+  }).strict(),
+]);
 
 export type RecipeInputRequest = z.infer<typeof recipeInputRequestSchema>;
 
