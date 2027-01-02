@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { maxRecipeNotes, type RecipeNoteChange } from "@pantry/shared/recipe";
+
 import { assertContentAllowed, recipeContent } from "@/lib/content-filter";
 import { prisma } from "@/lib/prisma";
 import { parseIngredientDetails, titleCaseIngredientName } from "@/lib/ingredient-normalization";
@@ -43,6 +45,7 @@ function flattenRecipe(recipe: CompleteRecipe) {
     isShared: Boolean(recipe.share),
     sourceUrl: recipe.sourceUrl ?? null,
     savedFromName: recipe.savedFromUser?.name ?? null,
+    notes: recipe.notes,
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
     ...recipeImageFields(recipe),
@@ -279,11 +282,50 @@ export async function updateRecipe(
   }
 }
 
-export async function setRecipeFavorite(userId: string, id: string, isFavorite: boolean) {
+export function setRecipeFavorite(userId: string, id: string, isFavorite: boolean) {
+  return patchRecipe(userId, id, { isFavorite });
+}
+
+/** The notes are not as the person last saw them. Its message is shown to them. */
+export class RecipeNoteError extends Error {
+  constructor(message = "This note was changed somewhere else. Open the recipe again to see it.") {
+    super(message);
+    this.name = "RecipeNoteError";
+  }
+}
+
+/** Adds, rewrites or removes one of the owner's private notes, and leaves the others alone. */
+export async function changeRecipeNote(userId: string, id: string, { before, after }: RecipeNoteChange) {
+  await assertContentAllowed([{ kind: "text", text: after }], async () => [{ kind: "text", text: before }]);
+  const { notes } = await getRecipeById(userId, id);
+  if (before === null && notes.length >= maxRecipeNotes) {
+    throw new RecipeNoteError(`A recipe can have up to ${maxRecipeNotes} notes.`);
+  }
+  const index = before === null ? notes.length : notes.indexOf(before);
+  if (index < 0) {
+    throw new RecipeNoteError();
+  }
+  try {
+    const recipe = await prisma.recipe.update({
+      // Only when nothing has changed since the notes were read.
+      where: { id, userId, ...notHeld, notes: { equals: notes } },
+      data: { notes: notes.toSpliced(index, 1, ...(after === null ? [] : [after])) },
+      include: recipeWithIngredients,
+    });
+    return flattenRecipe(recipe);
+  } catch (error) {
+    if (isKnownPrismaError(error, "P2025")) {
+      throw new RecipeNoteError();
+    }
+    throw error;
+  }
+}
+
+async function patchRecipe(userId: string, id: string, data: { isFavorite: boolean }) {
   try {
     const recipe = await prisma.recipe.update({
       where: { id, userId, ...notHeld },
-      data: { isFavorite },
+      data,
       include: recipeWithIngredients,
     });
     return flattenRecipe(recipe);

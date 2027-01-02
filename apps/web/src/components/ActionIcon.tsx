@@ -1,5 +1,5 @@
 type ActionIconProps = {
-  action: "edit" | "delete" | "friends" | "add" | "subtract" | "up" | "down";
+  action: "edit" | "delete" | "friends" | "add" | "subtract" | "up" | "down" | "note";
   className?: string;
 };
 
@@ -23,6 +23,8 @@ export default function ActionIcon({ action, className }: ActionIconProps) {
         <path d="m6 15 6-6 6 6" />
       ) : action === "down" ? (
         <path d="m6 9 6 6 6-6" />
+      ) : action === "note" ? (
+        <path d="M5 4h14v10l-6 6H5ZM19 14h-6v6" />
       ) : action === "friends" ? (
         <>
           <circle cx="9" cy="8" r="3.5" />

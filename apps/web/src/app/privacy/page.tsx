@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <ul>
           <li><strong>Your account:</strong> your name, your email address and a scrambled (hashed) form of your password. We can’t read the password itself.</li>
           <li><strong>Your profile photo:</strong> only if you add one. We keep a small copy without hidden details such as where it was taken. You can change or remove it in Account.</li>
-          <li><strong>What you save:</strong> recipes and their photos, pantry items, staples you always have, meal plans, grocery lists and the meals you mark as cooked.</li>
+          <li><strong>What you save:</strong> recipes with their photos and your notes, pantry items, staples you always have, meal plans, grocery lists and the meals you mark as cooked.</li>
           <li><strong>What you import:</strong> the text, link or photo you choose to import. We don’t keep your original text or photo after reading it, unless you save the photo as a recipe’s picture. From a receipt, we keep only the items you save. We keep a recipe link with the recipe, so its source can be credited.</li>
           <li><strong>Friends:</strong> if you use it, who your friends are, which recipes you share, the invites you send, anyone you block and any reports you make.</li>
           <li><strong>Access requests:</strong> if you ask to test Pantry, your name, email address and what you tell us.</li>
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
         <p>Nothing is shared until you invite someone or accept an invite, and then only what you choose:</p>
         <ul>
           <li><strong>Friends see</strong> your name, your photo and the recipes you show them, including their pictures. They can save their own copy.</li>
-          <li><strong>Friends don’t see</strong> your email address, pantry, meal plans, grocery lists, favorites or other recipes.</li>
+          <li><strong>Friends don’t see</strong> your email address, pantry, meal plans, grocery lists, favorites, recipe notes or other recipes.</li>
           <li><strong>Invite links</strong> show your name and photo to anyone who opens them. Each adds one person and expires after 7 days.</li>
         </ul>
         <p>You can stop showing a recipe, or remove or block a friend, at any time. Copies that friends already saved stay with them, even if you delete the recipe or your account.</p>

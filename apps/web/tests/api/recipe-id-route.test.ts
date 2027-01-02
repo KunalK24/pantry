@@ -4,18 +4,23 @@ const {
   getRecipeByIdMock,
   updateRecipeMock,
   setRecipeFavoriteMock,
+  changeRecipeNoteMock,
   deleteRecipeMock,
   RecipeNotFoundErrorMock,
+  RecipeNoteErrorMock,
   requireAuthMock,
 } = vi.hoisted(() => {
   class RecipeNotFoundErrorMock extends Error {}
+  class RecipeNoteErrorMock extends Error {}
 
   return {
     getRecipeByIdMock: vi.fn(),
     updateRecipeMock: vi.fn(),
     setRecipeFavoriteMock: vi.fn(),
+    changeRecipeNoteMock: vi.fn(),
     deleteRecipeMock: vi.fn(),
     RecipeNotFoundErrorMock,
+    RecipeNoteErrorMock,
     requireAuthMock: vi.fn(),
   };
 });
@@ -24,8 +29,10 @@ vi.mock("@/services/recipe-service", () => ({
   getRecipeById: getRecipeByIdMock,
   updateRecipe: updateRecipeMock,
   setRecipeFavorite: setRecipeFavoriteMock,
+  changeRecipeNote: changeRecipeNoteMock,
   deleteRecipe: deleteRecipeMock,
   RecipeNotFoundError: RecipeNotFoundErrorMock,
+  RecipeNoteError: RecipeNoteErrorMock,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -73,6 +80,27 @@ describe("PATCH /api/recipes/[id]", () => {
     expect(setRecipeFavoriteMock).toHaveBeenCalledWith(userId, recipeId, true);
   });
 
+  it("changes one note, and removes it when it is blank", async () => {
+    changeRecipeNoteMock.mockResolvedValue(recipe);
+    const save = (before: unknown, after: unknown) => PATCH(new Request(
+      `http://localhost:3000/api/recipes/${recipeId}`, { method: "PATCH", body: JSON.stringify({ note: { before, after } }) },
+    ), context());
+
+    expect((await save(null, "  Less salt next time. ")).status).toBe(200);
+    expect(changeRecipeNoteMock).toHaveBeenLastCalledWith(userId, recipeId, { before: null, after: "Less salt next time." });
+    expect((await save("Less salt next time.", "  ")).status).toBe(200);
+    expect(changeRecipeNoteMock).toHaveBeenLastCalledWith(userId, recipeId, { before: "Less salt next time.", after: null });
+    expect((await save(null, "a".repeat(2001))).status).toBe(400);
+    expect((await save(null, " ")).status).toBe(400);
+    expect(changeRecipeNoteMock).toHaveBeenCalledTimes(2);
+    expect(setRecipeFavoriteMock).not.toHaveBeenCalled();
+
+    changeRecipeNoteMock.mockRejectedValue(new RecipeNoteErrorMock("Changed somewhere else"));
+    const response = await save("Old", "New");
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ error: "Changed somewhere else" });
+  });
+
   it("rejects fields other than isFavorite", async () => {
     const response = await PATCH(new Request(
       `http://localhost:3000/api/recipes/${recipeId}`,
@@ -88,6 +116,7 @@ beforeEach(() => {
   getRecipeByIdMock.mockReset();
   updateRecipeMock.mockReset();
   setRecipeFavoriteMock.mockReset();
+  changeRecipeNoteMock.mockReset();
   deleteRecipeMock.mockReset();
   requireAuthMock.mockReset();
   requireAuthMock.mockResolvedValue({ user: authUser, response: null });

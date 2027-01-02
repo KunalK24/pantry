@@ -114,7 +114,8 @@ async function request<T>(
 
     if (!response.ok) {
       if (response.status === 401) clearApiCache();
-      else if (response.status === 404) cache.delete(path);
+      // Gone, or changed somewhere else: the copy here is out of date.
+      else if (response.status === 404 || response.status === 409) cache.delete(path);
       const payload: unknown = await response.json().catch(() => null);
       const message =
         typeof payload === "object" && payload !== null && "error" in payload &&

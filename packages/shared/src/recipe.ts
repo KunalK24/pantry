@@ -86,7 +86,23 @@ export type RecipeDetail = RecipeBase & {
   sourceUrl?: string | null;
   /** The friend whose recipe this was copied from. */
   savedFromName?: string | null;
+  /** The owner's private notes. Never sent for a friend's recipe, and missing from servers older than notes. */
+  notes?: string[];
 };
+
+export const maxRecipeNotes = 3;
+export const maxRecipeNoteLength = 2000;
+
+/** Adds a note when `before` is null, and removes one when `after` is null. */
+export type RecipeNoteChange = { before: string | null; after: string | null };
+
+/** A note on screen. A new one has no text saved yet. */
+export type NotePaper = { key: string; note: string | null };
+
+/** The saved notes, newest first. Each key follows its text, so what is typed on one stays put when another is deleted. */
+export function notePapers(notes: string[]): NotePaper[] {
+  return notes.map((note, index) => ({ key: `${notes.slice(0, index).filter((other) => other === note).length}:${note}`, note })).reverse();
+}
 
 export function isSafeRecipeId(value: string): boolean {
   return value.length <= 100 && /^[A-Za-z0-9_-]+$/.test(value);
@@ -160,5 +176,6 @@ export function isRecipeDetail(value: unknown): value is RecipeDetail {
   return isObject(value) && isRecipeBase(value) && "ingredients" in value && Array.isArray(value.ingredients) &&
     value.ingredients.every(isRecipeIngredient) && "instructions" in value && isStringList(value.instructions) &&
     (!("sourceUrl" in value) || value.sourceUrl === undefined || isNullableString(value.sourceUrl)) &&
-    (!("savedFromName" in value) || value.savedFromName === undefined || isNullableString(value.savedFromName));
+    (!("savedFromName" in value) || value.savedFromName === undefined || isNullableString(value.savedFromName)) &&
+    (!("notes" in value) || value.notes === undefined || isStringList(value.notes));
 }

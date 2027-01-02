@@ -82,10 +82,11 @@ describe("friends' recipes", () => {
   });
 
   it("returns a detail both apps accept, with this person's own copy", async () => {
-    db.recipe.findFirst.mockResolvedValue(row("r", 3));
+    db.recipe.findFirst.mockResolvedValue(row("r", 3, { notes: ["Too salty"] }));
     db.recipe.findUnique.mockResolvedValue({ id: "copy" });
     const detail = wire(await getFriendRecipe(me, "r"));
     expect(isFriendRecipeDetail(detail)).toBe(true);
+    expect(detail).not.toHaveProperty("notes");
     expect(detail).toMatchObject({ savedRecipeId: "copy", isFavorite: false, availability: { total: 1, available: 0 } });
   });
 });
@@ -95,11 +96,12 @@ describe("saving a friend's recipe", () => {
     const photo = await sharp({ create: { width: 20, height: 20, channels: 3, background: "red" } })
       .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "51/1 30/1 0/1" } }).jpeg().toBuffer();
     expect((await sharp(photo).metadata()).exif).toBeDefined();
-    db.recipe.findFirst.mockResolvedValue(row("r", 3, { image: { data: photo, mimeType: "image/jpeg", thumbnail: null, isFromSource: false } }));
+    db.recipe.findFirst.mockResolvedValue(row("r", 3, { image: { data: photo, mimeType: "image/jpeg", thumbnail: null, isFromSource: false }, notes: ["Too salty"] }));
     await expect(saveFriendRecipe(me, "r")).resolves.toBe("copy");
     const { data } = db.recipe.create.mock.calls[0][0];
     expect(data).toMatchObject({ userId: me, savedFromRecipeId: "r", savedFromUserId: "sam", sourceUrl: "https://www.example.com/dish" });
     expect(data).not.toHaveProperty("share");
+    expect(data).not.toHaveProperty("notes");
     const [egg] = db.ingredient.createMany.mock.calls[0][0].data;
     expect(egg).toEqual({ id: expect.any(String), name: "Egg", normalizedName: "egg" });
     expect(data.ingredients.createMany.data).toEqual([expect.objectContaining({ ingredientId: egg.id, position: 0, quantity: "1" })]);

@@ -51,9 +51,9 @@ export function RecipeStepList({ steps }: { steps: string[] }) {
 /** Credits the page a recipe was imported from. */
 export function RecipeSource({ sourceUrl }: { sourceUrl?: string | null }) {
   const name = recipeSourceName(sourceUrl);
-  return sourceUrl && name ? <Text accessibilityRole="link" accessibilityLabel={`Open the original recipe on ${name}`}
+  return sourceUrl && name ? <Text accessibilityRole="link" accessibilityLabel={`Source: ${name}`}
     onPress={() => { Linking.openURL(sourceUrl).catch(() => undefined); }} style={styles.source}>
-    Original: <Text style={styles.sourceName}>{name}</Text>
+    Source: <Text style={styles.sourceName}>{name}</Text>
   </Text> : null;
 }
 

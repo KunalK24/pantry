@@ -2,7 +2,7 @@
 
 import { clientFetch, invalidateClientCache, peekClientCache } from "@/lib/client-cache";
 
-import { isRecipeDetail, type RecipeDetail as RecipeDetailData } from "@pantry/shared/recipe";
+import { isRecipeDetail, maxRecipeNotes, type RecipeDetail as RecipeDetailData } from "@pantry/shared/recipe";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import CookedMealAction from "@/components/CookedMealAction";
 import FavoriteHeart from "@/components/FavoriteHeart";
 import { RecipeIngredients, RecipeSource, RecipeSteps, sectionHeading } from "@/components/RecipeContents";
 import RecipeHeroPhoto from "@/components/RecipeHeroPhoto";
+import { AddNoteButton, NotesDialog, NoteStack } from "@/components/RecipeNotes";
 import ShareWithFriends from "@/components/friends/ShareWithFriends";
 import { useRecipeAvailability } from "@/hooks/useRecipeAvailability";
 import { addRecipeToGroceryList, listGroceryChoices, type GroceryListChoice } from "@/lib/recipe-grocery-handoff";
@@ -34,6 +35,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState(0);
   const [favoritePending, setFavoritePending] = useState(false);
+  const [openNotes, setOpenNotes] = useState<"saved" | "new" | null>(null);
   const favoritePendingRef = useRef(false);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [groceryPending, setGroceryPending] = useState(false);
@@ -196,6 +198,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
             <Link className="pantry-button-primary max-sm:w-full" href={`/meal-planner?week=${formatLocalDate(getLocalWeekStart())}&recipeId=${encodeURIComponent(recipe.id)}`}>Plan this recipe</Link>
             <button className="pantry-button-secondary max-sm:w-full" disabled={groceryPending} onClick={() => void handleAddToGroceryList()} type="button">{groceryPending ? "Adding..." : "Add ingredients to Grocery List"}</button>
             <ShareWithFriends onChange={(isShared) => setRecipe((current) => current?.id === recipe.id ? { ...current, isShared } : current)} recipe={recipe} />
+            {(recipe.notes?.length ?? 0) < maxRecipeNotes ? <AddNoteButton onOpen={() => setOpenNotes("new")} /> : null}
           </div>
           {groceryChoices?.length === 0 ? <p className="mt-3 text-sm text-[#6f7a71]">Create a <Link className="font-bold text-[#35644f] underline" href="/grocery-list">grocery list</Link> first, then add this recipe.</p> : null}
           {groceryChoices && groceryChoices.length > 1 ? <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-[#e2e4da] bg-white p-4"><label className="min-w-48 flex-1 text-sm font-bold text-[#344b3a]" htmlFor="recipe-grocery-list-choice">Choose a grocery list<select className="mt-2 block h-11 w-full rounded-lg border border-[#d8d3c8] bg-white px-3 text-sm font-normal" disabled={groceryPending} id="recipe-grocery-list-choice" onChange={(event) => setSelectedGroceryListId(event.target.value)} value={selectedGroceryListId}>{groceryChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></label><button className="pantry-button-primary" disabled={groceryPending || !selectedGroceryListId} onClick={() => void saveToGroceryList(selectedGroceryListId)} type="button">Add to list</button><button className="min-h-11 px-2 text-sm font-bold text-[#69766c]" onClick={() => setGroceryChoices(null)} type="button">Cancel</button></div> : null}
@@ -214,18 +217,21 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
             </div>
           ) : null}
 
-          <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
-            <section aria-labelledby="recipe-ingredients" className="h-fit rounded-[1.75rem] bg-[#f4ead0] p-5 sm:p-7">
-              <h2 className={sectionHeading} id="recipe-ingredients">Ingredients</h2>
-              {pantry.error ? (
-                <p className="mt-3 text-xs font-semibold text-[#8a6b2f]" role="alert">
-                  Pantry availability could not be refreshed. <button className="underline" onClick={pantry.retry} type="button">Try again</button>
-                </p>
-              ) : !pantry.ingredients ? (
-                <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
-              ) : null}
-              <RecipeIngredients availability={availability} ingredients={recipe.ingredients} />
-            </section>
+          <div className={`${recipe.notes?.length ? "mt-20" : "mt-10"} grid gap-10 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]`}>
+            <div className="relative h-fit">
+              {recipe.notes?.length ? <NoteStack notes={recipe.notes} onOpen={() => setOpenNotes("saved")} /> : null}
+              <section aria-labelledby="recipe-ingredients" className="relative rounded-[1.75rem] bg-[#f4ead0] p-5 sm:p-7">
+                <h2 className={sectionHeading} id="recipe-ingredients">Ingredients</h2>
+                {pantry.error ? (
+                  <p className="mt-3 text-xs font-semibold text-[#8a6b2f]" role="alert">
+                    Pantry availability could not be refreshed. <button className="underline" onClick={pantry.retry} type="button">Try again</button>
+                  </p>
+                ) : !pantry.ingredients ? (
+                  <p className="mt-3 text-xs font-semibold text-[#69736b]" role="status">Checking pantry availability...</p>
+                ) : null}
+                <RecipeIngredients availability={availability} ingredients={recipe.ingredients} />
+              </section>
+            </div>
             <section aria-labelledby="recipe-instructions">
               <h2 className={sectionHeading} id="recipe-instructions">Instructions</h2>
               <RecipeSteps steps={recipe.instructions} />
@@ -235,6 +241,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
               </div>
             </section>
           </div>
+          {openNotes ? <NotesDialog isNew={openNotes === "new"} key={recipe.id} notes={recipe.notes ?? []} onChange={(notes) => setRecipe((current) => current?.id === recipe.id ? { ...current, notes } : current)} onClose={() => setOpenNotes(null)} recipeId={recipe.id} /> : null}
         </article>
       )}
     </div>
