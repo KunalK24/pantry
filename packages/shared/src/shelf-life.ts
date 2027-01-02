@@ -52,12 +52,15 @@ const FROZEN_DAYS = 90;
 
 /** Preserved food keeps for months, whatever it was made from. */
 const preserved = /\b(dried|dry|canned|tinned|jarred|pickled|powder(ed)?|smoked|sauce|paste|soup|mix)\b/u;
+/** Sold in a packet, jar or can that keeps, though the name reads like fresh food. */
+const shelfStable = /\b(evaporated milk|condensed milk|coconut cream|jerky|jelly|chili crisp|split peas?|(diced|crushed) tomatoes|roasted red peppers|ginger ale|(?<!frozen )mac and cheese)\b/u;
+const keepsSealed = (name: string) => preserved.test(name) || shelfStable.test(name);
 const sealedUnits = new Set(["can", "cans", "tin", "tins", "jar", "jars"]);
 
 /** Days an item usually keeps from today, or null when a guess would not help. */
 export function shelfLifeDays({ name, unit, location }: { name: string; unit?: string | null; location?: string | null }): number | null {
   const normalized = name.trim().toLowerCase();
-  if (preserved.test(normalized) || sealedUnits.has(unit?.trim().toLowerCase() ?? "")) return null;
+  if (keepsSealed(normalized) || sealedUnits.has(unit?.trim().toLowerCase() ?? "")) return null;
   const aisle = aisleFor(normalized);
   const fresh = keepsForDays[aisle];
   if (aisle === "Frozen" || (fresh && location?.trim().toLowerCase() === "freezer")) return FROZEN_DAYS;
@@ -87,7 +90,7 @@ export function usualLocation(name: string): PantryLocation | null {
   const normalized = name.trim().toLowerCase();
   const aisle = aisleFor(normalized);
   if (aisle === "Frozen") return "Freezer";
-  if (preserved.test(normalized)) return "Pantry";
+  if (keepsSealed(normalized)) return "Pantry";
   if (aisle === "Meat & fish" || aisle === "Dairy & eggs") return "Fridge";
   if (aisle === "Produce") {
     return keptOut.some((word) => hasKeyword(normalized, word)) && !hasKeyword(normalized, "green onion") ? "Pantry" : "Fridge";
