@@ -116,6 +116,13 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
     });
   }
 
+  async function clearList() {
+    setShareMessage(null);
+    if (await editor.clearList()) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-grocery-undo-clear]")?.focus());
+    }
+  }
+
   async function shareList(name: string) {
     setShareMessage(null);
     try {
@@ -132,7 +139,8 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
   // Items already in the pantry stay locked until the trip is reset, even if the list is never finished.
   const canReset = isComplete || items.some((item) => savedItems.get(item.lineKey)?.transferred);
   // Phones show the actions two to a row, so an odd one out widens Add item.
-  const hasOddActions = canTransfer === canReset;
+  const canClear = draft.items.length > 0 || draft.recipes.length > 0;
+  const hasOddActions = [canTransfer, canReset, canClear].filter(Boolean).length % 2 === 0;
 
   return (
     <>
@@ -156,8 +164,15 @@ export default function GroceryItems({ editor, trip, disabled, onAddItem, onRelo
         <button aria-haspopup="dialog" className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.scanReceipt()} type="button">{receiptText.action}</button>
         {canReset ? <button className="pantry-button-secondary" disabled={disabled} onClick={() => void trip.resetTrip()} type="button">Reset</button> : null}
         <button className="pantry-button-secondary" disabled={disabled || purchasedCount === items.length} onClick={() => void shareList(list.name)} type="button">Share list</button>
+        {canClear ? <button className="pantry-button-secondary" disabled={disabled} onClick={() => void clearList()} type="button">Clear list</button> : null}
         <button aria-haspopup="dialog" className={`pantry-button-primary max-sm:order-first ${hasOddActions ? "max-sm:col-span-2" : ""}`} data-grocery-add-item disabled={disabled} onClick={onAddItem} type="button">+ Add item</button>
       </div>
+      {editor.canUndoClear ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-[#e2e4da] bg-white px-4 py-2" role="status">
+          <p className="text-sm font-semibold text-[#344b3a]">List cleared.</p>
+          <button className="min-h-11 px-2 text-sm font-bold text-[#35644f] underline" data-grocery-undo-clear disabled={disabled} onClick={() => void editor.undoClear().then(() => requestAnimationFrame(focusItemsHeading))} type="button">Undo</button>
+        </div>
+      ) : null}
       {shareMessage ? <p className="mb-4 text-sm text-[#526354]" role="status">{shareMessage}</p> : null}
       {items.length ? (
         <p className="mb-4 text-sm text-[#6f7a71]">

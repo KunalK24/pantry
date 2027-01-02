@@ -2,7 +2,7 @@ import { groceryAmountOverride, isManualGroceryItem, MAX_GROCERY_ITEMS, MAX_GROC
 import { receiptText } from "@pantry/shared/receipt";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useAuth, type Session } from "@/auth/session";
 import { showActionMenu, type MenuOption } from "@/components/actionMenu";
@@ -143,6 +143,13 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     ] });
   }
 
+  function confirmDelete(name: string) {
+    Alert.alert("Delete list?", `Delete ${name} and everything on it? This can’t be undone.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => { setNotice(null); void groceries.deleteList(); } },
+    ]);
+  }
+
   function showMoreMenu() {
     if (!list) return;
     const options: MenuOption[] = [];
@@ -151,6 +158,8 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
     if (inCart.length) options.push({ label: "Start new trip", icon: { ios: "arrow.counterclockwise", android: "refresh", web: "refresh" }, onPress: transfer.startNewTrip });
     if (items.length > inCart.length) options.push({ label: "Share list", icon: { ios: "square.and.arrow.up", android: "share", web: "share" }, onPress: () => void shareChecklist(list) });
     options.push({ label: "Rename list", icon: { ios: "pencil", android: "edit", web: "edit" }, onPress: () => setNameDialog("rename") });
+    if (list.items.length || list.recipes.length) options.push({ label: "Clear list", icon: { ios: "xmark.circle", android: "clear_all", web: "clear_all" }, destructive: true, onPress: () => { setNotice(null); void undo.clearList(); } });
+    options.push({ label: "Delete list", icon: { ios: "trash", android: "delete", web: "delete" }, destructive: true, onPress: () => confirmDelete(list.name) });
     showActionMenu({ tone: "groceries", title: list.name, options });
   }
 
@@ -211,12 +220,12 @@ export default function GroceryListScreen({ session, initialWeekStart, initialRe
           togglesDisabled={conflict}
         /> : null}
       </ScrollView>
-      {undo.removedNames ? <View style={[groceryStyles.undoBar, { bottom: tabBarTop }]}>
+      {undo.message ? <View style={[groceryStyles.undoBar, { bottom: tabBarTop }]}>
         <Text accessibilityRole="alert" style={groceryStyles.undoMessage} numberOfLines={2}>
-          {undo.removedNames.length === 1 ? `${undo.removedNames[0]} removed` : `${undo.removedNames.length} items removed`}
+          {undo.message}
         </Text>
         <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void undo.undo()} style={groceryStyles.undoAction}
-          accessibilityLabel={`Undo removal of ${undo.removedNames.length === 1 ? undo.removedNames[0] : `${undo.removedNames.length} items`}`}>
+          accessibilityLabel={undo.undoLabel}>
           {undo.isRestoring ? <ActivityIndicator color={colors.primary} /> : <Text style={groceryStyles.undoActionText}>Undo</Text>}
         </Pressable>
       </View> : null}

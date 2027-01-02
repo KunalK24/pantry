@@ -53,11 +53,14 @@ const latestFirst = [{ updatedAt: "desc" }, { id: "asc" }] satisfies Prisma.Groc
 
 type SelectedGroceryList = Prisma.GroceryListGetPayload<{ select: typeof listSelect }>;
 
+/** Purchases already moved to the pantry on this shopping trip. */
+function transferredPurchases({ pantryTransfers, shoppingCycle }: Pick<SelectedGroceryList, "pantryTransfers" | "shoppingCycle">) {
+  return new Set(pantryTransfers.filter((entry) => entry.shoppingCycle === shoppingCycle).map((entry) => entry.purchaseInstanceId));
+}
+
 function serializeGroceryList(list: SelectedGroceryList) {
   const { pantryTransfers, ...rest } = list;
-  const transferred = new Set(pantryTransfers
-    .filter((entry) => entry.shoppingCycle === list.shoppingCycle)
-    .map((entry) => entry.purchaseInstanceId));
+  const transferred = transferredPurchases({ pantryTransfers, shoppingCycle: list.shoppingCycle });
   return {
     ...rest,
     items: list.items.map((item) => {
@@ -194,6 +197,8 @@ export async function saveGroceryList(
         where: { userId, id },
         select: {
           id: true,
+          shoppingCycle: true,
+          pantryTransfers: { select: { shoppingCycle: true, purchaseInstanceId: true } },
           recipes: { select: { recipeId: true, source: true, plannedServings: true } },
           items: { select: {
             lineKey: true,
@@ -244,6 +249,7 @@ export async function saveGroceryList(
       if (input.items.length > 0) {
         const previous = new Map(list.items.map((item) => [item.lineKey, item]));
         const outdated = list.items.filter(isOutdatedGroceryItem);
+        const transferred = transferredPurchases(list);
         await transaction.groceryItem.createMany({
           data: input.items.map((item) => {
             // A row saved under its old key is still the same purchase, unless several became one.
@@ -255,7 +261,9 @@ export async function saveGroceryList(
               ...item,
               // Pantry recalculation may change a line's base amount after transfer.
               // The same line remains part of this shopping cycle until removed or a new trip starts.
-              purchaseInstanceId: prior?.purchaseInstanceId ?? randomUUID(),
+              // An undone removal brings its purchase back, so it is not added to the pantry twice.
+              purchaseInstanceId: prior?.purchaseInstanceId ??
+                (item.purchaseInstanceId && transferred.has(item.purchaseInstanceId) ? item.purchaseInstanceId : randomUUID()),
             };
           }),
         });

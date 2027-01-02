@@ -14,18 +14,30 @@ const item = (name: string, state: Partial<GroceryItem> = {}): GroceryItem => ({
 
 const render = (...items: GroceryItem[]) => renderWithSaved(items, items);
 
-function renderWithSaved(items: GroceryItem[], saved: GroceryItem[]) {
+function renderWithSaved(items: GroceryItem[], saved: GroceryItem[], more: object = {}) {
   const editor = {
     draft: { importedWeeklyPlanId: null, recipes: [], pantryItemIds: [], items },
     preview: { lines: [], recipes: [] },
     list: { id: "list", name: "Weekly", items: saved },
-    saveState: "saved", busy: null,
+    saveState: "saved", busy: null, ...more,
   } as unknown as Props["editor"];
   const trip = { isTransferOpen: false, message: null, tripError: null } as unknown as Props["trip"];
   return renderToStaticMarkup(<GroceryItems disabled={false} editor={editor} onAddItem={() => {}} onReload={() => {}} trip={trip} />);
 }
 
 const hasReset = (html: string) => />Reset<\/button>/.test(html);
+
+describe("clearing a grocery list", () => {
+  it("is offered only when there is something to clear", () => {
+    expect(render(item("Limes"))).toContain("Clear list</button>");
+    expect(render()).not.toContain("Clear list</button>");
+  });
+
+  it("offers Undo afterwards", () => {
+    expect(render()).not.toContain("Undo</button>");
+    expect(renderWithSaved([], [], { canUndoClear: true })).toContain("Undo</button>");
+  });
+});
 
 describe("moving a grocery list to the pantry", () => {
   it("offers the purchased items before the list is finished", () => {
