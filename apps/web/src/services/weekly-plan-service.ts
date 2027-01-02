@@ -1,4 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
+import { assertContentAllowed, foodContent } from "@/lib/content-filter";
+import { isMealSlot } from "@/lib/meal-slots";
 import { prisma } from "@/lib/prisma";
 import { notHeld } from "@/lib/report-evidence";
 import {
@@ -22,6 +24,17 @@ const weeklyPlanSelect = {
       position: true,
       mealSlot: true,
       plannedServings: true,
+    },
+  },
+  simpleMeals: {
+    orderBy: [{ dayOffset: "asc" }, { position: "asc" }],
+    select: {
+      id: true,
+      dayOffset: true,
+      mealSlot: true,
+      name: true,
+      ingredients: true,
+      cookedMeal: { select: { id: true } },
     },
   },
 } satisfies Prisma.WeeklyPlanSelect;
@@ -48,6 +61,11 @@ function serializeWeeklyPlan(plan: WeeklyPlanRecord) {
   return {
     ...plan,
     weekStart: formatWeekStart(plan.weekStart),
+    simpleMeals: plan.simpleMeals.map(({ cookedMeal, mealSlot, ...meal }) => ({
+      ...meal,
+      mealSlot: isMealSlot(mealSlot) ? mealSlot : null,
+      cookedMealId: cookedMeal?.id ?? null,
+    })),
   };
 }
 
@@ -105,12 +123,46 @@ function withCookedMeals(
   };
 }
 
+const simpleMealContent = (meals: { name: string; ingredients: string[] }[]) =>
+  meals.flatMap(({ name, ingredients }) => [name, ...ingredients].flatMap((text) => foodContent({ name: text })));
+
+/** Changes the week's simple meals in place, so one that is done stays done. */
+async function saveSimpleMeals(
+  transaction: Prisma.TransactionClient,
+  weeklyPlanId: string,
+  meals: NonNullable<WeeklyPlanInput["simpleMeals"]>,
+) {
+  await transaction.simpleMeal.deleteMany({ where: { weeklyPlanId, id: { notIn: meals.map(({ id }) => id) } } });
+  const saved = new Map((await transaction.simpleMeal.findMany({ where: { weeklyPlanId } })).map((meal) => [meal.id, meal]));
+  const added: Prisma.SimpleMealCreateManyInput[] = [];
+  for (const [position, { id, ...details }] of meals.entries()) {
+    const data = { ...details, position };
+    const previous = saved.get(id);
+    if (!previous) {
+      added.push({ id, weeklyPlanId, ...data });
+    } else if (previous.name !== data.name || previous.dayOffset !== data.dayOffset || previous.mealSlot !== data.mealSlot ||
+      previous.position !== position || JSON.stringify(previous.ingredients) !== JSON.stringify(data.ingredients)) {
+      await transaction.simpleMeal.update({ where: { id, weeklyPlanId }, data });
+    }
+  }
+  if (added.length > 0) {
+    await transaction.simpleMeal.createMany({ data: added });
+  }
+}
+
 export async function saveWeeklyPlan(
   userId: string,
   weekStart: string,
   input: WeeklyPlanInput,
 ) {
   const weekStartDate = weekStartToDate(weekStart);
+  const { simpleMeals } = input;
+  if (simpleMeals) {
+    await assertContentAllowed(simpleMealContent(simpleMeals), async () => simpleMealContent(await prisma.simpleMeal.findMany({
+      where: { weeklyPlan: { userId, weekStart: weekStartDate } },
+      select: { name: true, ingredients: true },
+    })));
+  }
   const recipeIds = [...new Set(input.meals.map(({ recipeId }) => recipeId))];
 
   try {
@@ -163,6 +215,10 @@ export async function saveWeeklyPlan(
             ...meal,
           })),
         });
+      }
+
+      if (simpleMeals) {
+        await saveSimpleMeals(transaction, savedPlan.id, simpleMeals);
       }
 
       return transaction.weeklyPlan.findUniqueOrThrow({

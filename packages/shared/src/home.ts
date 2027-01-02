@@ -3,6 +3,7 @@ import { isGroceryListSummary, type GroceryListSummary } from "./grocery";
 import { isCount, isObject, isServings } from "./guards";
 import { isPantryItem, type PantryItem } from "./pantry";
 import { isRecipeSummary, type RecipeSummary } from "./recipe";
+import { isHomeSimpleMeal, type HomeSimpleMeal } from "./simple-meal";
 
 export const homeMealSlots = ["breakfast", "lunch", "dinner", "snacks"] as const;
 
@@ -26,6 +27,8 @@ export type HomeResponse = {
   pantryCount: number;
   recipeCount: number;
   todayMeals: HomeMeal[];
+  /** Today's meals without a recipe. Kept apart so older apps, which expect a recipe, ignore them. Missing from older servers. */
+  todaySimpleMeals?: HomeSimpleMeal[];
   recommendations: { recipe: RecipeSummary; coveredCount: number; total: number }[];
   /** Friends' recipes that match your pantry, without those in `friends`. Kept apart from your own so older apps ignore them. Missing from older servers. */
   friendRecommendations?: FriendRecipeSummary[];
@@ -59,6 +62,15 @@ export function emptyIdeas({ pantryCount, recipeCount, hasOnlyPlannedMatches }: 
   return { message: "You don’t have more than half the ingredients for any recipe yet. Try adding more to your pantry.", next: "pantry" };
 }
 
+/** Everything planned for today, from breakfast to snacks, with meals that have no slot last. */
+export function todayPlan({ todayMeals, todaySimpleMeals = [] }: Pick<HomeResponse, "todayMeals" | "todaySimpleMeals">) {
+  const order = ({ mealSlot }: { mealSlot: HomeMeal["mealSlot"] }) => mealSlot ? homeMealSlots.indexOf(mealSlot) : homeMealSlots.length;
+  return [
+    ...todayMeals.map((meal) => ({ ...meal, simple: null })),
+    ...todaySimpleMeals.map((meal) => ({ id: meal.id, mealSlot: meal.mealSlot, simple: meal })),
+  ].sort((left, right) => order(left) - order(right));
+}
+
 /** `today` is the local calendar day, such as "2026-12-24". An item is still good on its expiry date. */
 export function splitExpiring(items: readonly PantryItem[], today: string) {
   const isExpired = ({ expiresOn }: PantryItem) => expiresOn !== null && expiresOn < today;
@@ -85,6 +97,7 @@ function isHomeFriends(value: unknown): value is NonNullable<HomeResponse["frien
 export function isHomeResponse(value: unknown): value is HomeResponse {
   return isObject(value) && isCount(value.pantryCount) && isCount(value.recipeCount) &&
     Array.isArray(value.todayMeals) && value.todayMeals.every(isHomeMeal) &&
+    (value.todaySimpleMeals === undefined || (Array.isArray(value.todaySimpleMeals) && value.todaySimpleMeals.every(isHomeSimpleMeal))) &&
     Array.isArray(value.recommendations) && value.recommendations.every((match) =>
       isObject(match) && isRecipeSummary(match.recipe) && isCount(match.coveredCount) && isCount(match.total)) &&
     (value.friendRecommendations === undefined || (Array.isArray(value.friendRecommendations) && value.friendRecommendations.every(isFriendRecipeSummary))) &&

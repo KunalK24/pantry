@@ -42,6 +42,7 @@ export function IngredientsCard({ ingredients, rows }: { ingredients: RecipeIngr
 }
 
 export function RecipeStepList({ steps }: { steps: string[] }) {
+  if (!steps.length) return <Text style={styles.noSteps}>No steps added.</Text>;
   return <>{steps.map((step, index) => <View key={index} style={styles.step}>
     <Text style={styles.stepNumber}>{index + 1}</Text>
     <Text style={styles.stepText}>{step}</Text>
@@ -58,6 +59,7 @@ export function RecipeSource({ sourceUrl }: { sourceUrl?: string | null }) {
 }
 
 const styles = StyleSheet.create({
+  noSteps: { color: colors.textMuted, fontFamily: sansFont, fontSize: 16 },
   round: {
     alignItems: "center", backgroundColor: "rgba(255, 255, 255, 0.94)", borderRadius: 20, height: 40, justifyContent: "center", width: 40,
     shadowColor: "#000000", shadowOffset: { height: 2, width: 0 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,

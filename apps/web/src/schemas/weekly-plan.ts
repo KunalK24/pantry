@@ -1,3 +1,4 @@
+import { MAX_SIMPLE_MEAL_INGREDIENTS, MAX_SIMPLE_MEAL_NAME } from "@pantry/shared/simple-meal";
 import { z } from "zod";
 
 import { MEAL_SLOTS } from "@/lib/meal-slots";
@@ -61,12 +62,31 @@ const plannedMealInputSchema = z.object({
   plannedServings: z.number().int().min(1).max(10_000).nullable().optional(),
 });
 
+const simpleMealInputSchema = z.object({
+  id: z.uuid(),
+  dayOffset: z.number().int().min(0).max(6),
+  mealSlot: z.enum(MEAL_SLOTS).nullable(),
+  name: z.string().trim().min(1).max(MAX_SIMPLE_MEAL_NAME),
+  ingredients: z.array(z.string().trim().min(1).max(MAX_SIMPLE_MEAL_NAME)).max(MAX_SIMPLE_MEAL_INGREDIENTS),
+});
+
+const MAX_WEEK_MEALS = 70;
+
 export const weeklyPlanInputSchema = z
   .object({
     expectedRevision: z.number().int().nonnegative().nullable(),
-    meals: z.array(plannedMealInputSchema).max(70),
+    meals: z.array(plannedMealInputSchema).max(MAX_WEEK_MEALS),
+    /** Meals without a recipe, in order. Older apps leave this out, which keeps the saved ones. */
+    simpleMeals: z.array(simpleMealInputSchema).max(MAX_WEEK_MEALS).optional(),
   })
-  .superRefine(({ meals }, context) => {
+  .superRefine(({ meals, simpleMeals = [] }, context) => {
+    if (meals.length + simpleMeals.length > MAX_WEEK_MEALS) {
+      context.addIssue({ code: "custom", message: `A week can hold up to ${MAX_WEEK_MEALS} meals`, path: ["simpleMeals"] });
+    }
+    if (new Set(simpleMeals.map(({ id }) => id)).size !== simpleMeals.length) {
+      context.addIssue({ code: "custom", message: "Meals must have different IDs", path: ["simpleMeals"] });
+    }
+
     const positionsByDay = new Map<number, Set<number>>();
 
     meals.forEach((meal, index) => {

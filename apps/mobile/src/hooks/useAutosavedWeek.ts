@@ -1,4 +1,5 @@
 import type { RecipeSummary } from "@pantry/shared/recipe";
+import type { SimpleMealText } from "@pantry/shared/simple-meal";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -9,35 +10,43 @@ import { currentWeekStart, isWeeklyPlanResponse, type MealSlot, type WeeklyPlan 
 export const MAX_WEEK_MEALS = 70;
 
 export type DraftMeal = {
+  /** Also the saved ID of a meal without a recipe. */
   key: string;
-  recipeId: string;
   dayOffset: number;
   mealSlot: MealSlot | null;
   /** Null plans one full recipe batch. */
   plannedServings: number | null;
   cookedMealId: string | null;
-};
+} & ({ recipeId: string; simple?: undefined } | { recipeId: null; simple: SimpleMealText });
 
 /** "pending" means a change is waiting for its save to start. */
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error" | "conflict";
 
 function toDraft(plan: WeeklyPlan | null): DraftMeal[] {
-  return (plan?.meals ?? []).map((meal) => ({
-    key: meal.id, recipeId: meal.recipeId, dayOffset: meal.dayOffset, mealSlot: meal.mealSlot,
-    plannedServings: meal.plannedServings, cookedMealId: meal.cookedMealId ?? null,
-  }));
+  if (!plan) return [];
+  return [
+    ...plan.meals.map((meal) => ({
+      key: meal.id, recipeId: meal.recipeId, dayOffset: meal.dayOffset, mealSlot: meal.mealSlot,
+      plannedServings: meal.plannedServings, cookedMealId: meal.cookedMealId ?? null,
+    })),
+    ...(plan.simpleMeals ?? []).map(({ id, dayOffset, mealSlot, name, ingredients, cookedMealId }) => ({
+      key: id, recipeId: null, simple: { name, ingredients }, dayOffset, mealSlot, plannedServings: null, cookedMealId,
+    })),
+  ];
 }
 
 function toInput(meals: DraftMeal[], recipes: RecipeSummary[]) {
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  return meals.map((meal, index) => ({
+  const recipeMeals = meals.flatMap((meal) => meal.recipeId === null ? [] : [meal]);
+  const simpleMeals = meals.flatMap(({ key, dayOffset, mealSlot, simple }) => simple ? [{ id: key, dayOffset, mealSlot, ...simple }] : []);
+  return { simpleMeals, meals: recipeMeals.map((meal, index) => ({
     recipeId: meal.recipeId,
     dayOffset: meal.dayOffset,
-    position: meals.slice(0, index).filter((previous) => previous.dayOffset === meal.dayOffset).length,
+    position: recipeMeals.slice(0, index).filter((previous) => previous.dayOffset === meal.dayOffset).length,
     mealSlot: meal.mealSlot,
     // A recipe whose yield was removed after planning goes back to one full batch.
     plannedServings: byId.get(meal.recipeId)?.servings ? meal.plannedServings : null,
-  }));
+  })) };
 }
 
 const planPath = (weekStart: string) => `/api/weekly-plans/${weekStart}` as const;
@@ -121,7 +130,7 @@ export function useAutosavedWeek({ token, recipes, onUnauthorized }: {
         while (pendingRef.current) {
           pendingRef.current = false;
           const sent = mealsRef.current;
-          const result = await putJson(planPath(week), { meals: toInput(sent, recipesRef.current), expectedRevision: revisionRef.current },
+          const result = await putJson(planPath(week), { ...toInput(sent, recipesRef.current), expectedRevision: revisionRef.current },
             isWeeklyPlanResponse, token);
           if (!result.plan) throw new Error("Pantry returned an empty plan after saving.");
           revisionRef.current = result.plan.revision;

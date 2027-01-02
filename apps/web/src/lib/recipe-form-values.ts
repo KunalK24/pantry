@@ -118,7 +118,8 @@ export function toRecipeBody(fields: RecipeFields) {
   return {
     name: fields.name.trim(),
     ...(description ? { description } : {}),
-    instructions: fields.instructions.map((step) => step.text.trim()),
+    // Steps are optional, so a blank one is left out.
+    instructions: fields.instructions.map((step) => step.text.trim()).filter(Boolean),
     mealType: fields.mealType || null,
     timeMinutes: fields.timeMinutes === "" ? null : Number(fields.timeMinutes),
     servings: fields.servings === "" ? null : Number(fields.servings),

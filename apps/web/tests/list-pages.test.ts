@@ -12,7 +12,7 @@ vi.mock("@/services/named-grocery-list-service", () => ({
 vi.mock("@/services/friend-service", () => ({ listFriendDates: mocks.listFriendDates }));
 vi.mock("@/services/shared-recipe-service", () => ({ listUnsavedFriendRecipes: mocks.listUnsavedFriendRecipes }));
 
-import { isHomeResponse, splitExpiring } from "@pantry/shared/home";
+import { isHomeResponse, splitExpiring, todayPlan } from "@pantry/shared/home";
 import { isPantryPage } from "@pantry/shared/pantry";
 import { isRecipeSummaryPage } from "@pantry/shared/recipe";
 
@@ -218,6 +218,23 @@ describe("home", () => {
     expect(home.recommendations.map(({ recipe }) => recipe.id)).toEqual(["c"]);
     expect(home.expiring.map(({ name }) => name)).toEqual(["Egg", "Cream"]);
     expect(home).toMatchObject({ pantryCount: 5, recipeCount: 4, hasOnlyPlannedMatches: false, groceryList: { name: "Shop", itemCount: 3 } });
+  });
+
+  it("sends today's meals without a recipe apart, and lists everything by time of day", async () => {
+    const simple = (id: string, dayOffset: number, mealSlot: string | null, ingredients: string[]) =>
+      ({ id, name: `Meal ${id}`, dayOffset, mealSlot, ingredients, cookedMealId: null });
+    mocks.getWeeklyPlan.mockResolvedValue({
+      meals: [{ id: "recipe", recipeId: "b", dayOffset: 6, mealSlot: "lunch", position: 0, plannedServings: null, cookedMealId: null }],
+      simpleMeals: [simple("late", 6, "dinner", ["Egg", "Bread"]), simple("early", 6, "breakfast", []), simple("yesterday", 5, "dinner", [])],
+    });
+
+    const home = await getHome(userId, "2026-12-20");
+    expect(isHomeResponse(JSON.parse(JSON.stringify(home)))).toBe(true);
+    expect(home.todayMeals.map(({ id }) => id)).toEqual(["recipe"]);
+    expect(home.todaySimpleMeals).toMatchObject([
+      { id: "late", availability: { available: 1, total: 2 } }, { id: "early", availability: { total: 0 } },
+    ]);
+    expect(todayPlan(home).map(({ id }) => id)).toEqual(["early", "recipe", "late"]);
   });
 
   it("sends what reached you from friends this week, and leaves it out of the pantry ideas", async () => {

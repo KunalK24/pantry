@@ -10,8 +10,12 @@ const {
   findSavedWeeklyPlanMock,
   findCookedMealsMock,
   findRecipesMock,
+  simpleMealMock,
+  savedSimpleMealsMock,
 } = vi.hoisted(() => ({
   findRecipesMock: vi.fn(),
+  simpleMealMock: { deleteMany: vi.fn(), findMany: vi.fn(), update: vi.fn(), createMany: vi.fn() },
+  savedSimpleMealsMock: vi.fn(),
   findWeeklyPlanMock: vi.fn(),
   transactionMock: vi.fn(),
   createWeeklyPlanMock: vi.fn(),
@@ -30,6 +34,9 @@ vi.mock("@/lib/prisma", () => ({
     recipe: {
       findMany: findRecipesMock,
     },
+    simpleMeal: {
+      findMany: savedSimpleMealsMock,
+    },
     cookedMeal: {
       findMany: findCookedMealsMock,
     },
@@ -38,6 +45,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { Prisma } from "@/generated/prisma/client";
+import { ContentBlockedError } from "@/lib/content-filter";
 import {
   getWeeklyPlan,
   saveWeeklyPlan,
@@ -67,6 +75,7 @@ const persistedPlan = {
       mealSlot: null,
     },
   ],
+  simpleMeals: [],
 };
 
 const weeklyPlanSelect = {
@@ -86,6 +95,10 @@ const weeklyPlanSelect = {
       plannedServings: true,
     },
   },
+  simpleMeals: {
+    orderBy: [{ dayOffset: "asc" }, { position: "asc" }],
+    select: { id: true, dayOffset: true, mealSlot: true, name: true, ingredients: true, cookedMeal: { select: { id: true } } },
+  },
 };
 
 beforeEach(() => {
@@ -102,6 +115,7 @@ beforeEach(() => {
         deleteMany: deleteMealsMock,
         createMany: createMealsMock,
       },
+      simpleMeal: simpleMealMock,
     }),
   );
 });
@@ -144,6 +158,13 @@ describe("getWeeklyPlan", () => {
     const plan = await getWeeklyPlan(userId, weekStart);
 
     expect(plan?.meals.map((meal) => meal.cookedMealId)).toEqual([null, "cooked", null, null]);
+  });
+
+  it("returns meals without a recipe apart from the recipes, with whether they are done", async () => {
+    const leftovers = { id: "27fd8a2d-6083-4d2c-87b1-1c6c534d04ef", dayOffset: 3, mealSlot: "dinner", name: "Leftovers", ingredients: [] };
+    findWeeklyPlanMock.mockResolvedValue({ ...persistedPlan, simpleMeals: [{ ...leftovers, cookedMeal: { id: "done" } }] });
+
+    await expect(getWeeklyPlan(userId, weekStart)).resolves.toMatchObject({ simpleMeals: [{ ...leftovers, cookedMealId: "done" }] });
   });
 
   it("returns null for an uncreated week", async () => {
@@ -233,6 +254,51 @@ describe("saveWeeklyPlan", () => {
         { weeklyPlanId: planId, recipeId, dayOffset: 0, position: 0, plannedServings: null },
         { weeklyPlanId: planId, recipeId: secondRecipeId, dayOffset: 1, position: 0, plannedServings: 3 },
       ],
+    });
+  });
+
+  describe("meals without a recipe", () => {
+    const kept = { id: "27fd8a2d-6083-4d2c-87b1-1c6c534d04ef", dayOffset: 0, mealSlot: "dinner" as const, name: "Leftovers", ingredients: [] };
+    const added = { id: "37fd8a2d-6083-4d2c-87b1-1c6c534d04ef", dayOffset: 2, mealSlot: "lunch" as const, name: "Grilled cheese", ingredients: ["Bread", "Cheese"] };
+    beforeEach(() => {
+      updateWeeklyPlanMock.mockResolvedValue([{ id: planId }]);
+      findSavedWeeklyPlanMock.mockResolvedValue(persistedPlan);
+      simpleMealMock.findMany.mockResolvedValue([{ ...kept, position: 0, weeklyPlanId: planId }]);
+    });
+
+    it("keeps unchanged ones in place, adds new ones and removes the rest", async () => {
+      await saveWeeklyPlan(userId, weekStart, { expectedRevision: 1, meals: [], simpleMeals: [kept, added] });
+
+      expect(simpleMealMock.deleteMany).toHaveBeenCalledWith({ where: { weeklyPlanId: planId, id: { notIn: [kept.id, added.id] } } });
+      expect(simpleMealMock.update).not.toHaveBeenCalled();
+      expect(simpleMealMock.createMany).toHaveBeenCalledWith({ data: [{ ...added, position: 1, weeklyPlanId: planId }] });
+    });
+
+    it("changes a saved one without replacing it", async () => {
+      await saveWeeklyPlan(userId, weekStart, { expectedRevision: 1, meals: [], simpleMeals: [{ ...kept, name: "Takeout" }] });
+
+      expect(simpleMealMock.update).toHaveBeenCalledWith({
+        where: { id: kept.id, weeklyPlanId: planId },
+        data: { dayOffset: 0, mealSlot: "dinner", name: "Takeout", ingredients: [], position: 0 },
+      });
+      expect(simpleMealMock.createMany).not.toHaveBeenCalled();
+    });
+
+    it("leaves them alone when an older app saves the week without them", async () => {
+      await saveWeeklyPlan(userId, weekStart, { expectedRevision: 1, meals: [] });
+
+      for (const method of Object.values(simpleMealMock)) { expect(method).not.toHaveBeenCalled(); }
+    });
+
+    it("turns away blocked words that are new, but not ones already saved", async () => {
+      const rude = { ...kept, name: "Cocaine" };
+      savedSimpleMealsMock.mockResolvedValue([]);
+      await expect(saveWeeklyPlan(userId, weekStart, { expectedRevision: 1, meals: [], simpleMeals: [rude] })).rejects.toBeInstanceOf(ContentBlockedError);
+      await expect(saveWeeklyPlan(userId, weekStart, { expectedRevision: 1, meals: [], simpleMeals: [{ ...kept, ingredients: ["Cocaine"] }] })).rejects.toBeInstanceOf(ContentBlockedError);
+      expect(transactionMock).not.toHaveBeenCalled();
+
+      savedSimpleMealsMock.mockResolvedValue([rude]);
+      await expect(saveWeeklyPlan(userId, weekStart, { expectedRevision: 1, meals: [], simpleMeals: [rude] })).resolves.toBeDefined();
     });
   });
 

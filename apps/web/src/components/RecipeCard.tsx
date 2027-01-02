@@ -6,8 +6,8 @@ import RecipeThumbnail from "@/components/RecipeThumbnail";
 
 type RecipeCardProps = {
   id: string;
-  /** Where the card leads, when it is not one of your own recipes. */
-  href?: string;
+  /** Where the card leads, when it is not one of your own recipes. Null for a card that leads nowhere. */
+  href?: string | null;
   name: string;
   imageUrl: string | null;
   timeMinutes: number | null;
@@ -61,9 +61,9 @@ export default function RecipeCard({
         </div>
         {/* In a grid, one long name would stretch every card in its row, so it stops after two lines. */}
         <Heading className={`[font-family:Georgia,serif] font-bold tracking-[-0.02em] text-[#1c2c24] ${compact ? "line-clamp-2 text-base leading-snug [overflow-wrap:anywhere] sm:text-lg" : "text-lg leading-tight sm:text-[1.5rem]"}`} title={compact ? name : undefined}>
-          <Link className="underline-offset-4 after:absolute after:inset-0 after:rounded-[1.5rem] group-hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#35644f]" href={href}>
+          {href === null ? name : <Link className="underline-offset-4 after:absolute after:inset-0 after:rounded-[1.5rem] group-hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#35644f]" href={href}>
             {name}
-          </Link>
+          </Link>}
         </Heading>
         {description ? <p className={`mt-1.5 line-clamp-2 text-sm leading-6 text-[#5d6b61] ${compact ? "max-sm:hidden" : ""}`}>{description}</p> : null}
         <div className={`mt-auto flex flex-wrap items-center justify-between gap-2 ${compact ? "pt-2" : "pt-3"}`}>

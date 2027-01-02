@@ -1,8 +1,9 @@
 import { foodArtFor, shelfArt, unknownFoodArt, type FoodArtName } from "@pantry/shared/food-art";
 import type { FriendRecipeSummary } from "@pantry/shared/friends";
-import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, type HomeResponse } from "@pantry/shared/home";
+import { emptyIdeas, isHomeResponse, pantryIdeas, splitExpiring, todayPlan, type HomeResponse } from "@pantry/shared/home";
 import type { PantryItem } from "@pantry/shared/pantry";
 import type { RecipeSummary } from "@pantry/shared/recipe";
+import type { HomeSimpleMeal } from "@pantry/shared/simple-meal";
 import { assumedStaplesText } from "@pantry/shared/staples";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -30,6 +31,26 @@ function shortDate(value: string): string {
 
 function slotLabel(slot: string | null) {
   return slot ? slot[0].toUpperCase() + slot.slice(1) : "Today";
+}
+
+/** One of today's meals that has no recipe. Tapping it opens today in the planner, where it can be changed. */
+function SimpleMealCard({ meal, session, onOpen, onPantryChange }: { meal: HomeSimpleMeal; session: Session; onOpen: () => void; onPantryChange: () => void }) {
+  const { id, name, mealSlot, cookedMealId, ingredients, availability } = meal;
+  return <View style={styles.idea}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name} in your meal plan`} onPress={onOpen} style={({ pressed }) => [styles.mealMain, pressed && styles.pressed]}>
+      <View style={styles.ideaClip}><RecipeCover recipe={{ id: name, name, imageUrl: null }} token={session.token} style={styles.ideaCover} /></View>
+      <View style={styles.ideaCopy}>
+        <View style={styles.ideaHeading}>
+          <Text style={styles.ideaFrom}>{slotLabel(mealSlot)}</Text>
+          <Text numberOfLines={2} style={styles.ideaName}>{name}</Text>
+        </View>
+        {cookedMealId || !availability.total ? null : <Text style={styles.body}>{availability.available} of {availability.total} on hand</Text>}
+      </View>
+    </Pressable>
+    <View style={styles.mealAction}>
+      <CookedMealAction hasNothingToCheck={ingredients.length === 0} initialCookedMealId={cookedMealId} name={name} onPantryChange={onPantryChange} session={session} simpleMealId={id} />
+    </View>
+  </View>;
 }
 
 function openPlannerDay(day: number) {
@@ -120,12 +141,12 @@ function FriendIdea({ recipe, token }: { recipe: FriendRecipeSummary; token: str
   const { available, isReady, total, assumed } = recipe.availability;
   const onHand = isReady ? "Ready to cook" : total > 0 ? `${available} of ${total} on hand` : null;
   return <Pressable onPress={() => router.push({ pathname: "/friends/recipes/[id]", params: { id: recipe.id } })} accessibilityRole="button"
-    accessibilityLabel={[`Open ${recipe.name}`, `from ${recipe.owner.name}`, onHand, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
+    accessibilityLabel={[`Open ${recipe.name}`, `shared by ${recipe.owner.name}`, onHand, assumedStaplesText(assumed)].filter(Boolean).join(", ")}
     style={({ pressed }) => [styles.idea, pressed && styles.pressed]}>
     <View style={styles.ideaClip}><RecipeCover recipe={recipe} token={token} style={styles.ideaCover} /></View>
     <View style={styles.ideaCopy}>
       <View style={styles.ideaHeading}>
-        <Text numberOfLines={1} style={styles.ideaFrom}>From {recipe.owner.name}</Text>
+        <Text numberOfLines={1} style={styles.ideaFrom}>Shared by {recipe.owner.name}</Text>
         <Text numberOfLines={2} style={styles.ideaName}>{recipe.name}</Text>
       </View>
       {onHand ? <Text style={isReady ? styles.ready : styles.body}>{onHand}</Text> : null}
@@ -217,8 +238,9 @@ export default function HomeScreen({ session }: { session: Session }) {
   const greeting = now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Good afternoon" : "Good evening";
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" }).format(now);
 
+  const today = home ? todayPlan(home) : [];
   // With nothing to plan yet, the first step is a recipe.
-  const needsRecipe = home !== null && home.recipeCount === 0 && home.todayMeals.length === 0;
+  const needsRecipe = home !== null && home.recipeCount === 0 && today.length === 0;
   const ideas = home ? pantryIdeas(home) : { own: [], friends: [], bank: [] };
   const hasIdeas = ideas.own.length + ideas.friends.length + ideas.bank.length > 0;
   const noIdeas = home && !hasIdeas ? emptyIdeas(home) : null;
@@ -236,12 +258,13 @@ export default function HomeScreen({ session }: { session: Session }) {
         <SmallButton label="Try again" onPress={() => setReload((value) => value + 1)} />
       </View> : null}
 
-      {home?.todayMeals.length === 0 ? <EmptyPanel title="Today" tone="today" foods={["bowl", "carrots"]}
+      {home && today.length === 0 ? <EmptyPanel title="Today" tone="today" foods={["bowl", "carrots"]}
         body={needsRecipe ? "Nothing planned yet. Import a recipe, then plan when to cook it." : "Nothing planned yet. Pick something to cook."}
         action={needsRecipe ? "Import a recipe" : "Plan a meal"} onAction={() => needsRecipe ? router.push("/recipes/import") : openPlannerDay(todayOffset)} />
       : home === null ? (loading ? <ActivityIndicator accessibilityLabel="Loading today’s meals" color={colors.primary} style={styles.loader} /> : null)
       : <CardPanel title="Today" tone="today" foods={["bowl", "carrots"]} action="Plan" actionLabel="Open today in your meal plan" onAction={() => openPlannerDay(todayOffset)}>
-        {home.todayMeals.map((meal) => {
+        {today.map((meal) => {
+          if (meal.simple) return <SimpleMealCard key={meal.id} meal={meal.simple} session={session} onOpen={() => openPlannerDay(todayOffset)} onPantryChange={() => setReload((value) => value + 1)} />;
           const { recipe } = meal;
           if (!recipe) return <View key={meal.id} style={[styles.idea, styles.missingMeal]}>
             <Text style={styles.body}>A planned recipe is no longer available. Tap Plan to choose another.</Text>
@@ -261,7 +284,7 @@ export default function HomeScreen({ session }: { session: Session }) {
               </View>
             </Pressable>
             <View style={styles.mealAction}>
-              <CookedMealAction recipeId={recipe.id} recipeName={recipe.name} session={session} initialCookedMealId={meal.cookedMealId}
+              <CookedMealAction recipeId={recipe.id} name={recipe.name} session={session} initialCookedMealId={meal.cookedMealId}
                 plannedMeal={{ date: todayKey, mealSlot: meal.mealSlot, plannedServings: meal.plannedServings }}
                 onPantryChange={() => setReload((value) => value + 1)} />
             </View>

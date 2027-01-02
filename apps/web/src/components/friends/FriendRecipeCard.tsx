@@ -6,7 +6,7 @@ import RecipeCard from "@/components/RecipeCard";
 /** A friend's recipe in a grid. `showOwner` is off when the grid is one friend's. `fromHome` makes its back link return there. */
 export default function FriendRecipeCard({ recipe, showOwner = true, showNew = false, fromHome = false }: { recipe: FriendRecipeSummary; showOwner?: boolean; showNew?: boolean; fromHome?: boolean }) {
   const { available, total, isReady } = recipe.availability;
-  const from = [showOwner ? `From ${recipe.owner.name}` : null, showNew && recipe.isNew ? "New" : null].filter(Boolean).join(" · ");
+  const from = [showOwner ? `Shared by ${recipe.owner.name}` : null, showNew && recipe.isNew ? "New" : null].filter(Boolean).join(" · ");
   return (
     <RecipeCard
       assumed={recipe.availability.assumed}

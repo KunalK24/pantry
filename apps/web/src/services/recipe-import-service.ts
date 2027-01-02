@@ -7,7 +7,7 @@ import { enrichIngredientDetails, titleCaseIngredientName } from "@/lib/ingredie
 import { logger } from "@/lib/logger";
 import { isYoutubeHost, youtubeVideoUrl } from "@/lib/youtube-video-url";
 import {
-  recipeInputSchema,
+  importedRecipeSchema,
   videoRecipeDraftSchema,
   type RecipeInput,
   type RecipeInputRequest,
@@ -319,7 +319,7 @@ async function videoRecipeResult(output: string | undefined, options: ImportReci
     ...(!draft.ingredients.length ? ["ingredients"] : []),
     ...(!draft.instructions.length ? ["instructions"] : []),
   ];
-  const complete = recipeInputSchema.safeParse(draft);
+  const complete = importedRecipeSchema.safeParse(draft);
   if (missingFields.length) {
     return { status: "needs_input", draft, missingFields, imageCandidate: null };
   }
@@ -410,11 +410,11 @@ async function extractWithGemini(
     throw new RecipeImportError("invalid_extraction", { cause: error });
   }
   await reportProgress("validating", options);
-  const parsed = recipeInputSchema.safeParse(extracted);
+  const parsed = importedRecipeSchema.safeParse(extracted);
   if (!parsed.success) {
     throw new RecipeImportError("invalid_extraction", { cause: parsed.error });
   }
-  const enriched = recipeInputSchema.safeParse({
+  const enriched = importedRecipeSchema.safeParse({
     ...parsed.data,
     ingredients: parsed.data.ingredients.map(enrichIngredientDetails),
   });
@@ -631,7 +631,7 @@ async function importUrl(
     if (parsedPageRecipe) {
       // The page's structured data already holds a complete recipe, so no model is needed.
       await reportProgress("validating", options);
-      const draft = recipeInputSchema.safeParse({
+      const draft = importedRecipeSchema.safeParse({
         ...parsedPageRecipe,
         ingredients: parsedPageRecipe.ingredients.map((ingredient) =>
           enrichIngredientDetails({ ...ingredient, name: titleCaseIngredientName(ingredient.name) })),

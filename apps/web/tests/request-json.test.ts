@@ -6,7 +6,7 @@ import {
   pantryExtractionSchema,
   pantryItemInputSchema,
 } from "@/schemas/pantry-item";
-import { recipeInputSchema } from "@/schemas/recipe";
+import { importedRecipeSchema, recipeInputSchema } from "@/schemas/recipe";
 import { weeklyPlanInputSchema } from "@/schemas/weekly-plan";
 
 describe("bounded JSON requests", () => {
@@ -126,6 +126,12 @@ describe("request schema limits", () => {
         ingredients,
       }).success,
     ).toBe(true);
+  });
+
+  it("accepts a recipe without steps, unless it was imported", () => {
+    expect(recipeInputSchema.safeParse({ ...recipe, instructions: [] }).success).toBe(true);
+    expect(importedRecipeSchema.safeParse({ ...recipe, instructions: [] }).success).toBe(false);
+    expect(importedRecipeSchema.safeParse(recipe).success).toBe(true);
   });
 
   it("trims instruction steps while keeping their order", () => {

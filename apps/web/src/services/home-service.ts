@@ -1,11 +1,12 @@
 import { groceryToBuyCount, selectedPantryItemIds } from "@pantry/shared/grocery";
 import { homeMealSlots, splitExpiring, type HomeGroceryList, type HomeResponse } from "@pantry/shared/home";
 
-import { calculateRecipeRecommendations, indexPantry } from "@/lib/grocery-list";
+import { calculateRecipeRecommendations, indexPantry, summarizeRecipeAvailability } from "@/lib/grocery-list";
 import { addCalendarDays, calendarDayOffset } from "@/lib/calendar-date";
 import { logger } from "@/lib/logger";
 import { isMealSlot } from "@/lib/meal-slots";
-import { buildGroceryListPreview, GroceryListPreviewLimitError, GroceryListPreviewReferenceError } from "@/services/grocery-list-preview-service";
+import { simpleMealRecipe } from "@/lib/simple-meal";
+import { buildGroceryListPreview, getImportedSimpleMeals, GroceryListPreviewLimitError, GroceryListPreviewReferenceError } from "@/services/grocery-list-preview-service";
 import { listFriendDates } from "@/services/friend-service";
 import { listUnsavedBankRecipes } from "@/services/recipe-bank-service";
 import { listUnsavedFriendRecipes } from "@/services/shared-recipe-service";
@@ -32,6 +33,7 @@ function summarizeGroceryList(
   recipes: Parameters<typeof buildGroceryListPreview>[1],
   pantryItems: Parameters<typeof buildGroceryListPreview>[2],
   staples: ReadonlySet<string>,
+  simpleMeals: Parameters<typeof buildGroceryListPreview>[5],
 ): HomeGroceryList {
   const savedToBuyCount = groceryToBuyCount(list.items);
   let toBuyCount = savedToBuyCount;
@@ -40,7 +42,7 @@ function summarizeGroceryList(
       recipes: list.recipes,
       selectedPantryItemIds: selectedPantryItemIds(list.items),
       importedWeeklyPlanId: list.importedWeeklyPlanId,
-    }, staples).snapshot.items);
+    }, staples, simpleMeals).snapshot.items);
   } catch (error) {
     // The Groceries page explains a list that cannot be calculated. Home still has to load.
     if (!(error instanceof GroceryListPreviewReferenceError || error instanceof GroceryListPreviewLimitError)) {
@@ -80,6 +82,7 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
       return [];
     }),
   ]);
+  const importedSimpleMeals = await getImportedSimpleMeals(userId, groceryList?.importedWeeklyPlanId ?? null);
   const pantry = indexPantry(pantryItems, staples);
   const recipeById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   const slotOrder = (slot: string | null) =>
@@ -120,6 +123,11 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
         recipe: recipe ? summarizeRecipe(recipe, pantry) : null,
       };
     }),
+    todaySimpleMeals: (plan?.simpleMeals ?? []).filter((meal) => meal.dayOffset === todayOffset)
+      .map(({ id, mealSlot, name, ingredients, cookedMealId }) => ({
+        id, mealSlot, name, ingredients, cookedMealId,
+        availability: summarizeRecipeAvailability(simpleMealRecipe({ id, name, ingredients }), pantry),
+      })),
     recommendations: recommendations.map(({ recipe, pantryCoveredNames, total }) => ({
       recipe: summarizeRecipe(recipe, pantry),
       coveredCount: pantryCoveredNames.length,
@@ -131,6 +139,6 @@ export async function getHome(userId: string, date: string): Promise<HomeRespons
     friends: friendDates ? { hasFriends: friendDates.size > 0, recipes: newFromFriends.map(toFriendSummary) } : undefined,
     hasOnlyPlannedMatches: matches.length > 0 && recommendations.length === 0,
     expiring: [...expired.slice(0, MAX_EXPIRING), ...useSoon.slice(0, MAX_EXPIRING)],
-    groceryList: groceryList ? summarizeGroceryList(groceryList, recipes, pantryItems, staples) : null,
+    groceryList: groceryList ? summarizeGroceryList(groceryList, recipes, pantryItems, staples, importedSimpleMeals ?? []) : null,
   };
 }

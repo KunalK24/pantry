@@ -59,12 +59,12 @@ const steps: GuideStep[] = [
   {
     href: "/meal-planner",
     title: "Plan your week",
-    intro: "Put recipes on the days you want to cook them.",
+    intro: "Put recipes and other meals on the days you want them.",
     target: "meal-planner",
     tone: "planner",
     foods: ["pot", "carrots", "milk"],
     actions: [
-      { control: "+ Add", detail: "On the day you want to cook, choose a meal, then a recipe. Your plan saves as you go." },
+      { control: "+ Add", detail: "On the day you want to cook, choose a meal, then a recipe. Having leftovers or takeout? Choose “A meal without a recipe”. Your plan saves as you go." },
       { control: "Add week to grocery list", detail: "Send every ingredient you need to a list." },
     ],
     tip: { lead: "Making it again?", detail: "Select the pencil on a meal to copy it to other days, or to change its meal or servings." },
@@ -304,7 +304,7 @@ export default function FirstUseGuide({ section }: FirstUseGuideProps) {
   );
   const status = targetStatus === "locating" ? "Finding it on the page..."
     : targetStatus === "highlighted" ? `Look for “${step.actions[0].control}”`
-      : targetStatus === "disabled" ? section === "/meal-planner" ? "Add a recipe first, then you can plan it." : "This isn’t available right now."
+      : targetStatus === "disabled" ? "This isn’t available right now."
         : targetStatus === "unavailable" ? "Couldn’t find it. Try again shortly." : null;
 
   return (

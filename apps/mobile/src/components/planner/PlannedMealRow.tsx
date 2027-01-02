@@ -1,4 +1,5 @@
 import type { RecipeSummary } from "@pantry/shared/recipe";
+import { ingredientCountText, type SimpleMealText } from "@pantry/shared/simple-meal";
 import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -6,9 +7,11 @@ import RecipeCover from "@/components/RecipeCover";
 import { colors } from "@/theme/colors";
 import { sansFont, serifFont } from "@/theme/typography";
 
-/** One planned recipe: tap to open it, step its servings, or use ⋯ to copy or remove it. */
-export default function PlannedMealRow({ recipe, plannedServings, cooked, first, disabled, token, onOpen, onServings, onMore }: {
+/** One planned meal: tap to open its recipe or change a meal without one, step its servings, or use ⋯ to copy or remove it. */
+export default function PlannedMealRow({ recipe, simple, plannedServings, cooked, first, disabled, token, onOpen, onServings, onMore }: {
   recipe: RecipeSummary | undefined;
+  /** Set for a meal without a recipe. */
+  simple?: SimpleMealText;
   plannedServings: number | null;
   cooked: boolean;
   first: boolean;
@@ -19,7 +22,7 @@ export default function PlannedMealRow({ recipe, plannedServings, cooked, first,
   onServings: (servings: number | null) => void;
   onMore: () => void;
 }) {
-  const name = recipe?.name ?? "Recipe no longer available";
+  const name = simple?.name ?? recipe?.name ?? "Recipe no longer available";
   const yieldCount = recipe?.servings ?? null;
   const servings = plannedServings ?? yieldCount;
   const step = (change: number) => {
@@ -29,14 +32,16 @@ export default function PlannedMealRow({ recipe, plannedServings, cooked, first,
   };
 
   return <View style={[styles.row, !first && styles.divider]}>
-    <Pressable accessibilityRole="link" accessibilityLabel={`Open ${name}`} disabled={!recipe} onPress={onOpen}
+    <Pressable accessibilityRole={simple ? "button" : "link"} accessibilityLabel={`${simple ? "Edit" : "Open"} ${name}`} disabled={simple ? disabled : !recipe} onPress={onOpen}
       style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-      {recipe ? <RecipeCover recipe={recipe} style={styles.cover} token={token} /> : <View style={[styles.cover, styles.missing]} />}
+      {simple ? <RecipeCover recipe={{ id: name, name, imageUrl: null }} style={styles.cover} token={token} />
+        : recipe ? <RecipeCover recipe={recipe} style={styles.cover} token={token} /> : <View style={[styles.cover, styles.missing]} />}
       <View style={styles.copy}>
-        <Text numberOfLines={2} style={[styles.name, !recipe && styles.missingText]}>{name}</Text>
+        <Text numberOfLines={2} style={[styles.name, !recipe && !simple && styles.missingText]}>{name}</Text>
+        {simple?.ingredients.length ? <Text style={styles.ingredients}>{ingredientCountText(simple.ingredients.length)}</Text> : null}
         {cooked ? <View style={styles.cooked}>
           <SymbolView name={{ ios: "checkmark.circle.fill", android: "check_circle", web: "check_circle" }} tintColor={colors.primary} size={12} />
-          <Text style={styles.cookedText}>Cooked</Text>
+          <Text style={styles.cookedText}>{simple ? "Done" : "Cooked"}</Text>
         </View> : null}
       </View>
     </Pressable>
@@ -73,6 +78,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 2 },
   name: { color: colors.text, fontFamily: serifFont, fontSize: 16, fontWeight: "700", lineHeight: 20 },
   missingText: { color: colors.textMuted, fontFamily: sansFont, fontWeight: "500" },
+  ingredients: { color: colors.textMuted, fontFamily: sansFont, fontSize: 13 },
   cooked: { alignItems: "center", flexDirection: "row", gap: 4 },
   cookedText: { color: colors.primary, fontFamily: sansFont, fontSize: 12, fontWeight: "600" },
   stepper: { alignItems: "center", backgroundColor: colors.background, borderRadius: 15, flexDirection: "row", height: 30 },

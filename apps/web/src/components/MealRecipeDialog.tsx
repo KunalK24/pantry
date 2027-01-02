@@ -1,11 +1,16 @@
 "use client";
 
 import { recipeImagePath, type RecipeSummary } from "@pantry/shared/recipe";
+import { MAX_SIMPLE_MEAL_NAME, simpleMealFrom, type SimpleMealText } from "@pantry/shared/simple-meal";
 import { assumedStaplesText } from "@pantry/shared/staples";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+import ActionIcon from "@/components/ActionIcon";
 import DialogHeader from "@/components/DialogHeader";
 import MealSlotChoice from "@/components/MealSlotChoice";
 import RecipeThumbnail from "@/components/RecipeThumbnail";
+import { ScaledFoodRow } from "@/components/Shelf";
+import SimpleMealFields from "@/components/SimpleMealFields";
 import type { MealSlot } from "@/lib/meal-slots";
 
 type MealRecipeDialogProps = {
@@ -14,6 +19,8 @@ type MealRecipeDialogProps = {
   open: boolean;
   recipes: RecipeSummary[];
   onAdd: (recipeId: string) => void;
+  /** Plans a meal that has no recipe. */
+  onAddSimple: (meal: SimpleMealText) => void;
   onChangeMealSlot: (slot: MealSlot) => void;
   onClose: () => void;
 };
@@ -24,6 +31,7 @@ export default function MealRecipeDialog({
   open,
   recipes,
   onAdd,
+  onAddSimple,
   onChangeMealSlot,
   onClose,
 }: MealRecipeDialogProps) {
@@ -33,6 +41,10 @@ export default function MealRecipeDialog({
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [search, setSearch] = useState("");
   const [mealType, setMealType] = useState("all");
+  /** The meal without a recipe being written. Null while choosing a recipe. */
+  const [simple, setSimple] = useState<(SimpleMealText & { typed: string }) | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const simpleButtonRef = useRef<HTMLButtonElement>(null);
   const filteredRecipes = recipes.filter((recipe) =>
     recipe.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) &&
     (mealType === "all" || recipe.mealType === mealType),
@@ -48,6 +60,7 @@ export default function MealRecipeDialog({
     if (open && !dialog.open) {
       setSearch("");
       setMealType("all");
+      setSimple(null);
       returnFocusRef.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -70,6 +83,24 @@ export default function MealRecipeDialog({
     returnFocusRef.current?.focus();
   }
 
+  function startSimple() {
+    setSimple({ name: search.trim().slice(0, MAX_SIMPLE_MEAL_NAME), ingredients: [], typed: "" });
+    requestAnimationFrame(() => nameRef.current?.focus());
+  }
+
+  function backToRecipes() {
+    setSimple(null);
+    requestAnimationFrame(() => simpleButtonRef.current?.focus());
+  }
+
+  function submitSimple(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const meal = simple && simpleMealFrom(simple.name, simple.ingredients, simple.typed);
+    if (meal) {
+      onAddSimple(meal);
+    }
+  }
+
   return (
     <dialog
       aria-describedby="meal-recipe-dialog-description"
@@ -84,10 +115,43 @@ export default function MealRecipeDialog({
       ref={dialogRef}
     >
       <div className="flex max-h-[min(38rem,calc(100dvh-2rem))] flex-col">
-        <DialogHeader closeLabel="Close recipe picker" closeRef={closeRef} description={<>Choose a recipe for {dayLabel}.</>} descriptionId="meal-recipe-dialog-description" onClose={closeDialog} title="Add meal" titleId="meal-recipe-dialog-title" tone="planner" />
+        <DialogHeader closeLabel={simple ? "Close without adding" : "Close recipe picker"} closeRef={closeRef} description={simple ? <>For {dayLabel}.</> : <>Choose a recipe for {dayLabel}.</>} descriptionId="meal-recipe-dialog-description" foods={simple ? ["tub", "bag"] : undefined} onClose={closeDialog} title={simple ? "A meal without a recipe" : "Add meal"} titleId="meal-recipe-dialog-title" tone="planner" />
 
+        {simple ? (
+          <form className="flex min-h-0 flex-1 flex-col" onSubmit={submitSimple}>
+            <div className="min-h-28 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+              <MealSlotChoice label="Plan it for" onChange={onChangeMealSlot} value={mealSlot} />
+              <SimpleMealFields
+                ingredients={simple.ingredients}
+                name={simple.name}
+                nameRef={nameRef}
+                onChangeIngredients={(ingredients) => setSimple((current) => current && { ...current, ingredients })}
+                onChangeName={(name) => setSimple((current) => current && { ...current, name })}
+                onChangeTyped={(typed) => setSimple((current) => current && { ...current, typed })}
+                typed={simple.typed}
+              />
+            </div>
+            <div className="flex justify-between gap-3 border-t border-[#e5e1d8] px-5 py-4">
+              <button className="pantry-button-secondary" onClick={backToRecipes} type="button">Back</button>
+              <button className="pantry-button-primary" disabled={!simple.name.trim()} type="submit">Add to {dayLabel}</button>
+            </div>
+          </form>
+        ) : (
         <div className="min-h-28 flex-1 overflow-y-auto px-5 py-4">
           <MealSlotChoice label="Plan it for" onChange={onChangeMealSlot} value={mealSlot} />
+          <button
+            className="mt-4 flex w-full items-center gap-3 rounded-xl bg-[#f7ecd2] p-3 text-left transition-colors hover:bg-[#f3e2b8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35644f]"
+            onClick={startSimple}
+            ref={simpleButtonRef}
+            type="button"
+          >
+            <span aria-hidden="true" className="flex size-12 shrink-0 items-end justify-center rounded-lg bg-[#ecc068] px-1 pb-1">
+              <ScaledFoodRow className="h-9 w-full justify-center" foods={["bag"]} />
+            </span>
+            <span className="min-w-0 flex-1 text-sm font-bold text-[#24342b]">A meal without a recipe</span>
+            <ActionIcon action="add" className="mr-1 size-5 shrink-0 text-[#35644f]" />
+          </button>
+          {recipes.length ? <>
           <label
             className="mt-4 block pantry-label mb-0!"
             htmlFor="meal-recipe-search"
@@ -122,6 +186,7 @@ export default function MealRecipeDialog({
             <option value="snack">Snack</option>
             <option value="dessert">Dessert</option>
           </select>
+          </> : null}
           {filteredRecipes.length === 0 ? (
             <p className="py-6 text-sm text-[#6f7a71]" role="status">
               {recipes.length === 0
@@ -160,6 +225,7 @@ export default function MealRecipeDialog({
             </ul>
           )}
         </div>
+        )}
       </div>
     </dialog>
   );

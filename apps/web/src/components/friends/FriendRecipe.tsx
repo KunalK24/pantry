@@ -73,7 +73,7 @@ export default function FriendRecipe({ recipeId }: { recipeId: string }) {
             <div className="flex flex-col justify-center gap-4 p-6 sm:p-9">
               <Link className="flex w-fit items-center gap-2 rounded-full bg-[#fff4df] py-1 pl-1 pr-4 text-sm font-bold text-[#7d3422] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href={`/recipes?view=friends&friend=${recipe.owner.id}`}>
                 <FriendAvatar className="size-8 text-base" friend={recipe.owner} />
-                <span className="[overflow-wrap:anywhere]">From {recipe.owner.name}</span>
+                <span className="[overflow-wrap:anywhere]">Shared by {recipe.owner.name}</span>
               </Link>
               <div>
                 {facts.length ? <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">{facts.map((fact) => <span className="first-letter:uppercase" key={fact}>{fact}</span>)}</p> : null}

@@ -35,3 +35,8 @@ describe("isRecipeUnchanged", () => {
     }
   });
 });
+
+it("leaves out steps that were left blank", () => {
+  expect(toRecipeBody({ ...fields, instructions: [{ id: 0, text: " " }, { id: 1, text: "Stir." }] }).instructions).toEqual(["Stir."]);
+  expect(toRecipeBody({ ...fields, instructions: [{ id: 0, text: "" }] }).instructions).toEqual([]);
+});

@@ -5,6 +5,7 @@ import {
 } from "@/lib/request-json";
 import { weekStartSchema, weeklyPlanInputSchema } from "@/schemas/weekly-plan";
 import { requireAuth } from "@/lib/auth";
+import { ContentBlockedError, contentBlockedResponse } from "@/lib/content-filter";
 import { logger } from "@/lib/logger";
 import {
   getWeeklyPlan,
@@ -98,6 +99,9 @@ export async function PUT(request: Request, context: WeeklyPlanRouteContext) {
     );
     return Response.json({ plan });
   } catch (error) {
+    if (error instanceof ContentBlockedError) {
+      return contentBlockedResponse(error);
+    }
     if (error instanceof WeeklyPlanRevisionConflictError) {
       return Response.json(
         { error: "Weekly plan changed since it was loaded", code: "REVISION_CONFLICT" },

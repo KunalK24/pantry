@@ -93,6 +93,8 @@ export type GroceryPreview = {
   lines: GroceryPreviewLine[];
   /** The recipes on this list. */
   recipes: { id: string; name: string; servings: number | null }[];
+  /** Planned meals without a recipe whose ingredients are on this list. Missing when there are none. */
+  simpleMeals?: { id: string; name: string }[];
   /** Every recipe the user has saved, on this list or not. */
   recipeCount: number;
   recommendations: GroceryRecommendation[];
@@ -304,6 +306,8 @@ export function isGroceryPreviewResponse(value: unknown): value is GroceryPrevie
     Array.isArray(value.recipes) && value.recipes.every((recipe) => isObject(recipe) &&
       typeof recipe.id === "string" && typeof recipe.name === "string" &&
       (recipe.servings === null || isServings(recipe.servings))) &&
+    (value.simpleMeals === undefined || (Array.isArray(value.simpleMeals) && value.simpleMeals.every((meal) =>
+      isObject(meal) && typeof meal.id === "string" && typeof meal.name === "string"))) &&
     isCount(value.recipeCount) &&
     Array.isArray(value.recommendations) && value.recommendations.every(isRecommendation) &&
     Array.isArray(value.pantryCoverage) && value.pantryCoverage.every(isPantryCoverage) &&

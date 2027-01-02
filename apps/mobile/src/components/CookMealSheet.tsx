@@ -13,9 +13,11 @@ import { sansFont } from "@/theme/typography";
 
 const stockChoices = [{ label: "Still have some", value: undefined }, { label: "Used it up", value: "0" }];
 
-export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal, session, onClose, onCooked }: {
-  recipeId: string;
-  recipeName: string;
+/** A recipe, or a planned meal that has none. */
+export type MealToCook = { recipeId: string; simpleMealId?: undefined } | { simpleMealId: string; recipeId?: undefined };
+
+export default function CookMealSheet({ recipeId, simpleMealId, name, today, plannedMeal, session, onClose, onCooked }: MealToCook & {
+  name: string;
   today: string;
   plannedMeal: PlannedMealToCook | null;
   session: Session;
@@ -34,7 +36,8 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
 
   useEffect(() => {
     let active = true;
-    const path = `/api/recipes/${encodeURIComponent(recipeId)}/cook-preview?date=${today}${servings ? `&servings=${servings}` : ""}` as const;
+    const path = simpleMealId ? `/api/simple-meals/${encodeURIComponent(simpleMealId)}/cook-preview` as const
+      : `/api/recipes/${encodeURIComponent(recipeId ?? "")}/cook-preview?date=${today}${servings ? `&servings=${servings}` : ""}` as const;
     getJson(path, isCookingPreview, session.token, true).then(
       (result) => {
         if (!active) return;
@@ -52,7 +55,7 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
       },
     );
     return () => { active = false; };
-  }, [clearSession, recipeId, requestNumber, servings, session.token, today]);
+  }, [clearSession, recipeId, requestNumber, servings, session.token, simpleMealId, today]);
 
   function changeServings(next: number) {
     setLoading(true);
@@ -92,6 +95,7 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
       await postJson("/api/cooked-meals", {
         id: preview.cookedMealId,
         recipeId,
+        simpleMealId,
         servings: preview.servings,
         plannedMeal: plannedMeal ? { date: plannedMeal.date, mealSlot: plannedMeal.mealSlot } : preview.plannedMeal,
         items,
@@ -106,6 +110,7 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
     }
   }
 
+  const doneLabel = simpleMealId ? "Mark as done" : "Mark as cooked";
   const busy = loading || saving;
   const isDirty = preview?.items.some((item) => remaining[item.pantryItemId] !== item.remaining?.quantity) ?? false;
 
@@ -124,7 +129,7 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
   return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={requestClose}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.screen}>
       <SafeAreaView edges={["bottom"]} style={styles.screen}>
-        <SheetHeader tone="planner" title="Mark as cooked" subtitle={recipeName} left={{ label: "Cancel", onPress: requestClose, disabled: saving }} />
+        <SheetHeader tone="planner" title={doneLabel} subtitle={name} left={{ label: "Cancel", onPress: requestClose, disabled: saving }} />
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.intro}>
             <Text style={formStyles.hint}>Check what’s left, then update your pantry.</Text>
@@ -178,7 +183,7 @@ export default function CookMealSheet({ recipeId, recipeName, today, plannedMeal
           {error ? <Banner>{error}</Banner> : null}
           {!preview && !loading
             ? <FormButton label="Try again" variant="secondary" onPress={() => { setError(null); reloadPreview(); }} />
-            : <FormButton label={hasChanges ? "Update pantry" : "Mark as cooked"} busy={saving} disabled={!preview || loading} onPress={() => void save()} />}
+            : <FormButton label={hasChanges ? "Update pantry" : doneLabel} busy={saving} disabled={!preview || loading} onPress={() => void save()} />}
         </View>
       </SafeAreaView>
     </KeyboardAvoidingView>

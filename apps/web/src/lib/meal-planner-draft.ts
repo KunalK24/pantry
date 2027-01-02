@@ -1,12 +1,26 @@
+import type { SimpleMealText } from "@pantry/shared/simple-meal";
+
 import type { MealSlot } from "@/lib/meal-slots";
 
-export type PlannerDraftMeal = {
+type DraftPlace = {
+  /** Also the saved ID of a meal without a recipe. */
   key: string;
-  recipeId: string;
   dayOffset: number;
   mealSlot: MealSlot | null;
-  plannedServings: number | null;
 };
+
+export type PlannerDraftRecipe = DraftPlace & { recipeId: string; plannedServings: number | null; simple?: undefined };
+export type PlannerDraftMeal = PlannerDraftRecipe | (DraftPlace & { recipeId: null; plannedServings: null; simple: SimpleMealText });
+
+/** The same food in the same slot of the same day. */
+export function isPlannedAlready(meals: PlannerDraftMeal[], source: PlannerDraftMeal, dayOffset: number): boolean {
+  return meals.some((meal) =>
+    meal.dayOffset === dayOffset &&
+    meal.mealSlot === source.mealSlot &&
+    meal.recipeId === source.recipeId &&
+    meal.simple?.name.toLowerCase() === source.simple?.name.toLowerCase(),
+  );
+}
 
 export function duplicateMealAcrossDays(
   meals: PlannerDraftMeal[],
@@ -22,13 +36,7 @@ export function duplicateMealAcrossDays(
 
   const selectedDays = [...new Set(dayOffsets)].filter((dayOffset) =>
     Number.isInteger(dayOffset) && dayOffset >= 0 && dayOffset <= 6 &&
-    dayOffset !== source.dayOffset &&
-    !meals.some((meal) =>
-      meal.dayOffset === dayOffset &&
-      meal.recipeId === source.recipeId &&
-      meal.mealSlot === source.mealSlot,
-    ),
-  );
+    dayOffset !== source.dayOffset && !isPlannedAlready(meals, source, dayOffset));
   const availableSlots = Math.max(0, maxMeals - meals.length);
   const additions = selectedDays.slice(0, availableSlots).map((dayOffset) => ({
     ...source,

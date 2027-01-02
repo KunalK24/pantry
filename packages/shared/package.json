@@ -19,6 +19,7 @@
     "./recipe": "./src/recipe.ts",
     "./recipe-bank": "./src/recipe-bank.ts",
     "./shelf-life": "./src/shelf-life.ts",
+    "./simple-meal": "./src/simple-meal.ts",
     "./staples": "./src/staples.ts"
   }
 }

@@ -1,33 +1,52 @@
+import { newSimpleMealId } from "@pantry/shared/simple-meal";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { ApiError, deleteJson } from "@/api/client";
+import { ApiError, deleteJson, postJson } from "@/api/client";
 import { useAuth, type Session } from "@/auth/session";
-import CookMealSheet from "@/components/CookMealSheet";
-import { isUndoCookedMealResponse, localDateKey, type PlannedMealToCook } from "@/recipes/cooking";
+import CookMealSheet, { type MealToCook } from "@/components/CookMealSheet";
+import { isCookedMealResponse, isUndoCookedMealResponse, localDateKey, type PlannedMealToCook } from "@/recipes/cooking";
 import { colors } from "@/theme/colors";
 import { sansFont } from "@/theme/typography";
 
-/** "Mark as cooked", its review sheet, and Undo. */
-export default function CookedMealAction({ recipeId, recipeName, plannedMeal = null, initialCookedMealId = null, session, onPantryChange }: {
-  recipeId: string;
-  recipeName: string;
+/** "Mark as cooked", its review sheet, and Undo. A meal without a recipe is "done" instead, since it may not be cooked. */
+export default function CookedMealAction({ name, plannedMeal = null, initialCookedMealId = null, hasNothingToCheck = false, session, onPantryChange, ...meal }: MealToCook & {
+  name: string;
   plannedMeal?: PlannedMealToCook | null;
   initialCookedMealId?: string | null;
+  /** The meal lists no ingredients, so it is marked at once. */
+  hasNothingToCheck?: boolean;
   session: Session;
   onPantryChange: () => void;
 }) {
   const { clearSession } = useAuth();
+  const doneWord = meal.simpleMealId ? "done" : "cooked";
   // A change made here applies until the plan reloads with its own value.
   const [localChange, setLocalChange] = useState<{ from: string | null; to: string | null } | null>(null);
   const cookedMealId = localChange?.from === initialCookedMealId ? localChange.to : initialCookedMealId;
   const [cookDate, setCookDate] = useState<string | null>(null);
-  const [undoing, setUndoing] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function markDone() {
+    if (busy) return;
+    const id = newSimpleMealId();
+    setBusy(true);
+    try {
+      await postJson("/api/cooked-meals", { id, ...meal, servings: null, plannedMeal: null, items: [] }, isCookedMealResponse, session.token);
+      setLocalChange({ from: initialCookedMealId, to: id });
+      onPantryChange();
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) clearSession();
+      else Alert.alert("Could not mark as done", caught instanceof Error ? caught.message : "Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function undo() {
-    if (!cookedMealId || undoing) return;
-    setUndoing(true);
+    if (!cookedMealId || busy) return;
+    setBusy(true);
     try {
       const { unrestoredNames } = await deleteJson(`/api/cooked-meals/${cookedMealId}`, isUndoCookedMealResponse, session.token)
         .catch((caught: unknown) => {
@@ -44,7 +63,7 @@ export default function CookedMealAction({ recipeId, recipeName, plannedMeal = n
       if (caught instanceof ApiError && caught.status === 401) clearSession();
       else Alert.alert("Could not undo", caught instanceof Error ? caught.message : "Try again in a moment.");
     } finally {
-      setUndoing(false);
+      setBusy(false);
     }
   }
 
@@ -52,17 +71,17 @@ export default function CookedMealAction({ recipeId, recipeName, plannedMeal = n
     {cookedMealId ? <>
       <View accessibilityLiveRegion="polite" style={styles.cooked}>
         <SymbolView name={{ ios: "checkmark.circle.fill", android: "check_circle", web: "check_circle" }} size={15} tintColor={colors.primary} />
-        <Text style={styles.cookedText}>Cooked</Text>
+        <Text style={styles.cookedText}>{meal.simpleMealId ? "Done" : "Cooked"}</Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Undo cooking ${recipeName}`} disabled={undoing} hitSlop={5} onPress={() => void undo()} style={styles.undo}>
-        {undoing ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.undoText}>Undo</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel={meal.simpleMealId ? `Undo ${name}` : `Undo cooking ${name}`} disabled={busy} hitSlop={5} onPress={() => void undo()} style={styles.undo}>
+        {busy ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.undoText}>Undo</Text>}
       </Pressable>
-    </> : <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${recipeName} as cooked`} hitSlop={5}
-      onPress={() => setCookDate(localDateKey(new Date()))} style={({ pressed }) => [styles.cook, pressed && styles.pressed]}>
-      <SymbolView name={{ ios: "fork.knife", android: "restaurant", web: "restaurant" }} size={13} tintColor={colors.primary} weight="semibold" />
-      <Text style={styles.cookText}>Mark as cooked</Text>
+    </> : <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${name} as ${doneWord}`} disabled={busy} hitSlop={5}
+      onPress={() => { if (hasNothingToCheck) void markDone(); else setCookDate(localDateKey(new Date())); }} style={({ pressed }) => [styles.cook, pressed && styles.pressed]}>
+      <SymbolView name={meal.simpleMealId ? { ios: "checkmark", android: "check", web: "check" } : { ios: "fork.knife", android: "restaurant", web: "restaurant" }} size={13} tintColor={colors.primary} weight="semibold" />
+      <Text style={styles.cookText}>Mark as {doneWord}</Text>
     </Pressable>}
-    {cookDate ? <CookMealSheet recipeId={recipeId} recipeName={recipeName} today={cookDate} plannedMeal={plannedMeal} session={session}
+    {cookDate ? <CookMealSheet {...meal} name={name} today={cookDate} plannedMeal={plannedMeal} session={session}
       onClose={() => setCookDate(null)}
       onCooked={(id) => { setLocalChange({ from: initialCookedMealId, to: id }); setCookDate(null); onPantryChange(); }} /> : null}
   </View>;

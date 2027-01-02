@@ -216,6 +216,8 @@ const keywords: [FoodArtName, string[]][] = [
 
 // Dishes, for recipe covers only: these say what a meal is made of, not what a packet on a shelf looks like.
 const dishes: [FoodArtName, string[]][] = [
+  ["tub", ["left[ -]?over"]],
+  ["bag", ["take[ -]?(?:out|away)", "delivery"]],
   ["bowl", ["soup", "stew", "curr(?:y|ies)", "chill?i", "bowl", "porridge", "stir[ -]fry", "chowder", "ramen", "pho"]],
   ["eggs", ["omelett?e", "frittata", "quiche", "shakshuka", "crepe"]],
   ["cheese", ["quesadilla", "fondue"]],
@@ -251,10 +253,11 @@ export function recipeArt(name: string): FoodArtName[] {
   const found: { art: FoodArtName; index: number }[] = [];
   // Blanking out each match stops one phrase counting twice: "peanut butter" is a jar, not also nuts and butter.
   let rest = name;
-  for (const [art, pattern] of [...foodPatterns, ...dishPatterns]) {
+  for (const entry of [...foodPatterns, ...dishPatterns]) {
+    const [art, pattern] = entry;
     const index = rest.search(pattern);
     // How a food is packed says nothing about a meal, so "cake" and "soup" are left for the dishes to read.
-    if (index < 0 || art === unknownFoodArt || art === "can") { continue; }
+    if (index < 0 || ((art === unknownFoodArt || art === "can") && foodPatterns.includes(entry))) { continue; }
     rest = rest.replace(pattern, (match) => " ".repeat(match.length));
     if (!found.some((entry) => entry.art === art)) { found.push({ art, index }); }
   }

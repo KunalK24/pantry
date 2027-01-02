@@ -280,17 +280,16 @@ export default function RecipeForm(props: RecipeFormProps) {
       name, description, instructions, mealType, timeMinutes, servings, ingredients,
       sourceUrl: mode === "create" ? props.initialValues?.sourceUrl : null,
     });
-    const { name: trimmedName, instructions: trimmedInstructions, ingredients: normalizedIngredients } = recipe;
+    const { name: trimmedName, ingredients: normalizedIngredients } = recipe;
     const { timeMinutes: parsedTimeMinutes, servings: parsedServings } = recipe;
 
     if (
       !trimmedName ||
-      trimmedInstructions.some((step) => !step) ||
       normalizedIngredients.some((ingredient) => !ingredient.name)
     ) {
       setStatus({
         type: "error",
-        message: "Add a recipe name, and fill in every ingredient name and step.",
+        message: "Add a recipe name, and fill in every ingredient name.",
       });
       return;
     }
@@ -313,7 +312,7 @@ export default function RecipeForm(props: RecipeFormProps) {
       return;
     }
 
-    if (trimmedInstructions.length > MAX_INSTRUCTIONS) {
+    if (recipe.instructions.length > MAX_INSTRUCTIONS) {
       setStatus({ type: "error", message: "A recipe can have at most 100 steps." });
       return;
     }
@@ -331,7 +330,7 @@ export default function RecipeForm(props: RecipeFormProps) {
     if (
       trimmedName.length > 200 ||
       (recipe.description?.length ?? 0) > 2000 ||
-      trimmedInstructions.reduce((total, step) => total + step.length, 0) > 20000 ||
+      recipe.instructions.reduce((total, step) => total + step.length, 0) > 20000 ||
       normalizedIngredients.some(
         (ingredient) =>
           ingredient.name.length > 200 ||
@@ -661,7 +660,7 @@ export default function RecipeForm(props: RecipeFormProps) {
         </section>
 
         <section aria-labelledby="recipe-steps-title" className="pantry-card">
-          <h3 className="pantry-card-title" id="recipe-steps-title">Steps</h3>
+          <h3 className="pantry-card-title" id="recipe-steps-title">Steps <span className="font-normal">(optional)</span></h3>
           <ol className="mt-4 space-y-4">
             {instructions.map((step, index) => (
               <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3" key={step.id}>
@@ -674,7 +673,6 @@ export default function RecipeForm(props: RecipeFormProps) {
                   name={`instructions.${index}`}
                   onChange={(event) => updateInstruction(step.id, event.target.value)}
                   placeholder="Describe this step"
-                  required
                   rows={3}
                   value={step.text}
                 />
