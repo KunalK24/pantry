@@ -1,6 +1,6 @@
 import { scrapeRecipe, type RecipeObject } from "recipe-scrapers";
 
-import { type RecipeInput, recipeInputSchema } from "@/schemas/recipe";
+import { importedRecipeSchema, type RecipeInput } from "@/schemas/recipe";
 
 const MAX_HTML_BYTES = 1024 * 1024;
 const PARSER_TIMEOUT_MS = 8_000;
@@ -71,7 +71,7 @@ export function mapScrapedRecipe(scraped: RecipeObject): RecipeInput {
   const mealType = scraped.category
     .map((category) => category.trim().toLowerCase())
     .find((category) => ["breakfast", "lunch", "dinner", "snack", "dessert"].includes(category));
-  const result = recipeInputSchema.safeParse({
+  const result = importedRecipeSchema.safeParse({
     name: scraped.title,
     description: scraped.description === MISSING_DESCRIPTION ? undefined : scraped.description,
     instructions,

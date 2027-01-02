@@ -48,7 +48,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
     originalName: item.name, brand: item.brand ?? null, modifiers: item.modifiers ?? [],
     packageQuantity: item.packageQuantity ?? null, packageUnit: item.packageUnit ?? null,
   })) ?? [emptyIngredient(0)]);
-  const [steps, setSteps] = useState<StepDraft[]>(initialEditorDraft?.steps ?? source?.instructions.map((text, id) => ({ id, text })) ?? [{ id: 0, text: "" }]);
+  const [steps, setSteps] = useState<StepDraft[]>(initialEditorDraft?.steps ?? (source?.instructions.length ? source.instructions.map((text, id) => ({ id, text })) : [{ id: 0, text: "" }]));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
@@ -69,7 +69,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
     if (savingRef.current || coverBusy || coverSelected) return;
     const recipeName = name.trim();
     const recipeDescription = description.trim();
-    const instructions = steps.map((step) => step.text.trim());
+    const instructions = steps.map((step) => step.text.trim()).filter(Boolean);
     const parsedIngredients = ingredients.map((item) => ({
       name: item.name.trim(), quantity: item.quantity.trim(), unit: item.unit.trim(),
       ...(source && item.originalName === item.name.trim() ? {
@@ -96,9 +96,8 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
       !item.name || item.name.length > 200 || item.quantity.length > 100 || item.unit.length > 100)) {
       setError("Add 1–100 ingredients, each with a name."); return;
     }
-    if (instructions.length < 1 || instructions.length > 100 || instructions.some((step) => !step) ||
-      instructions.some((step) => step.length > 20000) || instructions.join("").length > 20000) {
-      setError("Add 1–100 instruction lines (up to 20,000 characters total)."); return;
+    if (instructions.length > 100 || instructions.some((step) => step.length > 20000) || instructions.join("").length > 20000) {
+      setError("Keep it to 100 steps and 20,000 characters in total."); return;
     }
 
     savingRef.current = true;
@@ -224,7 +223,7 @@ export default function CreateRecipeScreen({ session, initialRecipe, importDraft
             onPress={() => setIngredients((current) => [...current, emptyIngredient(nextId.current++)])} />
         </FormSection>
 
-        <FormSection title="Steps">
+        <FormSection title="Steps (optional)">
           {steps.map((step, index) => (
             <View key={step.id} style={styles.stepRow}>
               <View style={styles.stepNumber}><Text style={styles.stepNumberText}>{index + 1}</Text></View>

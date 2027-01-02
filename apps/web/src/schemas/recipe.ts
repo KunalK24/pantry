@@ -12,7 +12,8 @@ export const recipeInputSchema = z
       .max(2000)
       .transform((value) => value || undefined)
       .optional(),
-    instructions: z.array(z.string().trim().min(1).max(20000)).min(1).max(100)
+    /** Empty for something that needs no steps, such as a yogurt bowl. */
+    instructions: z.array(z.string().trim().min(1).max(20000)).max(100)
       .refine((steps) => steps.reduce((length, step) => length + step.length, 0) <= 20000, {
         message: "Instructions must be 20000 characters or fewer in total",
       }),
@@ -50,6 +51,12 @@ export const recipeInputSchema = z
       }
     });
   });
+
+/** A recipe read from a page, photo or text. One without steps was probably not read in full. */
+export const importedRecipeSchema = recipeInputSchema.refine(({ instructions }) => instructions.length > 0, {
+  message: "An imported recipe must have steps",
+  path: ["instructions"],
+});
 
 const typedRecipeInputRequestSchema = z.discriminatedUnion("type", [
   z.object({
