@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 describe("pantry import UI", () => {
   it("offers suggested names and units, quantity shortcuts, and consecutive entry", () => {
     const markup = renderToStaticMarkup(<PantryItemForm />);
-    expect(markup).toContain('list="pantry-name-suggestions"');
+    expect(markup).toContain('role="combobox"');
     expect(markup).toContain('<option value="__custom__">Custom…</option>');
     expect(markup).toContain('aria-label="Increase quantity by one"');
     expect(markup).toContain("Save &amp; add another");

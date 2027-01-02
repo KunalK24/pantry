@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import ExpirationDateField from "@/components/ExpirationDateField";
+import IngredientSuggestions from "@/components/IngredientSuggestions";
 import { Field, FormSection, Stepper, formStyles, placeholderColor, FoodTile, FormInput } from "@/components/ui/form";
 import OptionPicker from "@/components/ui/OptionPicker";
 import { commonPantryLocations, commonPantryUnits, pantryPackageUnits } from "@/pantry/item";
@@ -25,14 +26,18 @@ export type PantryFieldValues = {
 export type PantryFieldChange = <K extends keyof PantryFieldValues>(field: K, value: PantryFieldValues[K]) => void;
 
 /** The fields shared by the add and edit pantry item sheets. Less common details start folded away. */
-export default function PantryItemFields({ values, onChange, disabled, isExpiryEstimate = false }: {
+export default function PantryItemFields({ values, onChange, disabled, isExpiryEstimate = false, pantryNames }: {
   values: PantryFieldValues;
+  /** What is in the pantry now. Given when adding, to offer foods for the name. */
+  pantryNames?: readonly string[];
   isExpiryEstimate?: boolean;
   onChange: PantryFieldChange;
   disabled: boolean;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(() =>
     Boolean(values.brand || values.modifiers || values.packageQuantity || values.packageUnit));
+
+  const [isNaming, setIsNaming] = useState(false);
 
   function step(change: number) {
     const amount = values.quantity.trim() ? Number(values.quantity) : 0;
@@ -44,9 +49,11 @@ export default function PantryItemFields({ values, onChange, disabled, isExpiryE
       <View style={styles.nameRow}>
         <FoodTile name={values.name} tone="pantry" />
         <TextInput accessibilityLabel="Item name" autoCapitalize="words" autoCorrect={false} editable={!disabled} maxLength={200}
-          onChangeText={(value) => onChange("name", value)} placeholder="Item name, e.g. Milk" placeholderTextColor={placeholderColor}
+          onBlur={() => setIsNaming(false)} onChangeText={(value) => { onChange("name", value); setIsNaming(true); }} placeholder="Item name, e.g. Milk" placeholderTextColor={placeholderColor}
           style={styles.name} value={values.name} />
       </View>
+      {pantryNames && isNaming && !disabled ? <IngredientSuggestions typed={values.name} pantryNames={pantryNames}
+        onPick={(name) => { onChange("name", name); setIsNaming(false); }} /> : null}
       <View style={formStyles.divider} />
       <View style={formStyles.row}>
         <Field label="Quantity" style={formStyles.grow}>

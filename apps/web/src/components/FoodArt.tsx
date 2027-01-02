@@ -73,6 +73,136 @@ function floret(main: string, dark: string, stem: string) {
   };
 }
 
+function spiceJar(main: string, dark: string) {
+  return {
+    width: 68,
+    height: 108,
+    art: <>
+      <rect fill={COLORS.glass} height="82" rx="10" width="60" x="4" y="26" />
+      <path d="M4 52h60v46q0 10-10 10H14q-10 0-10-10z" fill={main} />
+      <path d="M50 52h14v46q0 10-10 10H40q10 0 10-10z" fill={dark} />
+      <rect fill={COLORS.cream} height="26" rx="3" width="60" x="4" y="66" />
+      <path d="M18 79h30" fill="none" stroke={COLORS.ink} strokeLinecap="round" strokeWidth="5" />
+      <rect fill={COLORS.ink} height="24" rx="5" width="52" x="8" y="4" />
+      <path d="M22 12h2M33 12h2M44 12h2" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="4" />
+    </>,
+  };
+}
+
+function bellPepper(main: string, dark: string) {
+  return {
+    width: 112,
+    height: 124,
+    art: <>
+      <path d="M54 34Q28 18 12 36q-14 20-4 52 8 34 28 36 12 2 20-6 8 8 20 6 20-2 28-36 10-32-4-52Q84 18 54 34z" fill={main} />
+      <path d="M100 36q14 20 4 52-8 34-28 36-12 2-20-6 22-20 20-84 14-6 24 2z" fill={dark} />
+      <path d="M56 36q-12 40 0 80" fill="none" stroke={dark} strokeLinecap="round" strokeWidth="4" />
+      <path d="M30 34q10-12 22-10-2-14 8-24l12 6q-8 8-6 18 12-2 20 10-28 10-56 0z" fill={COLORS.leafDark} />
+      <ellipse cx="22" cy="62" fill="#fff" opacity=".5" rx="5" ry="13" transform="rotate(8 22 62)" />
+    </>,
+  };
+}
+
+function bulbOnion(main: string, dark: string, line: string) {
+  return {
+    width: 100,
+    height: 104,
+    art: <>
+      <path d="M46 0h9q0 18 9 25 34 12 34 40 0 39-48 39T2 65q0-28 34-40 10-7 10-25z" fill={main} />
+      <path d="M55 0q0 18 9 25 34 12 34 40 0 39-48 39 26-10 26-40 0-26-22-40-5-10-4-24z" fill={dark} />
+      <path d="M46 28Q14 54 32 98M52 28q20 32 4 70" fill="none" stroke={line} strokeLinecap="round" strokeWidth="3" />
+    </>,
+  };
+}
+
+/** A glass shaker of salt or pepper. */
+function shaker(main: string, dark: string, lid: string, holes: string) {
+  return {
+    width: 62,
+    height: 104,
+    art: <>
+      <path d="M10 28h42l8 68q0 8-8 8H10q-8 0-8-8z" fill={COLORS.glass} />
+      <path d="M7 54h48l5 42q0 8-8 8H10q-8 0-8-8z" fill={main} />
+      <path d="M44 54h11l5 42q0 8-8 8H40q8 0 8-8z" fill={dark} />
+      <path d="M8 30V18Q10 0 31 0t23 18v12z" fill={lid} />
+      <path d="M22 12h1M31 9h1M40 12h1" fill="none" stroke={holes} strokeLinecap="round" strokeWidth="5" />
+    </>,
+  };
+}
+
+/** A glass jar with a screw lid. `inside` is drawn over the food: a label, or pieces of it. */
+function glassJar(main: string, dark: string, lid: string, inside: ReactNode) {
+  return {
+    width: 96,
+    height: 128,
+    art: <>
+      <path d="M14 20h68q10 8 10 20v74q0 14-14 14H18q-14 0-14-14V40q0-12 10-20z" fill={COLORS.glass} />
+      <path d="M4 42h88v72q0 14-14 14H18q-14 0-14-14z" fill={main} />
+      <path d="M78 42h14v72q0 14-14 14H64q14 0 14-14z" fill={dark} />
+      {inside}
+      <rect fill={lid} height="22" rx="6" width="76" x="10" y="2" />
+      <path d="M26 8v10M42 8v10M58 8v10M72 8v10" fill="none" opacity=".35" stroke="#fff" strokeLinecap="round" strokeWidth="4" />
+    </>,
+  };
+}
+
+/** A box seen slightly from the side. `picture` is centred on its front at 41, 76. */
+function groceryBox(main: string, dark: string, top: string, picture: ReactNode) {
+  return {
+    width: 104,
+    height: 132,
+    art: <>
+      <path d="M4 16L20 2h80L82 16z" fill={top} />
+      <path d="M4 16h78v116H4z" fill={main} />
+      <path d="M82 16l18-14v114l-18 16z" fill={dark} />
+      <path d="M14 30h58" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="7" />
+      <circle cx="43" cy="80" fill={COLORS.cream} r="29" />
+      {picture}
+    </>,
+  };
+}
+
+/** A round tin with a lid. `picture` is centred on its label at 48, 74. */
+function bakingTin(main: string, dark: string, lid: string, picture: ReactNode) {
+  return {
+    width: 96,
+    height: 126,
+    art: <>
+      <path d="M4 18v96q0 12 44 12t44-12V18z" fill={main} />
+      <path d="M72 24v100q20-3 20-10V18z" fill={dark} />
+      <path d="M4 46q44 11 88 0v54q-44 11-88 0z" fill={COLORS.cream} />
+      <path d="M2 14v10q0 11 46 11t46-11V14z" fill={lid} />
+      <ellipse cx="48" cy="14" fill="#d8ded5" rx="46" ry="12" />
+      <ellipse cx="48" cy="14" fill={lid} rx="36" ry="7" />
+      {picture}
+    </>,
+  };
+}
+
+/** A paper bag of sugar with two cubes beside it. */
+function sugarBag(main: string, dark: string, sugar: string, sugarDark: string) {
+  return {
+    width: 148,
+    height: 140,
+    art: <>
+      <path d="M8 18h88l4 114q0 8-8 8H12q-8 0-8-8z" fill={COLORS.cream} />
+      <path d="M78 18h18l4 114q0 8-8 8H76q8 0 8-8z" fill="#e3d5bb" />
+      <path d="M8 2h88v20H8z" fill={main} />
+      <path d="M78 2h18v20H78z" fill={dark} />
+      <path d="M6 54h92l2 50H4z" fill={main} />
+      <path d="M81 54h17l2 50H83z" fill={dark} />
+      <path d="M28 70q16-10 16 2t16 2M32 90h28" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="7" />
+      {[[92, 108], [116, 108], [104, 76]].map(([x, y]) => (
+        <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+          <path d="M0 8h24v24H0z" fill={sugar} />
+          <path d="M0 8l7-8h24l-7 8z" fill="#fff" opacity=".9" />
+          <path d="M24 8l7-8v24l-7 8z" fill={sugarDark} />
+        </g>
+      ))}
+    </>,
+  };
+}
+
 /** A clear drinks bottle with a coloured drink, label and cap. */
 function drinkBottle(drink: string, drinkDark: string, label: string, cap: string) {
   return {
@@ -132,16 +262,22 @@ export const drawings = {
     </>,
   },
   oil: {
-    width: 82,
+    width: 88,
     height: 236,
     art: <>
-      <path d="M28 30h26v46q24 14 24 42v104q0 14-14 14H18q-14 0-14-14V118q0-28 24-42z" fill={COLORS.leafDark} />
-      <path d="M10 142h62v78q0 10-9 10H19q-9 0-9-10z" fill="#c9b93f" />
-      <rect fill={COLORS.cream} height="58" width="74" x="4" y="138" />
-      <ellipse cx="34" cy="168" fill={COLORS.leaf} rx="9" ry="14" transform="rotate(25 34 168)" />
-      <ellipse cx="51" cy="166" fill={COLORS.leafDark} rx="9" ry="14" transform="rotate(-25 51 166)" />
-      <rect fill={COLORS.mustard} height="32" rx="5" width="34" x="24" y="0" />
-      <rect fill="#fff" height="44" opacity=".35" rx="4" width="7" x="14" y="88" />
+      {/* A steel pouring nozzle in a stopper. */}
+      <path d="M44 46V30Q44 16 60 9" fill="none" stroke="#a9b4a9" strokeLinecap="square" strokeWidth="10" />
+      <path d="M41 44V30Q41 17 54 9" fill="none" stroke="#dfe5df" strokeLinecap="round" strokeWidth="3" />
+      <path d="M32 42h24l-2 18H34z" fill={COLORS.ink} />
+      <path d="M30 56h28v36q26 12 26 40v90q0 14-14 14H18q-14 0-14-14v-90q0-28 26-40z" fill={COLORS.glass} />
+      <path d="M30 80h28v12q26 12 26 40v90q0 14-14 14H18q-14 0-14-14v-90q0-28 26-40z" fill="#f0c23e" />
+      <path d="M58 92q26 12 26 40v90q0 14-14 14H56q14 0 14-14v-90q0-26-12-40z" fill="#d9a324" />
+      <rect fill={COLORS.leafDark} height="10" rx="4" width="34" x="27" y="54" />
+      <rect fill={COLORS.cream} height="58" width="80" x="4" y="146" />
+      <path d="M26 190Q40 180 60 160" fill="none" stroke={COLORS.leafDark} strokeLinecap="round" strokeWidth="4" />
+      <ellipse cx="36" cy="170" fill={COLORS.leaf} rx="7" ry="13" transform="rotate(10 36 170)" />
+      <ellipse cx="54" cy="182" fill={COLORS.leafDark} rx="8" ry="12" transform="rotate(-30 54 182)" />
+      <path d="M17 120q-4 6-4 14" fill="none" opacity=".7" stroke="#fff" strokeLinecap="round" strokeWidth="6" />
     </>,
   },
   lemons: {
@@ -251,15 +387,8 @@ export const drawings = {
       <rect fill={COLORS.ink} height="6" width="50" x="30" y="12" />
     </>,
   },
-  onion: {
-    width: 100,
-    height: 104,
-    art: <>
-      <path d="M46 0h9q0 18 9 25 34 12 34 40 0 39-48 39T2 65q0-28 34-40 10-7 10-25z" fill={COLORS.plum} />
-      <path d="M55 0q0 18 9 25 34 12 34 40 0 39-48 39 26-10 26-40 0-26-22-40-5-10-4-24z" fill="#5c223b" />
-      <path d="M46 28Q14 54 32 98M52 28q20 32 4 70" fill="none" stroke="#b56a88" strokeLinecap="round" strokeWidth="3" />
-    </>,
-  },
+  onion: bulbOnion(COLORS.plum, "#5c223b", "#b56a88"),
+  yellowOnion: bulbOnion("#dba04d", "#bd7f31", "#a3672a"),
   cheese: {
     width: 156,
     height: 96,
@@ -381,17 +510,9 @@ export const drawings = {
       <path d="M86 84q2-30 29-30t29 30q-28 8-58 0z" fill="#c98a66" />
     </>,
   },
-  pepper: {
-    width: 112,
-    height: 124,
-    art: <>
-      <path d="M54 34Q28 18 12 36q-14 20-4 52 8 34 28 36 12 2 20-6 8 8 20 6 20-2 28-36 10-32-4-52Q84 18 54 34z" fill={COLORS.mustard} />
-      <path d="M100 36q14 20 4 52-8 34-28 36-12 2-20-6 22-20 20-84 14-6 24 2z" fill={COLORS.mustardDark} />
-      <path d="M56 36q-12 40 0 80" fill="none" stroke={COLORS.mustardDark} strokeLinecap="round" strokeWidth="4" />
-      <path d="M30 34q10-12 22-10-2-14 8-24l12 6q-8 8-6 18 12-2 20 10-28 10-56 0z" fill={COLORS.leafDark} />
-      <ellipse cx="22" cy="62" fill="#fff" opacity=".5" rx="5" ry="13" transform="rotate(8 22 62)" />
-    </>,
-  },
+  pepper: bellPepper(COLORS.mustard, COLORS.mustardDark),
+  redPepper: bellPepper(COLORS.tomato, COLORS.tomatoDark),
+  greenPepper: bellPepper(COLORS.leaf, COLORS.leafDark),
   pot: {
     width: 208,
     height: 148,
@@ -430,19 +551,11 @@ export const drawings = {
       ))}
     </>,
   },
-  spice: {
-    width: 68,
-    height: 108,
-    art: <>
-      <rect fill={COLORS.glass} height="82" rx="10" width="60" x="4" y="26" />
-      <path d="M4 52h60v46q0 10-10 10H14q-10 0-10-10z" fill="#c4552d" />
-      <path d="M50 52h14v46q0 10-10 10H40q10 0 10-10z" fill="#9e3f1f" />
-      <rect fill={COLORS.cream} height="26" rx="3" width="60" x="4" y="66" />
-      <path d="M18 79h30" fill="none" stroke={COLORS.ink} strokeLinecap="round" strokeWidth="5" />
-      <rect fill={COLORS.ink} height="24" rx="5" width="52" x="8" y="4" />
-      <path d="M22 12h2M33 12h2M44 12h2" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="4" />
-    </>,
-  },
+  spice: spiceJar("#c4552d", "#9e3f1f"),
+  goldSpice: spiceJar("#e3a32c", "#c07f17"),
+  brownSpice: spiceJar("#8f5a38", "#6e4227"),
+  paleSpice: spiceJar("#e6d3a6", "#cdb67f"),
+  driedHerbs: spiceJar("#7d9a55", "#5f7a3d"),
   bag: {
     width: 108,
     height: 134,
@@ -501,17 +614,7 @@ export const drawings = {
       <path d="M46 62q-9-10 0-22 9 12 0 22z" fill={COLORS.mustard} />
     </>,
   },
-  salt: {
-    width: 62,
-    height: 104,
-    art: <>
-      <path d="M10 28h42l8 68q0 8-8 8H10q-8 0-8-8z" fill={COLORS.glass} />
-      <path d="M7 54h48l5 42q0 8-8 8H10q-8 0-8-8z" fill="#fff" />
-      <path d="M44 54h11l5 42q0 8-8 8H40q8 0 8-8z" fill="#dfe5df" />
-      <path d="M8 30V18Q10 0 31 0t23 18v12z" fill="#a9b4a9" />
-      <path d="M22 12h1M31 9h1M40 12h1" fill="none" stroke={COLORS.ink} strokeLinecap="round" strokeWidth="5" />
-    </>,
-  },
+  salt: shaker("#fff", "#dfe5df", "#a9b4a9", COLORS.ink),
   coffee: {
     width: 92,
     height: 130,
@@ -580,14 +683,23 @@ export const drawings = {
     </>,
   },
   cucumber: {
-    width: 176,
-    height: 70,
+    width: 158,
+    height: 88,
     art: <>
-      <path d="M22 32Q90 4 156 26" fill="none" stroke={COLORS.leafDark} strokeLinecap="round" strokeWidth="38" />
-      <path d="M36 24Q92 4 146 18" fill="none" stroke={COLORS.leaf} strokeLinecap="round" strokeWidth="6" />
-      <circle cx="54" cy="44" fill={COLORS.leafDark} r="26" />
-      <circle cx="54" cy="44" fill="#dcebc4" r="21" />
-      <path d="M54 32v4M54 52v4M42 44h4M62 44h4M46 36l2 2M60 50l2 2M62 36l-2 2M46 52l2-2" fill="none" stroke="#9cc07f" strokeLinecap="round" strokeWidth="4" />
+      {/* A short cut piece behind two slices. */}
+      <path d="M44 6h74q22 0 22 30t-22 30H44z" fill={COLORS.leafDark} />
+      <path d="M60 15h54M62 28h66M62 42h60" fill="none" stroke={COLORS.leaf} strokeDasharray="20 9" strokeLinecap="round" strokeWidth="5" />
+      <ellipse cx="44" cy="36" fill={COLORS.leafDark} rx="22" ry="30" />
+      <ellipse cx="44" cy="36" fill="#dcebc4" rx="17" ry="25" />
+      <path d="M44 22v5M44 45v5M35 36h3M50 36h3" fill="none" stroke="#9cc07f" strokeLinecap="round" strokeWidth="4" />
+      {[[84, 56], [126, 60]].map(([x, y], index) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${index ? 0.9 : 1})`}>
+          <circle fill={COLORS.leafDark} r="31" />
+          <circle fill="#dcebc4" r="26" />
+          <circle fill="#c8e0a8" r="15" />
+          {[0, 60, 120, 180, 240, 300].map((angle) => <ellipse cy="-10" fill="#fffdf0" key={angle} rx="2.5" ry="5" transform={`rotate(${angle})`} />)}
+        </g>
+      ))}
     </>,
   },
   broccoli: floret(COLORS.leaf, COLORS.leafDark, "#a9cf8f"),
@@ -737,17 +849,23 @@ export const drawings = {
     </>,
   },
   nuts: {
-    width: 144,
-    height: 98,
+    width: 164,
+    height: 104,
     art: <>
-      {[[34, 38, -30], [60, 26, 15], [88, 28, -20], [114, 38, 30], [74, 44, 80], [48, 46, 50], [100, 48, -50]].map(([x, y, angle], index) => (
-        <g key={x} transform={`translate(${x} ${y}) rotate(${angle})`}>
-          <path d="M0-20q18 12 14 28-4 12-14 12T-14 8Q-18-8 0-20z" fill={index % 2 ? "#d99a52" : "#a9643a"} />
-          <path d="M0-10V12M-6-2v10M6-2v10" fill="none" stroke={index % 2 ? "#a9643a" : "#d99a52"} strokeLinecap="round" strokeWidth="2.5" />
-        </g>
-      ))}
-      <path d="M2 48h140q-2 36-36 50H38Q4 84 2 48z" fill={COLORS.clay} />
-      <path d="M142 48q-2 36-36 50H82q32-16 34-50z" fill={COLORS.clayDark} />
+      {/* A peanut in its shell, an almond and a hazelnut. */}
+      <g transform="translate(48 55) rotate(14)">
+        <path d="M0-52q26 0 26 27 0 13-7 21 11 9 11 25 0 29-30 29t-30-29q0-16 11-25-7-8-7-21 0-27 26-27z" fill="#e3b573" />
+        <path d="M8-51q18 4 18 26 0 13-7 21 11 9 11 25 0 29-30 29-6 0-11-2 28-4 27-28 0-14-9-24 9-10 9-22 0-15-8-25z" fill="#c48d4b" />
+        <path d="M-13-34v9M0-38v9M-10-15v6M3-17v8M-17 14v10M-4 8v11M-11 34v8M4 30v9" fill="none" stroke="#a9713a" strokeLinecap="round" strokeWidth="4" />
+      </g>
+      <g transform="translate(99 50) rotate(10)">
+        <path d="M0-44q32 26 27 62Q20 46 0 46T-27 18Q-32-18 0-44z" fill="#b5683a" />
+        <path d="M0-44q32 26 27 62Q20 46 0 46 22 10 0-44z" fill="#8f4f2a" />
+        <path d="M-11-10q-6 16-2 34M1-22q4 28 1 52" fill="none" stroke="#dd9f6c" strokeLinecap="round" strokeWidth="4" />
+      </g>
+      <circle cx="138" cy="79" fill="#8a4c28" r="25" />
+      <path d="M113 78q-1-24 25-29 26 5 25 29-25-16-50 0z" fill="#e0b070" />
+      <path d="M122 88q3 7 9 9" fill="none" stroke="#c98a5c" strokeLinecap="round" strokeWidth="5" />
     </>,
   },
   chocolate: {
@@ -1165,6 +1283,571 @@ export const drawings = {
       <path d="M46 68q42 0 42 56 0 58-42 58T4 124q0-56 42-56z" fill={COLORS.mustard} />
       <path d="M62 71q26 10 26 53 0 58-42 58 26-14 26-58 0-36-10-53z" fill={COLORS.mustardDark} />
       <path d="M8 104l58 70M18 82l64 76M42 70l44 52M84 104l-58 70M74 82l-64 76M50 70L6 122" fill="none" stroke="#a9643a" strokeLinecap="round" strokeWidth="3" />
+    </>,
+  },
+  pepperShaker: shaker("#3b3430", "#26211f", "#a9b4a9", COLORS.ink),
+  cinnamonSticks: {
+    width: 164,
+    height: 86,
+    art: <>
+      {[[14, 0], [4, 29], [12, 58]].map(([x, y]) => (
+        <g key={y} transform={`translate(${x} ${y})`}>
+          <rect fill="#b06a3c" height="28" rx="14" width="146" />
+          <path d="M14 28q-10 0-13-9h142q-3 9-12 9z" fill="#8a4c28" />
+          <circle cx="132" cy="14" fill="#d99a66" r="14" />
+          <path d="M132 14q5-5 6 1-2 8-9 5-6-5-1-11 6-5 11-1" fill="none" stroke="#8a4c28" strokeLinecap="round" strokeWidth="3.5" />
+        </g>
+      ))}
+      <path d="M62 0h14v86H62z" fill={COLORS.cream} />
+      <path d="M70 0h6v86h-6z" fill="#ead3bd" />
+    </>,
+  },
+  seeds: {
+    width: 138,
+    height: 96,
+    art: <>
+      <path d="M14 46Q34 6 69 6t55 40z" fill="#c99a5b" />
+      {[[40, 34, 30], [58, 20, -20], [78, 18, 35], [96, 34, -30], [66, 36, 10], [84, 38, 60], [50, 42, -50], [108, 42, 20], [30, 44, -20]].map(([x, y, angle], index) => (
+        <ellipse cx={x} cy={y} fill={index % 2 ? "#7a4b28" : "#f6e3bd"} key={x} rx="4" ry="7" transform={`rotate(${angle} ${x} ${y})`} />
+      ))}
+      <path d="M4 44h130q-2 52-52 52H56Q6 96 4 44z" fill="#4c8f8a" />
+      <path d="M110 44h24q-2 52-52 52H64q44-8 46-52z" fill="#37726e" />
+      <path d="M22 58q4 18 18 26" fill="none" opacity=".5" stroke="#fff" strokeLinecap="round" strokeWidth="5" />
+    </>,
+  },
+  greenOnions: {
+    width: 112,
+    height: 186,
+    art: <>
+      {[[30, 12, 6], [46, 38, 0], [62, 70, 0], [80, 100, 8]].map(([x, top, y], index) => (
+        <g key={x}>
+          <path d={`M${x} 120Q${x} 60 ${top} ${y + 6}`} fill="none" stroke={index % 2 ? COLORS.leaf : COLORS.leafDark} strokeLinecap="round" strokeWidth="13" />
+          <path d={`M${x} 112v50`} fill="none" stroke="#dcebc4" strokeLinecap="round" strokeWidth="13" />
+          <ellipse cx={x} cy="166" fill={COLORS.cream} rx="10" ry="12" />
+          <path d={`M${x - 4} 177l-2 7M${x} 178v7M${x + 4} 177l2 7`} fill="none" stroke="#d9c3a0" strokeLinecap="round" strokeWidth="2.5" />
+        </g>
+      ))}
+      <rect fill={COLORS.tomato} height="12" rx="6" width="72" x="19" y="116" />
+    </>,
+  },
+  celery: {
+    width: 116,
+    height: 186,
+    art: <>
+      {[[18, 34, 15], [58, 18, 18], [98, 34, 15]].map(([x, y, r]) => (
+        <g key={x}>
+          <circle cx={x - r * 0.7} cy={y + 8} fill={COLORS.leafDark} r={r * 0.75} />
+          <circle cx={x + r * 0.7} cy={y + 8} fill={COLORS.leafDark} r={r * 0.75} />
+          <circle cx={x} cy={y} fill={COLORS.leaf} r={r} />
+        </g>
+      ))}
+      <path d="M10 46h18q2 40 20 70v70H38q-16 0-18-22Q20 90 10 46z" fill="#9ccb7c" />
+      <path d="M106 46H88q-2 40-20 70v70h10q16 0 18-22 0-74 10-118z" fill="#7fb466" />
+      <path d="M48 36h20l10 150H38z" fill="#b5d99c" />
+      <path d="M53 56l-5 118M63 56l5 118M21 62q4 50 10 104M95 62q-4 50-10 104" fill="none" stroke="#6fa658" strokeLinecap="round" strokeWidth="3" />
+    </>,
+  },
+  asparagus: {
+    width: 112,
+    height: 178,
+    art: <>
+      {[[20, 24, 30, 0], [92, 24, 82, 0], [38, 10, 43, 1], [74, 10, 69, 1], [56, 2, 56, 0]].map(([top, y, bottom, light]) => (
+        <g key={top}>
+          <path d={`M${top} ${y + 26}L${bottom} 171`} fill="none" stroke={light ? "#8fc274" : COLORS.leaf} strokeLinecap="round" strokeWidth="14" />
+          <path d={`M${top} ${y}q14 18 9 36-9 10-18 0-5-18 9-36z`} fill={light ? COLORS.leaf : COLORS.leafDark} />
+          <path d={`M${top - 1} ${y + 54}l6 9M${top + (bottom - top) * 0.45 + 1} ${y + 78}l-6 9`} fill="none" stroke={COLORS.leafDark} strokeLinecap="round" strokeWidth="4" />
+        </g>
+      ))}
+      <rect fill={COLORS.tomato} height="13" rx="6" width="70" x="21" y="122" />
+    </>,
+  },
+  cabbage: {
+    width: 138,
+    height: 118,
+    art: <>
+      <path d="M22 30Q-8 62 10 96q22 26 60 22h8q38 4 52-22 16-34-14-66z" fill={COLORS.leafDark} />
+      <circle cx="69" cy="58" fill="#a9d48e" r="56" />
+      <path d="M69 2q56 6 56 58 0 40-34 52 20-60-22-110z" fill="#86ba78" />
+      <path d="M10 62q26 2 40 54-30-2-40-20-6-16 0-34z" fill={COLORS.leaf} />
+      <path d="M69 114Q66 70 62 20M67 82Q48 70 36 48M67 72q20-10 30-34M65 48Q54 40 50 28" fill="none" stroke="#dcefcb" strokeLinecap="round" strokeWidth="4.5" />
+    </>,
+  },
+  beets: {
+    width: 128,
+    height: 176,
+    art: <>
+      <path d="M62 94Q50 60 34 46M64 94V44M66 94q12-34 28-48" fill="none" stroke="#b03a5e" strokeLinecap="round" strokeWidth="8" />
+      {[[30, 34, -34, 0], [98, 34, 34, 0], [64, 32, 0, 1]].map(([x, y, angle, light]) => (
+        <g key={x} transform={`translate(${x} ${y}) rotate(${angle})`}>
+          <path d="M0-32q22 14 18 38-4 20-18 24-14-4-18-24-4-24 18-38z" fill={light ? COLORS.leaf : COLORS.leafDark} />
+          <path d="M0-16V28M0 2l8-8M0 2l-8-8M0 16l9-8M0 16l-9-8" fill="none" stroke="#c9566f" strokeLinecap="round" strokeWidth="3" />
+        </g>
+      ))}
+      <path d="M64 84q46-4 48 34 0 32-38 42-6 4-10 16-4-12-10-16-38-10-38-42 2-38 48-34z" fill="#8c2749" />
+      <path d="M84 87q28 6 28 31 0 32-38 42-6 4-10 16-2-6-4-9 42-26 24-80z" fill="#6b1b37" />
+      <path d="M30 108q-4 14 4 26" fill="none" stroke="#c4708c" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  radishes: {
+    width: 138,
+    height: 138,
+    art: <>
+      <path d="M46 72Q40 40 24 24M48 72Q52 36 50 14M92 76q-2-34 10-50M94 76q12-26 28-34" fill="none" stroke={COLORS.leaf} strokeLinecap="round" strokeWidth="7" />
+      {[[22, 24, -30, 0], [52, 20, 4, 1], [102, 26, 14, 0], [122, 44, 44, 1]].map(([x, y, angle, light]) => (
+        <path d="M0-20q16 8 12 24-4 14-12 18-8-4-12-18-4-16 12-24z" fill={light ? COLORS.leaf : COLORS.leafDark} key={x} transform={`translate(${x} ${y}) rotate(${angle})`} />
+      ))}
+      {[[44, 96], [98, 100]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <path d="M0-32q32 0 32 28 0 24-26 32-4 2-6 10-2-8-6-10-26-8-26-32 0-28 32-28z" fill="#d83a5e" />
+          <path d="M14-29q18 6 18 25 0 24-26 32 16-26 8-57z" fill="#b02748" />
+          <path d="M-20 18Q0 30 20 18 14 26 6 28 2 30 0 38-2 30-6 28-14 26-20 18z" fill={COLORS.cream} />
+          <path d="M-20-10q0 8 3 13" fill="none" opacity=".55" stroke="#fff" strokeLinecap="round" strokeWidth="5" />
+        </g>
+      ))}
+    </>,
+  },
+  zucchini: {
+    width: 180,
+    height: 92,
+    art: <>
+      {/* One whole, and one halved lengthwise to show the seeds. */}
+      <path d="M150 12h20v18h-20z" fill="#a9cf8f" />
+      <path d="M14 6Q84 0 152 8v26Q84 44 14 40 2 38 2 23T14 6z" fill="#39703f" />
+      <path d="M20 15q60-5 124 0M16 28q64 6 126-2" fill="none" stroke="#7fb466" strokeDasharray="20 10 8 10" strokeLinecap="round" strokeWidth="4" />
+      <path d="M158 58h20v18h-20z" fill="#a9cf8f" />
+      <path d="M22 48q70-6 138 4v30q-68 12-138 8-16-2-16-21t16-21z" fill="#39703f" />
+      <path d="M24 54q68-5 130 3v20q-62 9-130 6-12-2-12-14t12-15z" fill="#eef3cf" />
+      <path d="M34 62q52-4 106 1v8q-54 6-106 3-9-6 0-12z" fill="#d8e3a8" />
+      <path d="M42 68h6M62 66h6M82 69h6M102 66h6M122 68h6" fill="none" stroke="#a9b86e" strokeLinecap="round" strokeWidth="4" />
+    </>,
+  },
+  squash: {
+    width: 100,
+    height: 162,
+    art: <>
+      <path d="M50 20V6" fill="none" stroke="#8d6233" strokeLinecap="round" strokeWidth="12" />
+      <path d="M50 14q28 0 26 32-2 24 12 40 12 14 10 34-4 42-48 42T2 120q-2-20 10-34 14-16 12-40-2-32 26-32z" fill="#e9b566" />
+      <path d="M58 15q20 4 18 31-2 24 12 40 12 14 10 34-4 42-48 42-6 0-10-1 36-8 36-45 0-16-12-32-12-18-8-40 2-18 2-29z" fill="#cf9340" />
+      <path d="M36 36q-2 12-1 22M22 100q-8 12-6 24" fill="none" stroke="#f8dba6" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  pumpkin: {
+    width: 148,
+    height: 124,
+    art: <>
+      <path d="M74 32Q72 14 84 6" fill="none" stroke={COLORS.leafDark} strokeLinecap="round" strokeWidth="13" />
+      <ellipse cx="38" cy="76" fill="#d96f26" rx="36" ry="46" />
+      <ellipse cx="110" cy="76" fill="#c25d1c" rx="36" ry="46" />
+      <ellipse cx="54" cy="75" fill="#ee8a3c" rx="32" ry="49" />
+      <ellipse cx="94" cy="75" fill="#d96f26" rx="32" ry="49" />
+      <ellipse cx="74" cy="75" fill="#f39a4c" rx="23" ry="49" />
+      <path d="M17 62q-5 14-1 26" fill="none" stroke="#f6b77c" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  ginger: {
+    width: 164,
+    height: 96,
+    art: <>
+      <path d="M24 72L76 66l52 8M50 66L40 30M92 66l14-44M118 68l22-20" fill="none" stroke="#c79a5f" strokeLinecap="round" strokeLinejoin="round" strokeWidth="44" />
+      <path d="M24 68l52-6 50 6M50 60l-9-28M92 60l13-37M118 62l20-15" fill="none" stroke="#dfb97f" strokeLinecap="round" strokeLinejoin="round" strokeWidth="34" />
+      <path d="M30 42q9 4 20-2M96 42q9 8 21 5M62 54q-5 12 0 24M88 56q5 12-1 24" fill="none" stroke="#a87b43" strokeLinecap="round" strokeWidth="3.5" />
+      <ellipse cx="146" cy="74" fill="#c79a5f" rx="17" ry="21" />
+      <ellipse cx="147" cy="74" fill="#f7e2a0" rx="12" ry="16" />
+    </>,
+  },
+  greenBeans: {
+    width: 170,
+    height: 86,
+    art: <>
+      {[["M12 70Q80 92 156 54", 0], ["M14 46Q70 80 158 74", 1], ["M20 20Q70 64 150 34", 0], ["M12 62Q84 22 152 12", 1]].map(([path, light]) => (
+        <g key={path}>
+          <path d={`${path}`} fill="none" stroke={light ? COLORS.leaf : COLORS.leafDark} strokeLinecap="round" strokeWidth="14" />
+          <path d={`${path}`} fill="none" stroke={light ? "#9ccf6f" : COLORS.leaf} strokeDasharray="1 24" strokeDashoffset="-22" strokeLinecap="round" strokeWidth="7" />
+        </g>
+      ))}
+      <path d="M150 34l12-8M152 12l12-6" fill="none" stroke="#3a6b3d" strokeLinecap="round" strokeWidth="5" />
+    </>,
+  },
+  pear: {
+    width: 96,
+    height: 134,
+    art: <>
+      <path d="M48 32Q46 16 54 4" fill="none" stroke="#6b4a2f" strokeLinecap="round" strokeWidth="6" />
+      <path d="M52 20Q62 0 86 6 80 28 52 20z" fill={COLORS.leafDark} />
+      <path d="M48 24q20 0 22 24 2 18 16 32 10 12 8 26-4 28-46 28T2 106q-2-14 8-26 14-14 16-32 2-24 22-24z" fill="#b9cc58" />
+      <path d="M56 25q12 4 14 23 2 18 16 32 10 12 8 26-4 28-46 28-4 0-8-1 34-4 34-33 0-14-10-26-12-16-8-49z" fill="#98ae3e" />
+      <path d="M30 62Q26 76 18 86" fill="none" opacity=".55" stroke="#fff" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  peach: {
+    width: 108,
+    height: 112,
+    art: <>
+      <path d="M54 26q0-12 6-20" fill="none" stroke="#6b4a2f" strokeLinecap="round" strokeWidth="6" />
+      <path d="M58 20Q74-2 100 8 90 32 58 20z" fill={COLORS.leaf} />
+      <path d="M54 26Q30 12 12 34-6 62 14 90q18 22 40 22t40-22q20-28 2-56Q78 12 54 26z" fill="#f6ab6c" />
+      <path d="M54 26q24-14 42 8 18 28-2 56-18 22-40 22-6 0-10-1 46-26 10-85z" fill="#e97f54" />
+      <path d="M54 28q24 38 2 78" fill="none" stroke="#c95f3c" strokeLinecap="round" strokeWidth="4" />
+      <ellipse cx="24" cy="56" fill="#fff" opacity=".45" rx="5" ry="11" transform="rotate(14 24 56)" />
+    </>,
+  },
+  cherries: {
+    width: 116,
+    height: 124,
+    art: <>
+      <path d="M32 78Q40 34 74 6 84 44 84 86" fill="none" stroke={COLORS.leafDark} strokeLinecap="round" strokeLinejoin="round" strokeWidth="6" />
+      <path d="M74 8q24-14 40 6-18 20-40-6z" fill={COLORS.leaf} />
+      {[[30, 92], [84, 96]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <path d="M0-22Q28-34 28-2 26 28 0 28T-28-2Q-28-34 0-22z" fill="#c22c3e" />
+          <path d="M10-25q18 0 18 23-2 30-28 30-4 0-8-1Q20 20 10-25z" fill="#96202f" />
+          <path d="M-17-8q-2 7 1 13" fill="none" opacity=".6" stroke="#fff" strokeLinecap="round" strokeWidth="5" />
+        </g>
+      ))}
+    </>,
+  },
+  plum: {
+    width: 152,
+    height: 102,
+    art: <>
+      <path d="M50 20Q48 10 56 3" fill="none" stroke="#6b4a2f" strokeLinecap="round" strokeWidth="6" />
+      <ellipse cx="48" cy="60" fill="#6d3f7d" rx="46" ry="42" />
+      <path d="M58 19q36 6 36 41 0 42-46 42-6 0-10-1 52-20 20-82z" fill="#4e2a5c" />
+      <path d="M48 20Q24 56 42 98" fill="none" stroke="#9a6fa8" strokeLinecap="round" strokeWidth="4" />
+      <circle cx="116" cy="67" fill="#6d3f7d" r="35" />
+      <circle cx="116" cy="67" fill="#f0b64f" r="29" />
+      <ellipse cx="116" cy="67" fill="#a9643a" rx="11" ry="15" />
+    </>,
+  },
+  mango: {
+    width: 142,
+    height: 104,
+    art: <>
+      <path d="M116 26l10-14" fill="none" stroke="#6b4a2f" strokeLinecap="round" strokeWidth="7" />
+      <path d="M120 16Q96-6 72 10q20 20 48 6z" fill={COLORS.leafDark} />
+      <path d="M118 24q28 22 14 50-18 30-64 30T6 76Q-2 50 28 40q30-4 48-16 24-12 42 0z" fill="#f3ad3c" />
+      <path d="M118 24q28 22 14 50-18 30-64 30-20 0-36-6 58 2 72-30 8-24-4-51 10 0 18 7z" fill="#e0663c" />
+      <path d="M22 60q6-8 18-9" fill="none" opacity=".6" stroke="#fff" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  kiwi: {
+    width: 156,
+    height: 84,
+    art: <>
+      <ellipse cx="48" cy="44" fill="#9a7444" rx="48" ry="40" />
+      <path d="M70 9q26 10 26 35 0 40-48 40-12 0-22-4 58-10 44-71z" fill="#7c5a31" />
+      <path d="M22 32l6 3M36 20l5 3M20 52l6 1M36 40l5 2M34 62l6-1" fill="none" stroke="#c39d68" strokeLinecap="round" strokeWidth="4" />
+      <circle cx="114" cy="42" fill="#7c5a31" r="42" />
+      <circle cx="114" cy="42" fill="#8fc14f" r="37" />
+      <ellipse cx="114" cy="42" fill="#f1f3cd" rx="12" ry="14" />
+      {[0, 36, 72, 108, 144, 180, 216, 252, 288, 324].map((angle) => (
+        <ellipse cx="114" cy="21" fill={COLORS.ink} key={angle} rx="2.5" ry="4.5" transform={`rotate(${angle} 114 42)`} />
+      ))}
+    </>,
+  },
+  raspberries: {
+    width: 138,
+    height: 104,
+    art: <>
+      {[[42, 30, 1], [98, 34, 0.94]].map(([x, y, scale]) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${scale})`}>
+          <path d="M-30 6Q-30-10 0-10T30 6Q32 40 0 72-32 40-30 6z" fill="#b3264f" />
+          {[[-22, 8], [0, 6], [22, 8], [-12, 24], [12, 24], [-21, 32], [21, 32], [0, 40], [-11, 50], [11, 50], [0, 62]].map(([cx, cy], index) => (
+            <circle cx={cx} cy={cy} fill={index % 3 ? "#d8406c" : "#e5648a"} key={`${cx}-${cy}`} r="10" />
+          ))}
+          <path d="M0-12l-26 10 12-16-10-10 18 2 6-4 6 4 18-2-10 10 12 16z" fill={COLORS.leafDark} />
+        </g>
+      ))}
+    </>,
+  },
+  coconut: {
+    width: 164,
+    height: 92,
+    art: <>
+      <circle cx="46" cy="46" fill="#855433" r="46" />
+      <path d="M66 5q26 12 26 41 0 46-46 46-12 0-22-6 58-12 42-81z" fill="#643c22" />
+      <path d="M18 30q8-6 14-6M14 50q8-4 16-3M24 70q8-2 14 1M44 20l10-3" fill="none" stroke="#b07f55" strokeLinecap="round" strokeWidth="4" />
+      <path d="M74 46h88q-2 46-44 46T74 46z" fill="#855433" />
+      <path d="M128 46h34q-2 46-44 46-5 0-9-1 26-10 19-45z" fill="#643c22" />
+      <ellipse cx="118" cy="46" fill="#855433" rx="44" ry="17" />
+      <ellipse cx="118" cy="46" fill="#fffaf0" rx="39" ry="13" />
+      <ellipse cx="118" cy="49" fill="#dfe5df" rx="27" ry="7" />
+    </>,
+  },
+  melon: {
+    width: 172,
+    height: 104,
+    art: <>
+      <circle cx="54" cy="52" fill="#d9c48c" r="52" />
+      <path d="M78 6q28 14 28 46 0 52-52 52-12 0-22-5 66-12 46-93z" fill="#bda566" />
+      <path d="M40 2q-24 48-4 98M58 0q16 52 0 104M6 34q46 16 96 0M4 66q50 16 98 2" fill="none" stroke="#f0e3ba" strokeLinecap="round" strokeWidth="3.5" />
+      <path d="M78 52q8 52 48 52t46-52q-12 26-46 26T78 52z" fill="#8fae62" />
+      <path d="M80 50q12 46 46 46t44-46q-14 20-44 20T80 50z" fill="#f4a660" />
+      <path d="M104 72l3 5M118 76l2 5M134 76l-2 5M148 71l-3 5" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="4" />
+    </>,
+  },
+  sauceJar: glassJar(COLORS.tomato, COLORS.tomatoDark, COLORS.leafDark, <>
+    <rect fill={COLORS.cream} height="48" rx="4" width="88" x="4" y="58" />
+    <circle cx="48" cy="85" fill={COLORS.tomato} r="17" />
+    <path d="M48 74l-11-7 8-2 3-6 3 6 8 2z" fill={COLORS.leafDark} />
+  </>),
+  creamyJar: glassJar("#f8ecd0", "#e3d2ab", "#3f8d8a", <>
+    <rect fill="#3f8d8a" height="40" rx="4" width="88" x="4" y="62" />
+    <path d="M22 84q9-14 18 0t18 0 16-2" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="7" />
+  </>),
+  pickleJar: glassJar("#c5d99a", "#a3bd74", COLORS.mustardDark, <>
+    {[[22, 86, -6], [46, 80, 5], [70, 88, -3]].map(([x, y, angle], index) => (
+      <g key={x} transform={`translate(${x} ${y}) rotate(${angle})`}>
+        <rect fill={index === 1 ? COLORS.leaf : "#4f7f3c"} height="66" rx="10" width="20" x="-10" y="-32" />
+        <path d="M-3-20h1M4-8h1M-4 6h1M3 20h1" fill="none" stroke="#a9cf8f" strokeLinecap="round" strokeWidth="4" />
+      </g>
+    ))}
+    <path d="M14 46v14" fill="none" opacity=".7" stroke="#fff" strokeLinecap="round" strokeWidth="5" />
+  </>),
+  honey: glassJar("#f0a92c", "#d18616", "#8d6233", <>
+    <path d="M48 56l24 14v28l-24 14-24-14V70z" fill={COLORS.cream} />
+    <path d="M36 86q0-13 12-13t12 13-12 13-12-13z" fill={COLORS.mustard} />
+    <path d="M43 75v22M52 75v22" fill="none" stroke={COLORS.ink} strokeWidth="5" />
+    <ellipse cx="41" cy="70" fill="#c9dfe0" rx="5" ry="8" transform="rotate(-35 41 70)" />
+    <ellipse cx="55" cy="70" fill="#c9dfe0" rx="5" ry="8" transform="rotate(35 55 70)" />
+  </>),
+  jam: {
+    width: 96,
+    height: 122,
+    art: <>
+      <path d="M12 30h72q8 6 8 18v60q0 14-14 14H18q-14 0-14-14V48q0-12 8-18z" fill="#a8274a" />
+      <path d="M70 30h14q8 6 8 18v60q0 14-14 14H64q14 0 14-14V48q0-12-8-18z" fill="#7f1a36" />
+      <ellipse cx="46" cy="80" fill={COLORS.cream} rx="30" ry="25" />
+      {[[38, 84], [54, 84], [46, 92], [46, 78]].map(([x, y]) => <circle cx={x} cy={y} fill="#a8274a" key={`${x}-${y}`} r="8" />)}
+      <path d="M46 72q2-9 12-9-2 9-12 9z" fill={COLORS.leafDark} />
+      <path d="M12 10Q48-6 84 10l10 24q-8 6-15 0-8 6-16 0-7 6-15 0-7 6-15 0-8 6-16 0-7 6-15 0z" fill={COLORS.cream} />
+      <path d="M24 6l-7 30M42 2l-3 33M58 2l3 33M73 6l8 30M9 18q39-10 79 0" fill="none" stroke={COLORS.tomato} strokeWidth="5" />
+    </>,
+  },
+  broth: {
+    width: 104,
+    height: 160,
+    art: <>
+      <path d="M4 18h74v142H4z" fill={COLORS.mustard} />
+      <path d="M78 18l22-12v142l-22 12z" fill={COLORS.mustardDark} />
+      <path d="M4 18L26 6h74L78 18z" fill="#f7d68b" />
+      <rect fill={COLORS.tomato} height="12" rx="3" width="24" x="44" y="2" />
+      <path d="M4 56h74v84H4z" fill={COLORS.cream} />
+      <path d="M78 56l22-12v84l-22 12z" fill="#e3d5bb" />
+      <path d="M12 100h58q-2 28-29 28T12 100z" fill={COLORS.tomato} />
+      <path d="M28 90q-6-8 0-14t0-12M42 90q-6-8 0-14t0-12M56 90q-6-8 0-14t0-12" fill="none" stroke={COLORS.mustardDark} strokeLinecap="round" strokeWidth="5" />
+    </>,
+  },
+  mustard: {
+    width: 72,
+    height: 156,
+    art: <>
+      <path d="M31 4h10l7 30H24z" fill={COLORS.tomato} />
+      <path d="M16 34h40v16H16z" fill={COLORS.tomatoDark} />
+      <path d="M14 48h44q10 10 10 24v70q0 14-14 14H18q-14 0-14-14V72q0-14 10-24z" fill="#f2c230" />
+      <path d="M50 48h8q10 10 10 24v70q0 14-14 14H40q14 0 14-14V72q0-14-4-24z" fill="#d99f1c" />
+      <rect fill={COLORS.cream} height="40" width="64" x="4" y="84" />
+      <path d="M16 106q7-14 14 0t14 0 12-3" fill="none" stroke="#d99f1c" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  tofu: {
+    width: 152,
+    height: 92,
+    art: <>
+      <path d="M4 28L30 6h82L90 28z" fill="#fffaf0" />
+      <path d="M4 28h86v64H4z" fill="#f4e8cf" />
+      <path d="M90 28l22-22v62L90 92z" fill="#dcc9a3" />
+      <path d="M18 46h1M36 62h1M62 44h1M74 72h1M26 78h1M52 80h1" fill="none" stroke="#dcc9a3" strokeLinecap="round" strokeWidth="5" />
+      {[[92, 54], [116, 62]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <path d={`M0 10L9 0h26l-9 10z`} fill="#fffaf0" />
+          <path d={`M0 10h26v${92 - y - 10}H0z`} fill="#f4e8cf" />
+          <path d={`M26 10l9-10v${92 - y - 10}l-9 10z`} fill="#dcc9a3" />
+          <path d="M8 20h1" fill="none" stroke="#dcc9a3" strokeLinecap="round" strokeWidth="4" />
+        </g>
+      ))}
+    </>,
+  },
+  crab: {
+    width: 176,
+    height: 108,
+    art: <>
+      <path d="M46 70L18 72 8 92M50 82L28 90l-4 16M130 70l28 2 10 20M126 82l22 8 4 16" fill="none" stroke={COLORS.tomatoDark} strokeLinecap="round" strokeLinejoin="round" strokeWidth="9" />
+      <path d="M50 58Q30 54 30 36M126 58q20-4 20-22" fill="none" stroke={COLORS.tomato} strokeLinecap="round" strokeWidth="12" />
+      <path d="M32 46Q4 44 6 18 10 4 24 2l2 20L40 6q14 12 6 30-4 8-14 10zM144 46q28-2 26-28-4-14-18-16l-2 20L136 6q-14 12-6 30 4 8 14 10z" fill={COLORS.tomato} />
+      <path d="M74 46V30M102 46V30" fill="none" stroke={COLORS.tomatoDark} strokeLinecap="round" strokeWidth="7" />
+      <circle cx="74" cy="28" fill={COLORS.ink} r="7" />
+      <circle cx="102" cy="28" fill={COLORS.ink} r="7" />
+      <path d="M36 72q4-32 52-32t52 32q-8 34-52 34T36 72z" fill={COLORS.tomato} />
+      <path d="M124 48q14 8 16 24-8 34-52 34-10 0-18-2 58-6 54-56z" fill={COLORS.tomatoDark} />
+      <path d="M76 82q12 9 24 0" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="5" />
+      <path d="M58 60h1M70 54h1" fill="none" stroke="#f5a48c" strokeLinecap="round" strokeWidth="7" />
+    </>,
+  },
+  lobster: {
+    width: 150,
+    height: 178,
+    art: <>
+      <path d="M68 60Q58 26 36 4M82 60q10-34 32-56" fill="none" stroke={COLORS.tomatoDark} strokeLinecap="round" strokeWidth="4" />
+      <path d="M58 82Q34 82 28 62M92 82q24 0 30-20M56 98l-24 8M94 98l24 8M58 112l-20 14M92 112l20 14" fill="none" stroke={COLORS.tomatoDark} strokeLinecap="round" strokeWidth="8" />
+      <path d="M30 68Q2 62 4 36 8 20 20 16l4 20 12-18q16 12 12 32-4 14-18 18zM120 68q28-6 26-32-4-16-16-20l-4 20-12-18q-16 12-12 32 4 14 18 18z" fill={COLORS.tomato} />
+      <path d="M75 50q24 4 24 38 0 20-8 30H59q-8-10-8-30 0-34 24-38z" fill={COLORS.tomato} />
+      <path d="M75 50q24 4 24 38 0 20-8 30H75q16-30 0-68z" fill={COLORS.tomatoDark} />
+      <path d="M57 116h36l-2 14H59zM60 131h30l-2 13H62z" fill={COLORS.tomato} />
+      <path d="M57 130h36M60 145h30" fill="none" stroke="#f5a48c" strokeWidth="3" />
+      <path d="M75 144q-6 0-10 4-22 0-26 20 14 10 26 2 4 8 10 8t10-8q12 8 26-2-4-20-26-20-4-4-10-4z" fill={COLORS.tomato} />
+      <path d="M65 152l-10 14M75 152v18M85 152l10 14" fill="none" stroke={COLORS.tomatoDark} strokeLinecap="round" strokeWidth="4" />
+      <circle cx="66" cy="68" fill={COLORS.ink} r="5" />
+      <circle cx="84" cy="68" fill={COLORS.ink} r="5" />
+    </>,
+  },
+  clams: {
+    width: 166,
+    height: 94,
+    art: <>
+      {[[46, 52, -10, 0], [118, 50, 12, 1]].map(([x, y, angle, blue]) => (
+        <g key={x} transform={`translate(${x} ${y}) rotate(${angle})`}>
+          <path d="M-42 6Q-40-40 0-42 40-40 42 6 0 26-42 6z" fill={blue ? "#4a5578" : "#c9b08a"} />
+          <path d="M-32 4Q-28-26 0-28 28-26 32 4M-20 6Q-16-12 0-14 16-12 20 6" fill="none" stroke={blue ? "#7d88ad" : "#a88b62"} strokeLinecap="round" strokeWidth="4" />
+          <path d="M-42 6Q0 26 42 6 34 40 0 40T-42 6z" fill={blue ? "#333c5a" : "#a88b62"} />
+          <path d="M-36 8Q0 26 36 8 28 28 0 28T-36 8z" fill={blue ? "#f0a65a" : "#ffe2cf"} />
+        </g>
+      ))}
+    </>,
+  },
+  scallops: {
+    width: 150,
+    height: 104,
+    art: <>
+      <path d="M44 84H28l4 20h40l4-20z" fill="#d98b72" />
+      <path d="M52 92Q20 76 6 48q-4-14 8-18 2-14 16-14Q36 4 52 4t22 12q14 0 16 14 12 4 8 18-14 28-46 44z" fill="#f2ab92" />
+      <path d="M74 16q14 0 16 14 12 4 8 18-14 28-46 44 24-34 22-76z" fill="#e08c71" />
+      <path d="M52 86V16M48 84L26 26M56 84l22-58M44 82L14 42M60 82l30-40" fill="none" stroke="#fbd9cb" strokeLinecap="round" strokeWidth="4" />
+      <path d="M84 74v18q0 12 31 12t31-12V74z" fill="#ead3bd" />
+      <ellipse cx="115" cy="74" fill={COLORS.cream} rx="31" ry="13" />
+      <path d="M98 73q8-5 18-4M116 79q8 0 14-3" fill="none" stroke="#dcb78f" strokeLinecap="round" strokeWidth="4" />
+    </>,
+  },
+  squid: {
+    width: 146,
+    height: 166,
+    art: <>
+      <path d="M52 110Q46 136 22 134 6 130 12 148M62 114q0 26-18 44M73 114v48M84 114q0 26 18 44M94 110q6 26 30 24 16-4 10 14" fill="none" stroke="#d98ba3" strokeLinecap="round" strokeWidth="11" />
+      <path d="M73 4Q30 20 20 58q20 8 32-2h42q12 10 32 2Q116 20 73 4z" fill="#d98ba3" />
+      <path d="M73 4q30 32 30 78v20q0 18-30 18t-30-18V82Q43 36 73 4z" fill="#efb2c2" />
+      <path d="M73 4q30 32 30 78v20q0 18-30 18 18-10 18-40 0-44-18-76z" fill="#e298ae" />
+      <circle cx="58" cy="96" fill="#fff" r="10" />
+      <circle cx="88" cy="96" fill="#fff" r="10" />
+      <circle cx="59" cy="97" fill={COLORS.ink} r="5" />
+      <circle cx="87" cy="97" fill={COLORS.ink} r="5" />
+      <path d="M62 48h1M76 36h1M70 64h1" fill="none" stroke="#c9738e" strokeLinecap="round" strokeWidth="7" />
+    </>,
+  },
+  sugar: sugarBag("#4c8fb0", "#37708d", "#f4f1e8", "#d8d3c4"),
+  brownSugar: sugarBag("#a9643a", "#84492a", "#c98f55", "#a56c38"),
+  bakingPowder: bakingTin(COLORS.tomato, COLORS.tomatoDark, "#b4beb3", <>
+    <path d="M32 92l14-14" fill="none" stroke={COLORS.ink} strokeLinecap="round" strokeWidth="6" />
+    <path d="M44 80q-4-14 8-22 14-4 18 6-2 16-16 18-6 1-10-2zM46 78l20-16M48 72q6-10 20-10M52 80q12-4 16-16" fill="none" stroke={COLORS.ink} strokeLinejoin="round" strokeWidth="3.5" />
+  </>),
+  cocoa: bakingTin("#6e4227", "#4f2d19", COLORS.mustard, <>
+    <path d="M26 64h38v28H26z" fill="#6e4227" />
+    <path d="M26 78h38M39 64v28M52 64v28" fill="none" stroke="#a9744e" strokeWidth="3.5" />
+  </>),
+  bakingSoda: groceryBox("#ee8a3c", "#c96a22", "#f9b67d", <>
+    {[[35, 88, 13], [54, 82, 9], [42, 66, 7], [56, 64, 4]].map(([x, y, r]) => <circle cx={x} cy={y} fill="#8fbdc9" key={`${x}-${y}`} r={r} />)}
+    <path d="M28 86q1-5 5-6" fill="none" stroke="#fff" strokeLinecap="round" strokeWidth="3" />
+  </>),
+  cornstarch: groceryBox("#4c8fb0", "#37708d", "#9cc6d8", <>
+    <path d="M43 56q12 8 12 26 0 14-12 20-12-6-12-20 0-18 12-26z" fill={COLORS.mustard} />
+    <path d="M38 66v28M43 62v36M48 66v28" fill="none" stroke={COLORS.mustardDark} strokeDasharray="3 5" strokeWidth="3" />
+    <path d="M43 104q-18-4-18-26 14 4 18 26zM43 104q18-4 18-26-14 4-18 26z" fill={COLORS.leafDark} />
+  </>),
+  bakingMix: groceryBox("#c9566f", "#a33f57", "#e79aab", <>
+    <path d="M24 78l36-16v10L24 88z" fill="#8a4c28" />
+    <path d="M24 78l20-16q10-4 16 0z" fill="#f2c6cf" />
+    <path d="M24 84l36-12v22H24z" fill="#f0c98d" />
+    <path d="M24 90l36-4" fill="none" stroke="#c9566f" strokeWidth="5" />
+  </>),
+  yeast: {
+    width: 88,
+    height: 116,
+    art: <>
+      <path d="M4 8l8-6 8 6 8-6 8 6 8-6 8 6 8-6 8 6 8-6 8 6v108H4z" fill={COLORS.mustard} />
+      <path d="M68 8l8-6 8 6v108H68z" fill={COLORS.mustardDark} />
+      <path d="M4 22h80M4 106h80" fill="none" stroke={COLORS.cream} strokeWidth="4" />
+      <path d="M14 66q-4-26 28-28 32 2 28 28v24H14z" fill={COLORS.cream} />
+      <path d="M20 64q-2-18 22-20 24 2 22 20v20H20z" fill="#c98f55" />
+      <path d="M32 56l4 10M44 54l4 10" fill="none" stroke={COLORS.cream} strokeLinecap="round" strokeWidth="4" />
+    </>,
+  },
+  vanilla: {
+    width: 92,
+    height: 130,
+    art: <>
+      <path d="M22 24h20v16q18 8 18 26v52q0 12-12 12H16q-12 0-12-12V66q0-18 18-26z" fill="#6b3f26" />
+      <path d="M42 40q18 8 18 26v52q0 12-12 12H36q12 0 12-12V66q0-16-6-26z" fill="#4d2b18" />
+      <rect fill={COLORS.cream} height="42" width="56" x="4" y="68" />
+      <rect fill={COLORS.ink} height="24" rx="4" width="28" x="18" y="2" />
+      {[0, 72, 144, 216, 288].map((angle) => <ellipse cx="32" cy="80" fill={COLORS.mustard} key={angle} rx="5" ry="9" transform={`rotate(${angle} 32 89)`} />)}
+      <circle cx="32" cy="89" fill="#a9643a" r="4" />
+      <path d="M74 126Q84 90 72 58M84 126q4-26 0-50" fill="none" stroke="#3d2417" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  sprinkles: {
+    width: 72,
+    height: 112,
+    art: <>
+      <rect fill={COLORS.glass} height="88" rx="12" width="64" x="4" y="24" />
+      <path d="M4 42h64v58q0 12-12 12H16q-12 0-12-12z" fill="#fff" />
+      {[[16, 54, 30], [32, 50, -40], [50, 54, 10], [58, 70, 60], [40, 68, -20], [22, 72, 80], [14, 90, -30], [32, 88, 40], [50, 90, -60], [42, 102, 10], [22, 104, 50]].map(([x, y, angle], index) => (
+        <rect fill={["#dc5232", "#f2b63d", "#4c8fb0", "#6aa861", "#d8406c"][index % 5]} height="6" key={`${x}-${y}`} rx="3" transform={`rotate(${angle} ${x} ${y})`} width="15" x={x - 7} y={y - 3} />
+      ))}
+      <rect fill="#d8406c" height="24" rx="6" width="56" x="8" y="2" />
+      <path d="M24 12h1M36 9h1M48 12h1" fill="none" stroke="#fff" strokeLinecap="round" strokeWidth="5" />
+    </>,
+  },
+  pomegranate: {
+    width: 158,
+    height: 112,
+    art: <>
+      <path d="M36 20L30 2l12 8 8-10 8 10 12-8-6 18z" fill="#a8274a" />
+      <circle cx="50" cy="64" fill="#cf3350" r="48" />
+      <path d="M68 20q30 14 30 44 0 48-48 48-10 0-18-3 62-20 36-89z" fill="#a8274a" />
+      <circle cx="116" cy="70" fill="#cf3350" r="42" />
+      <circle cx="116" cy="70" fill="#fbe6c8" r="36" />
+      {[[116, 48], [98, 58], [134, 58], [96, 78], [136, 78], [108, 92], [126, 92], [116, 70], [108, 62], [124, 62], [107, 77], [125, 77]].map(([x, y], index) => (
+        <circle cx={x} cy={y} fill={index % 2 ? "#a8274a" : "#d83a5e"} key={`${x}-${y}`} r="7" />
+      ))}
+      <path d="M18 50q-5 12 0 24" fill="none" opacity=".55" stroke="#fff" strokeLinecap="round" strokeWidth="6" />
+    </>,
+  },
+  figs: {
+    width: 142,
+    height: 108,
+    art: <>
+      <path d="M44 24Q42 12 48 4" fill="none" stroke="#6a8f46" strokeLinecap="round" strokeWidth="9" />
+      <path d="M46 14q8 22 28 40 14 14 8 32-8 22-38 22T6 86q-6-18 8-32 20-18 28-40z" fill="#5c3a66" />
+      <path d="M46 14q8 22 28 40 14 14 8 32-8 22-38 22 24-16 18-46-4-22-16-48z" fill="#432a4c" />
+      <path d="M34 44Q20 60 20 80M44 40v52" fill="none" stroke="#8d6a98" strokeLinecap="round" strokeWidth="4" />
+      <path d="M104 32q6 16 22 30 14 14 8 28-6 18-30 18t-30-18q-6-14 8-28 16-14 22-30z" fill="#5c3a66" />
+      <path d="M104 44q6 12 18 23 10 10 6 20-5 13-24 13T80 87q-4-10 6-20 12-11 18-23z" fill="#f7e3c4" />
+      <path d="M104 60q18 14 16 24-4 8-16 8t-16-8q-2-10 16-24z" fill="#d8536a" />
+      <path d="M98 78h1M108 74h1M104 84h1M112 84h1M95 86h1" fill="none" stroke="#fbe6a8" strokeLinecap="round" strokeWidth="4" />
+    </>,
+  },
+  dates: {
+    width: 148,
+    height: 100,
+    art: <>
+      <path d="M8 8Q70 0 138 16M36 8l-4 26M72 8v22M108 12l6 24" fill="none" stroke="#b98a3e" strokeLinecap="round" strokeWidth="6" />
+      {[[30, 62, 8, 0], [74, 62, -3, 1], [118, 66, -10, 0]].map(([x, y, angle, light]) => (
+        <g key={x} transform={`translate(${x} ${y}) rotate(${angle})`}>
+          <path d="M0-34q22 2 22 34T0 34-22 0 0-34z" fill={light ? "#a5592c" : "#874420"} />
+          <path d="M8-32q14 6 14 32 0 32-22 34 16-24 8-66z" fill={light ? "#874420" : "#652f14"} />
+          <path d="M-12-14q-4 14 1 28M-2-20q-3 20 2 38" fill="none" stroke="#d08a55" strokeLinecap="round" strokeWidth="3.5" />
+          <ellipse cy="-32" fill="#e3b668" rx="9" ry="5" />
+        </g>
+      ))}
     </>,
   },
 } satisfies Record<FoodArtName, { width: number; height: number; art: ReactNode }>;

@@ -1,9 +1,11 @@
 "use client";
 
+import { findBankIngredient, isIngredientNamesResponse } from "@pantry/shared/ingredient-bank";
 import { estimateUseBy } from "@pantry/shared/shelf-life";
 
 import ActionIcon from "@/components/ActionIcon";
 import ChoiceWithCustomField from "@/components/ChoiceWithCustomField";
+import IngredientNameInput from "@/components/IngredientNameInput";
 import UseByDateInput from "@/components/UseByDateInput";
 import { clientFetch } from "@/lib/client-cache";
 import { formatLocalDate } from "@/lib/week";
@@ -90,7 +92,9 @@ export default function PantryItemForm(
   const [packageQuantity, setPackageQuantity] = useState(initialValues?.packageQuantity ?? "");
   const [packageUnit, setPackageUnit] = useState(initialValues?.packageUnit ?? "");
   const [editedStructuredFields, setEditedStructuredFields] = useState<string[]>([]);
-  const [location, setLocation] = useState(initialValues?.location ?? "");
+  // Null until someone picks or clears a location. Until then it is where the bank says this food is kept.
+  const [chosenLocation, setChosenLocation] = useState<string | null>(initialValues?.location ?? null);
+  const location = chosenLocation ?? findBankIngredient(name)?.location ?? "";
   // Null until someone picks or clears a date. Until then the estimate follows the name, unit and location.
   const [chosenExpiry, setChosenExpiry] = useState<string | null>(initialValues?.expiresOn ?? null);
   const expiresOn = chosenExpiry ?? estimateUseBy({ name, unit, location }, formatLocalDate(new Date()));
@@ -98,22 +102,22 @@ export default function PantryItemForm(
   const [formRound, setFormRound] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState<SubmissionStatus>(null);
-  const [nameSuggestions, setNameSuggestions] = useState<string[]>([]);
+  const [pantryNames, setPantryNames] = useState<string[]>([]);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
   useEffect(() => {
     if (mode !== "create") {return;}
     const controller = new AbortController();
-    async function loadSuggestions() {
+    async function loadPantryNames() {
       const response = await clientFetch("/api/ingredient-names", { signal: controller.signal });
       const payload: unknown = response.ok ? await response.json() : null;
-      if (!controller.signal.aborted && typeof payload === "object" && payload !== null && "names" in payload && Array.isArray(payload.names)) {
-        setNameSuggestions(payload.names.filter((suggestion) => typeof suggestion === "string"));
+      if (!controller.signal.aborted && isIngredientNamesResponse(payload)) {
+        setPantryNames(payload.names);
       }
     }
-    // Suggestions are optional, so the form still works without them.
-    void loadSuggestions().catch(() => undefined);
+    // These only mark what is already in the pantry, so the form still works without them.
+    void loadPantryNames().catch(() => undefined);
     return () => controller.abort();
   }, [mode]);
 
@@ -225,7 +229,8 @@ export default function PantryItemForm(
         setPackageQuantity("");
         setPackageUnit("");
         setEditedStructuredFields([]);
-        if (!addAnother) {setLocation("");}
+        if (!addAnother) {setChosenLocation(null);}
+        setPantryNames((current) => [trimmedName, ...current]);
         setFormRound((round) => round + 1);
         setChosenExpiry(null);
         setStatus({
@@ -259,6 +264,7 @@ export default function PantryItemForm(
   }
 
   const inputClasses = "pantry-input";
+  const nameClasses = `${inputClasses} [font-family:Georgia,serif] text-xl! font-bold`;
   const labelClasses = "pantry-label";
   const optionalClasses = "font-semibold text-[#6f7a71]";
 
@@ -286,20 +292,28 @@ export default function PantryItemForm(
           <label className={labelClasses} htmlFor="pantry-item-name">
             Ingredient name
           </label>
-          <input
-            autoComplete="off"
-            className={`${inputClasses} [font-family:Georgia,serif] text-xl! font-bold`}
-            id="pantry-item-name"
-            list={mode === "create" ? "pantry-name-suggestions" : undefined}
-            maxLength={200}
-            name="name"
-            onChange={(event) => updateField(setName, event.target.value)}
-            required
-            ref={nameInputRef}
-            type="text"
-            value={name}
-          />
-          {mode === "create" ? <datalist id="pantry-name-suggestions">{nameSuggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist> : null}
+          {mode === "create" ? (
+            <IngredientNameInput
+              className={nameClasses}
+              id="pantry-item-name"
+              inputRef={nameInputRef}
+              onChange={(value) => updateField(setName, value)}
+              pantryNames={pantryNames}
+              value={name}
+            />
+          ) : (
+            <input
+              autoComplete="off"
+              className={nameClasses}
+              id="pantry-item-name"
+              maxLength={200}
+              name="name"
+              onChange={(event) => updateField(setName, event.target.value)}
+              required
+              type="text"
+              value={name}
+            />
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -425,7 +439,7 @@ export default function PantryItemForm(
               maxLength={60}
               name="location"
               noneLabel="No location"
-              onChange={(value) => updateField(setLocation, value)}
+              onChange={(value) => updateField(setChosenLocation, value)}
               options={PANTRY_LOCATIONS}
               value={location}
             />

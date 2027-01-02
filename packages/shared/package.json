@@ -11,6 +11,7 @@
     "./friends": "./src/friends.ts",
     "./grocery": "./src/grocery.ts",
     "./home": "./src/home.ts",
+    "./ingredient-bank": "./src/ingredient-bank.ts",
     "./pantry": "./src/pantry.ts",
     "./photo-amounts": "./src/photo-amounts.ts",
     "./qr": "./src/qr.ts",

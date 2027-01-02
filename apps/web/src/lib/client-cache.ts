@@ -166,17 +166,17 @@ function affectedPaths(path: string): string[] {
     return [];
   }
   if (path.startsWith("/api/recipes")) {
-    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names", "/api/friends", "/api/recipe-bank"];
+    return ["/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/friends", "/api/recipe-bank"];
   }
   if (path.startsWith("/api/recipe-bank")) {
-    return ["/api/recipe-bank", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home", "/api/ingredient-names"];
+    return ["/api/recipe-bank", "/api/recipes", "/api/recipe-recommendations", "/api/grocery-lists", "/api/home"];
   }
   if (path.startsWith("/api/friends")) {
     // Sharing, saving and removing someone change recipe lists and Home. Making an invite or a report changes nothing shown yet.
     return path.startsWith("/api/friends/invites/preview") || path.startsWith("/api/friends/reports") ? []
       : path === "/api/friends/seen" ? ["/api/friends"]
       : path === "/api/friends/invites" ? []
-      : ["/api/friends", "/api/recipes", "/api/recipe-recommendations", "/api/home", "/api/ingredient-names"];
+      : ["/api/friends", "/api/recipes", "/api/recipe-recommendations", "/api/home"];
   }
   if (path.startsWith("/api/pantry-items") || path.startsWith("/api/pantry-extractions")) {
     return STOCK_PATHS;
