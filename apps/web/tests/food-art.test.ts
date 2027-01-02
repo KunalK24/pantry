@@ -4,10 +4,10 @@ import { coverTone, coverTones, foodArtFor, recipeArt, shelfArt } from "@pantry/
 
 describe("food drawings", () => {
   it.each([
-    ["Chicken stock", "jar"],
+    ["Chicken stock", "broth"],
     ["Chicken thighs", "chicken"],
-    ["Black pepper", "spice"],
-    ["Red bell peppers", "pepper"],
+    ["Black pepper", "pepperShaker"],
+    ["Red bell peppers", "redPepper"],
     ["Canned tomatoes", "tomatoCan"],
     ["Cherry tomatoes", "tomatoes"],
     ["Peanut butter", "jar"],
@@ -19,7 +19,7 @@ describe("food drawings", () => {
     ["Chicken sausage", "sausage"],
     ["Cream cheese", "tub"],
     ["Greek yogurt", "tub"],
-    ["Green beans", "peas"],
+    ["Green beans", "greenBeans"],
     ["Black beans", "beans"],
     ["Canned black beans", "can"],
     ["Chocolate milk", "milk"],
@@ -32,11 +32,11 @@ describe("food drawings", () => {
     ["Rice vinegar", "bottle"],
     ["Rice noodles", "pasta"],
     ["Hamburger buns", "bread"],
-    ["Garlic powder", "spice"],
+    ["Garlic powder", "paleSpice"],
     ["Kosher salt", "salt"],
     ["Limes", "limes"],
     ["Olive oil", "oil"],
-    ["Kalamata olives", "jar"],
+    ["Kalamata olives", "pickleJar"],
     ["Swiss chard", "greens"],
     ["Orange bell pepper", "pepper"],
     ["Pepper jack", "cheese"],
@@ -44,42 +44,64 @@ describe("food drawings", () => {
     ["Chocolate chips", "chocolate"],
     ["Salt and vinegar chips", "chips"],
     ["Chicken noodle soup", "can"],
-    ["Pasta sauce", "jar"],
+    ["Pasta sauce", "sauceJar"],
     // Fresh produce without its own drawing borrows the closest one.
-    ["Celery", "greens"],
-    ["Red cabbage", "greens"],
-    ["Green onions", "greens"],
+    ["Celery root", "celery"],
+    ["Nectarines", "peach"],
+    ["Leeks", "greenOnions"],
     ["Frozen vegetables", "greens"],
-    ["Butternut squash", "carrots"],
-    ["Spaghetti squash", "carrots"],
-    ["Fresh ginger", "garlic"],
-    ["Beets", "onion"],
-    ["Pears", "apple"],
+    ["Parsnips", "carrots"],
+    ["Spaghetti squash", "squash"],
+    ["Turnips", "radishes"],
+    ["Shallots", "onion"],
+    ["Papaya", "mango"],
+    ["Celery", "celery"], ["Asparagus", "asparagus"], ["Red cabbage", "cabbage"], ["Brussels sprouts", "cabbage"], ["Green onions", "greenOnions"], ["Scallions", "greenOnions"],
+    ["Beets", "beets"], ["Beet greens", "greens"], ["Radishes", "radishes"], ["Zucchini", "zucchini"], ["Cucumbers", "cucumber"], ["Butternut squash", "squash"], ["Pumpkin", "pumpkin"],
+    ["Fresh ginger", "ginger"], ["Yellow onions", "yellowOnion"], ["Red onions", "onion"], ["Green bell peppers", "greenPepper"], ["Yellow bell peppers", "pepper"],
+    ["Pears", "pear"], ["Peaches", "peach"], ["Cherries", "cherries"], ["Plums", "plum"], ["Mangoes", "mango"], ["Kiwis", "kiwi"], ["Raspberries", "raspberries"], ["Coconut", "coconut"], ["Cantaloupe", "melon"],
+    // Spices, and names that hold a spice's or a seed's word.
+    ["Pepper", "pepperShaker"], ["Peppercorns", "pepperShaker"], ["Red pepper flakes", "spice"], ["Crushed red pepper", "spice"], ["Paprika", "spice"], ["Chili powder", "spice"],
+    ["Turmeric", "goldSpice"], ["Curry powder", "goldSpice"], ["Cinnamon", "brownSpice"], ["Cinnamon sticks", "cinnamonSticks"], ["Cumin", "brownSpice"], ["Cloves", "brownSpice"],
+    ["Garlic cloves", "garlic"], ["Cloves of garlic", "garlic"], ["Dried oregano", "driedHerbs"], ["Bay leaves", "driedHerbs"], ["Basil", "basil"], ["Pumpkin pie spice", "brownSpice"], ["Pumpkin pie", "pie"],
+    ["Sesame seeds", "seeds"], ["Mustard seeds", "seeds"], ["Pumpkin seeds", "seeds"], ["Seedless grapes", "grapes"], ["Sesame seed oil", "oil"], ["Sunflower seed butter", "butter"],
+    ["Poppy seed muffins", "muffin"], ["Sesame seed buns", "bread"], ["Red pepper hummus", "tub"], ["Red pepper jelly", "jam"], ["Roasted red peppers", "redPepper"], ["Green pepper", "greenPepper"],
+    ["Fresh thyme", "basil"], ["Dried thyme", "driedHerbs"], ["Vanilla yogurt", "tub"], ["Vanilla", "vanilla"],
+    // Each kind of jar, bottle and packet, rather than one that reads as peanut butter.
+    ["Salsa", "sauceJar"], ["Spaghetti sauce", "sauceJar"], ["Alfredo sauce", "creamyJar"], ["Mayonnaise", "creamyJar"], ["Honey", "honey"], ["Maple syrup", "honey"], ["Strawberry jam", "jam"],
+    ["Grape jelly", "jam"], ["Dijon mustard", "mustard"], ["Mustard powder", "goldSpice"], ["Honey mustard", "mustard"], ["Mustard greens", "greens"], ["Dill pickles", "pickleJar"], ["Hoisin sauce", "bottle"],
+    ["Sugar", "sugar"], ["Brown sugar", "brownSugar"], ["Sugar snap peas", "peas"], ["Sugar cookies", "cookies"], ["Baking powder", "bakingPowder"], ["Cornstarch", "cornstarch"], ["Corn starch", "cornstarch"],
+    ["Yeast", "yeast"], ["Cocoa powder", "cocoa"], ["Vanilla extract", "vanilla"], ["Vanilla ice cream", "iceCream"], ["Sprinkles", "sprinkles"],
+    // Shellfish, tofu and fruits.
+    ["Crab legs", "crab"], ["Lobster tails", "lobster"], ["Mussels", "clams"], ["Clam juice", "bottle"], ["Oyster sauce", "bottle"], ["Oyster mushrooms", "mushrooms"], ["Sea scallops", "scallops"], ["Scalloped potatoes", "potatoes"],
+    ["Calamari", "squid"], ["Tofu", "tofu"], ["Pomegranate", "pomegranate"], ["Figs", "figs"], ["Fig jam", "jam"], ["Medjool dates", "dates"], ["Pomegranate juice", "juice"],
+    // Made from the new produce, but no longer looking like it.
+    ["Coconut milk", "milk"], ["Coconut oil", "oil"], ["Coconut flour", "flour"], ["Coconut aminos", "bottle"], ["Plum tomatoes", "tomatoes"], ["Plum sauce", "bottle"], ["Canned pumpkin", "can"],
+    ["Mango chutney", "jar"], ["Peach yogurt", "tub"], ["Cherry pie", "pie"], ["Pickled beets", "pickleJar"], ["Pickled ginger", "pickleJar"],
     // Things made from produce still do not look like it.
     ["Vegetable oil", "oil"],
-    ["Vegetable broth", "jar"],
+    ["Vegetable broth", "broth"],
     ["Ginger ale", "soda"],
     ["Celery salt", "salt"],
     ["Cherry tomatoes on the vine", "tomatoes"],
     // Snacks, drinks and desserts, including flavors and ingredients inside their names.
-    ["Coke Zero", "soda"], ["Dr Pepper", "soda"], ["Root beer", "soda"], ["Sparkling water", "soda"], ["Baking soda", null],
+    ["Coke Zero", "soda"], ["Dr Pepper", "soda"], ["Root beer", "soda"], ["Sparkling water", "soda"], ["Baking soda", "bakingSoda"],
     ["Water", "water"], ["Bottled water", "water"], ["Tuna in water", "fish"], ["Water chestnuts", null], ["Coconut water", null],
     ["Blue Gatorade", "sportsDrink"], ["Apple juice boxes", "juice"], ["Lemon juice", "bottle"], ["Apple cider", "juice"], ["Apple cider vinegar", "bottle"],
     ["Red wine", "wine"], ["Champagne", "wine"], ["Red wine vinegar", "bottle"], ["Shaoxing wine", "bottle"],
-    ["Beer", "beer"], ["Pale ale", "beer"], ["Hard cider", "beer"], ["Vodka", "spirits"], ["Vodka sauce", "jar"], ["Bourbon biscuits", "cookies"],
+    ["Beer", "beer"], ["Pale ale", "beer"], ["Hard cider", "beer"], ["Vodka", "spirits"], ["Vodka sauce", "sauceJar"], ["Bourbon biscuits", "cookies"],
     ["Cream soda", "soda"], ["Vanilla Coke", "soda"], ["Soda crackers", "crackers"], ["Honey Nut Cheerios", "cereal"], ["Cereal bars", "granolaBar"],
     ["Cinnamon raisin bagels", "bagel"], ["Peanut butter cookies", "cookies"], ["Cookie butter", "jar"], ["Oatmeal raisin cookies", "cookies"],
     ["Green tea", "tea"], ["Iced tea", null], ["Strawberry smoothie", "smoothie"],
     ["Strawberry ice cream", "iceCream"], ["Cookie dough ice cream", "iceCream"], ["Ice cream bars", "popsicle"], ["Popsicles", "popsicle"],
-    ["Carrot cake", "cake"], ["Cheesecake", "cake"], ["Cake mix", null], ["Cake flour", "flour"], ["Crab cakes", null], ["Rice cakes", "riceCakes"],
+    ["Carrot cake", "cake"], ["Cheesecake", "cake"], ["Cake mix", "bakingMix"], ["Cake flour", "flour"], ["Crab cakes", null], ["Rice cakes", "riceCakes"],
     ["Cupcakes", "cupcake"], ["Blueberry muffins", "muffin"], ["English muffins", "bread"], ["Apple pie", "pie"], ["Pie crust", null],
     ["Glazed donuts", "donut"], ["Chocolate brownies", "brownie"], ["Croissants", "croissant"],
     ["Candy canes", "candy"], ["Candy bar", "chocolate"], ["Gummy bears", "gummies"], ["Fruit snacks", "gummies"], ["Chewing gum", null],
     ["Marshmallows", "marshmallows"], ["Chocolate pudding", "pudding"], ["Jello", "pudding"], ["Black pudding", null],
     ["Popcorn", "popcorn"], ["Popcorn kernels", null], ["Popcorn chicken", null], ["Peanut butter granola bars", "granolaBar"], ["Granola", "flour"],
     ["Beef jerky", "jerky"], ["Raisins", "raisins"], ["Raisin Bran", "cereal"], ["Raisin bread", "bread"],
-    ["Frozen pepperoni pizza", "pizza"], ["Pizza sauce", "jar"], ["Pizza dough", null], ["Sweet potato fries", "fries"],
-    ["Frozen waffles", "waffles"], ["Pancakes", "pancakes"], ["Pancake syrup", "jar"], ["Pancake mix", null],
+    ["Frozen pepperoni pizza", "pizza"], ["Pizza sauce", "sauceJar"], ["Pizza dough", null], ["Sweet potato fries", "fries"],
+    ["Frozen waffles", "waffles"], ["Pancakes", "pancakes"], ["Pancake syrup", "honey"], ["Pancake mix", "bakingMix"],
     ["Bagels", "bagel"], ["Bagel chips", "chips"], ["Everything bagel seasoning", "spice"],
     ["Watermelon", "watermelon"], ["Pineapple", "pineapple"], ["Canned pineapple", "can"], ["Pineapple chunks in juice", "pineapple"],
   ])("draws %s as %s", (name, art) => {
@@ -92,7 +114,7 @@ describe("food drawings", () => {
     expect(foodArtFor("Beetle")).toBeNull();
   });
 
-  it.each(["Puff pastry", "Chicken nuggets", "Pumpkin seeds", "Brown sugar", "Corn starch", "Vanilla extract", "Dog food", "Tofu"])(
+  it.each(["Puff pastry", "Chicken nuggets", "Almond extract", "Potato starch", "Dog food", "Tempeh"])(
     "draws nothing in particular for %s, rather than the wrong food", (name) => {
       expect(foodArtFor(name)).toBeNull();
     });
@@ -112,6 +134,9 @@ describe("food drawings", () => {
     expect(recipeArt("Crab Cakes")).toEqual(["pot"]);
     expect(recipeArt("Irish Soda Bread")).toEqual(["bread"]);
     expect(recipeArt("Roast Chicken and Potatoes")).toEqual(["chicken", "potatoes"]);
+    expect(recipeArt("Lemon Poppy Seed Muffins")).toEqual(["lemons", "seeds"]);
+    expect(recipeArt("Beet and Goat Cheese Salad")).toEqual(["beets", "cheese"]);
+    expect(recipeArt("Pumpkin Soup")).toEqual(["pumpkin", "bowl"]);
     expect(recipeArt("Beef Tacos")).toEqual(["meat", "tortillas"]);
   });
 
